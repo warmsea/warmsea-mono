@@ -1,0 +1,44 @@
+# @warmsea/octo-agent-pi
+
+Run an embedded Pi 1.6.0 text session as an `octo.agent/v1` provider. No Pi CLI, subprocess, or network listener is required. The host chooses the authorized absolute working directory, Pi model, and `ModelRuntime`; the adapter does not pick credentials or sign in.
+
+```ts
+import { PiAgentProvider } from '@warmsea/octo-agent-pi';
+
+const provider = new PiAgentProvider({ cwd, model, modelRuntime });
+const session = await provider.open({ branch: 'main', start: 'fresh' });
+try {
+  for await (const event of session.prompt({
+    turnId: 'hello',
+    parentTurnId: null,
+    input: 'Hello!',
+  })) {
+    if (event.type === 'text.delta') process.stdout.write(event.text);
+    if (event.type === 'failed') throw Error(event.error.code);
+  }
+} finally {
+  await session.close();
+}
+```
+
+See [the runnable offline example](examples/chat.ts) for model and runtime construction. The same provider can be passed to `serveProvider` from `@warmsea/octo-agent-sdk/bridge`.
+
+## Context and trust
+
+Each fresh `open` owns one in-memory Pi session. Subsequent prompts on that session carry **only new text** and the last completed Octo turn ID as `parentTurnId`. Pi retains prior turns; the adapter never reconstructs them from host history. Fresh branches do not share transcripts. Resume, fork, tools, and approvals are not supported. Slash-prefixed input is ordinary text, not a template or command.
+
+The adapter supplies empty resource discovery and in-memory settings: project instructions, extensions, skills, prompts, themes, and Pi's default tools do not participate. Automatic retries, compaction, and cache warming are disabled. This is **not a sandbox**: the model runtime is host-owned code running in the same process, and its provider determines where prompts go and how requests are authenticated. Do not construct it or choose paths/models from untrusted client input.
+
+Only assistant text deltas are emitted. Thinking is not exposed. A normal stop completes and advances the binding; truncation, errors, or tool calls do not. Cancel acknowledges a request, not the outcome. After an interrupted or failed turn, discard the session; on disconnect or `outcome_unknown`, do not replay automatically. Always close sessions you no longer need.
+
+## Development and verification
+
+Follow the [root setup and layered verification](../../README.md#layered-verification), using the pinned `npm exec --yes --package=bun@1.4.3 --` prefix if Bun is not on PATH. From this workspace:
+
+- `bun run build` then `bun examples/chat.ts` runs one real Pi turn against the upstream faux model. No credentials or paid requests.
+- `bun run check:local provider.test.ts bridge.test.ts` checks real-session isolation, turn history, and bridge disconnect offline.
+- `bun run check:integration` includes all package tests and a packed consumer with system `tar` and pinned Node. New public workspaces require the root `bun run check:ci` gate.
+
+Live provider checks are separate from routine acceptance. A host doing a live smoke test must configure its own trusted Pi runtime/model and credentials, authorize sending the chosen prompt, and account for usage; offline checks do not certify a hosted model, credentials, or account.
+
+References: [Pi SDK](https://github.com/earendil-works/pi/tree/v1.6.0/packages/coding-agent/docs/sdk.md), [Pi model runtime and providers](https://github.com/earendil-works/pi/tree/v1.6.0/packages/ai).
