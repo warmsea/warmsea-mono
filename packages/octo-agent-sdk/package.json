@@ -16,7 +16,7 @@
       "types": "./dist/bridge/index.d.ts",
       "import": "./dist/bridge/index.js"
     },
-    "./schemas/octo.agent.v1.json": "./dist/schemas/octo.agent.v1.json"
+    "./schemas/octo.agent.json": "./dist/schemas/octo.agent.json"
   },
   "scripts": {
     "build": "node scripts/check-workspace.mjs build",

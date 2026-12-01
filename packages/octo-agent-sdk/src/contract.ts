@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const protocol = 'octo.agent/v1';
+export const protocol = 'octo.agent';
 export const id = z.string().min(1);
 const position = id.nullable();
 const capabilities = z.object({

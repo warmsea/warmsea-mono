@@ -1,6 +1,6 @@
 # @warmsea/octo-agent-sdk
 
-Implement one `AgentProvider` per configured integration and one `AgentSession` per writable conversation branch. Import the ESM classes, payload types, Zod `schemas`, `parse`, `parseTurnEvent`, and `ProviderError` from the package root. The root does not import transport code. The public JSON Schema 2020-12 document at `@warmsea/octo-agent-sdk/schemas/octo.agent.v1.json` describes payloads by `$defs` name. The bridge negotiates the protocol ID `octo.agent/v1`, independent of the npm package version.
+Implement one `AgentProvider` per configured integration and one `AgentSession` per writable conversation branch. Import the ESM classes, payload types, Zod `schemas`, `parse`, `parseTurnEvent`, and `ProviderError` from the package root. The root does not import transport code. The public JSON Schema 2020-12 document at `@warmsea/octo-agent-sdk/schemas/octo.agent.json` describes payloads by `$defs` name. The bridge negotiates the protocol ID `octo.agent`, independent of the npm package version.
 
 `describe()` advertises configuration capabilities; `open` returns a session with its actual capabilities. Fresh sessions start at an empty root. A failed `resume` must never silently start fresh. `session.prompt({ turnId, parentTurnId, input })` streams zero or more updates and one terminal event. `cancel` acknowledges a request, not a result. `decide` routes an advertised choice to a particular pending request. Host policy, conversation-wide admission, durable approvals, replay and idempotency are not implemented by the SDK.
 

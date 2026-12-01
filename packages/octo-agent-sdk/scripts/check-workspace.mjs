@@ -27,7 +27,7 @@ async function inspect() {
     'index.d.ts',
     'bridge/index.js',
     'bridge/index.d.ts',
-    'schemas/octo.agent.v1.json',
+    'schemas/octo.agent.json',
   ];
   return {
     inputs: hashRecords(inputs),

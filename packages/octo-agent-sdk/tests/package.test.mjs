@@ -65,7 +65,7 @@ const hook=registerHooks({resolve(specifier,context,next){if(specifier.includes(
 await import('@warmsea/octo-agent-sdk');hook.deregister();
 const {connectProvider}=await import('@warmsea/octo-agent-sdk/bridge');
 assert.equal(typeof connectProvider,'function');
-const {default:s}=await import('@warmsea/octo-agent-sdk/schemas/octo.agent.v1.json',{with:{type:'json'}});
+const {default:s}=await import('@warmsea/octo-agent-sdk/schemas/octo.agent.json',{with:{type:'json'}});
 assert.ok(s.$defs.event);
 function verifyRefs(value){
   if(!value || typeof value!=='object')return;
