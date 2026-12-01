@@ -10,16 +10,16 @@ import {
 import { connectProvider, serveProvider } from '../src/bridge/index.js';
 import { channels } from './fixtures/memory-channel.js';
 
-test('negotiates octo.agent/v1 with a peer using the public wire identifier', async () => {
+test('negotiates octo.agent with a peer using the public wire identifier', async () => {
   const [client, server] = channels();
   server.subscribe((frame) => {
     const request = JSON.parse(frame);
-    expect(request.params.protocol).toBe('octo.agent/v1');
+    expect(request.params.protocol).toBe('octo.agent');
     void server.send(
       JSON.stringify({
         jsonrpc: '2.0',
         id: request.id,
-        result: { protocol: 'octo.agent/v1' },
+        result: { protocol: 'octo.agent' },
       }),
     );
   });

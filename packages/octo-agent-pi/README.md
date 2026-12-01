@@ -1,6 +1,6 @@
 # @warmsea/octo-agent-pi
 
-Run an embedded Pi 1.6.0 text session as an `octo.agent/v1` provider. No Pi CLI, subprocess, or network listener is required. The host chooses the authorized absolute working directory, Pi model, and `ModelRuntime`; the adapter does not pick credentials or sign in.
+Run an embedded Pi 1.6.0 text session as an `octo.agent` provider. No Pi CLI, subprocess, or network listener is required. The host chooses the authorized absolute working directory, Pi model, and `ModelRuntime`; the adapter does not pick credentials or sign in.
 
 ```ts
 import { PiAgentProvider } from '@warmsea/octo-agent-pi';

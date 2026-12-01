@@ -7,7 +7,7 @@ const { properties, $defs } = z.toJSONSchema(z.object(schemas), {
 const defs = { ...properties, ...$defs };
 await mkdir('dist/schemas', { recursive: true });
 await writeFile(
-  'dist/schemas/octo.agent.v1.json',
+  'dist/schemas/octo.agent.json',
   JSON.stringify(
     { $schema: 'https://json-schema.org/draft/2020-12/schema', $defs: defs },
     null,
