@@ -1,13 +1,20 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from 'vitest';
-import { ProviderError, type TurnEvent } from '@warmsea/octo-agent-sdk';
+import {
+  ProviderError,
+  type OpenSessionRequest,
+  type TurnEvent,
+} from '@warmsea/octo-agent-sdk';
 import { openCopilotSession } from '../src/copilot-agent-session.js';
 import { Permissions } from '../src/permissions.js';
-function open(scenario = 'ok') {
+function open(
+  scenario = 'ok',
+  request: OpenSessionRequest = { start: 'fresh', branch: 'branch' },
+) {
   const script = fileURLToPath(new URL('./fixtures/peer.mjs', import.meta.url));
   return openCopilotSession(
-    'branch',
+    request,
     { cwd: process.cwd(), executable: process.execPath },
     (file, args, options) => spawn(file, [script, scenario, ...args], options),
   );
@@ -90,7 +97,11 @@ test('two prompts share an ACP session and forward the exact single-use approval
       'approval.requested',
       'completed',
     ]);
-    expect(s.binding.tip).toBe('1');
+    expect(s.binding).toEqual({
+      branch: 'branch',
+      tip: '1',
+      resumeToken: 'local-agent',
+    });
     const result = [];
     for await (const e of s.prompt({
       input: 'again',
@@ -100,10 +111,108 @@ test('two prompts share an ACP session and forward the exact single-use approval
       result.push(e);
     expect(result).toEqual([
       { type: 'text.delta', text: 'again' },
-      { type: 'completed' },
+      { type: 'completed', resumeToken: 'local-agent' },
     ]);
   } finally {
     await s.close();
+  }
+});
+
+test.each(['ok', 'load-only'])(
+  'resumes an ACP session via %s without leaking replayed history',
+  async (scenario) => {
+    const first = await open(scenario);
+    let token: string | undefined;
+    try {
+      expect(first.capabilities.resume).toBe(true);
+      for await (const e of first.prompt({
+        input: 'hello',
+        turnId: '1',
+        parentTurnId: null,
+      })) {
+        if (e.type === 'completed') token = e.resumeToken;
+      }
+      expect(token).toBe('local-agent');
+    } finally {
+      await first.close();
+    }
+    const resumed = await open(scenario, {
+      start: 'resume',
+      branch: 'branch',
+      tip: '1',
+      resumeToken: token!,
+    });
+    try {
+      expect(resumed.capabilities.resume).toBe(true);
+      expect(resumed.binding).toEqual({
+        branch: 'branch',
+        tip: '1',
+        resumeToken: 'local-agent',
+      });
+      const events = [];
+      for await (const e of resumed.prompt({
+        input: 'continued',
+        turnId: '2',
+        parentTurnId: '1',
+      }))
+        events.push(e);
+      expect(events).toEqual([
+        { type: 'text.delta', text: 'continued' },
+        { type: 'completed', resumeToken: 'local-agent' },
+      ]);
+      expect(resumed.binding.tip).toBe('2');
+    } finally {
+      await resumed.close();
+    }
+  },
+);
+
+test('failed resume never starts fresh and non-resumable CLI reports resume: false', async () => {
+  await expect(
+    open('ok', {
+      start: 'resume',
+      branch: 'branch',
+      tip: '1',
+      resumeToken: 'missing-session',
+    }),
+  ).rejects.toMatchObject({ code: 'context_unavailable' });
+
+  await expect(
+    open('no-resume', {
+      start: 'resume',
+      branch: 'branch',
+      tip: '1',
+      resumeToken: 'local-agent',
+    }),
+  ).rejects.toMatchObject({ code: 'unsupported' });
+
+  const authError = await open('resume-auth', {
+    start: 'resume',
+    branch: 'branch',
+    tip: '1',
+    resumeToken: 'local-agent',
+  }).catch((error: unknown) => error);
+  expect(authError).toBeInstanceOf(ProviderError);
+  expect(authError).toMatchObject({ code: 'auth_required' });
+  expect(String(authError)).not.toContain('placeholder');
+
+  const nonResumable = await open('no-resume');
+  try {
+    expect(nonResumable.capabilities.resume).toBe(false);
+    expect(nonResumable.binding).toEqual({ branch: 'branch', tip: null });
+    const events = [];
+    for await (const e of nonResumable.prompt({
+      input: 'hi',
+      turnId: '1',
+      parentTurnId: null,
+    }))
+      events.push(e);
+    expect(events).toEqual([
+      { type: 'text.delta', text: 'hi' },
+      { type: 'completed' },
+    ]);
+  } finally {
+    await nonResumable.close();
   }
 });
 test.each([

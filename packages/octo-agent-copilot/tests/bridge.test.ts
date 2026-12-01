@@ -40,7 +40,7 @@ test.each(['auth', 'ok'])(
         },
         async open(r) {
           return openCopilotSession(
-            r.branch,
+            r,
             { cwd: process.cwd(), executable: process.execPath },
             (f, a, o) =>
               spawn(
@@ -80,9 +80,36 @@ test.each(['auth', 'ok'])(
         events.push(e);
       expect(events).toEqual([
         { type: 'text.delta', text: 'hello' },
-        { type: 'completed' },
+        { type: 'completed', resumeToken: 'local-agent' },
       ]);
+      expect(session.binding.resumeToken).toBe('local-agent');
       await session.close();
+      const resumed = await provider.open({
+        start: 'resume',
+        branch: 'b',
+        tip: '1',
+        resumeToken: 'local-agent',
+      });
+      const second = [];
+      for await (const e of resumed.prompt({
+        parentTurnId: '1',
+        input: 'next',
+        turnId: '2',
+      }))
+        second.push(e);
+      expect(second).toEqual([
+        { type: 'text.delta', text: 'next' },
+        { type: 'completed', resumeToken: 'local-agent' },
+      ]);
+      await resumed.close();
+      await expect(
+        provider.open({
+          start: 'resume',
+          branch: 'b',
+          tip: '2',
+          resumeToken: 'missing',
+        }),
+      ).rejects.toMatchObject({ code: 'context_unavailable' });
     } finally {
       server.close();
     }

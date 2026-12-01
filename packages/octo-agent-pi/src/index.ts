@@ -1,12 +1,22 @@
 import { isAbsolute } from 'node:path';
 import {
+  parse,
   ProviderError,
+  schemas,
   type AgentProvider,
   type OpenSessionRequest,
   type AgentSession,
 } from '@warmsea/octo-agent-sdk';
-import { capabilities, PiSession } from './pi-agent-session.js';
-import { createPiSession, type PiOptions } from './pi-runtime.js';
+import {
+  capabilities,
+  PiSession,
+  resumableCapabilities,
+} from './pi-agent-session.js';
+import {
+  createPiSession,
+  resumePiSession,
+  type PiOptions,
+} from './pi-runtime.js';
 export type { PiOptions } from './pi-runtime.js';
 
 export class PiAgentProvider implements AgentProvider {
@@ -22,16 +32,42 @@ export class PiAgentProvider implements AgentProvider {
         'invalid_request',
         'An absolute working directory, model and model runtime are required',
       );
+    if (
+      options.sessionDir !== undefined &&
+      (typeof options.sessionDir !== 'string' ||
+        !isAbsolute(options.sessionDir))
+    )
+      throw new ProviderError(
+        'invalid_request',
+        'sessionDir must be an absolute directory path',
+      );
     this.options = { ...options };
   }
   async describe() {
-    return capabilities;
+    return this.options.sessionDir ? resumableCapabilities : capabilities;
   }
   async open(request: OpenSessionRequest): Promise<AgentSession> {
-    if (request.start !== 'fresh')
-      throw new ProviderError('unsupported', 'Pi cannot restore sessions');
+    const parsed = parse(schemas.open, request);
+    if (parsed.start === 'resume') {
+      try {
+        const native = await resumePiSession(this.options, parsed.resumeToken);
+        return new PiSession(parsed.branch, native, {
+          tip: parsed.tip,
+          resumeToken: parsed.resumeToken,
+          resumable: true,
+        });
+      } catch (error) {
+        if (error instanceof ProviderError) throw error;
+        throw new ProviderError(
+          'upstream_failure',
+          'Unable to resume the Pi session',
+        );
+      }
+    }
     try {
-      return new PiSession(request.branch, await createPiSession(this.options));
+      return new PiSession(parsed.branch, await createPiSession(this.options), {
+        resumable: Boolean(this.options.sessionDir),
+      });
     } catch {
       throw new ProviderError(
         'upstream_failure',

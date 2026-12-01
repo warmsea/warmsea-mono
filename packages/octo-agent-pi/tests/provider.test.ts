@@ -87,6 +87,206 @@ test('each fresh branch owns its Pi transcript; slash-prefixed input stays liter
   }
 });
 
+test('persists and resumes a Pi session across provider instances when sessionDir is configured', async () => {
+  const base = resolve('.artifacts', 'provider-fixtures');
+  await mkdir(base, { recursive: true });
+  const dir = await mkdtemp(join(base, 'resume-'));
+  const sessionDir = join(dir, 'sessions');
+  try {
+    const { backend, options } = await offline(dir);
+    const transcript: FauxResponseFactory = ({ messages }) =>
+      fauxAssistantMessage(
+        JSON.stringify(
+          messages.flatMap((message) =>
+            message.role === 'user' || message.role === 'assistant'
+              ? [[message.role, contentText(message.content)]]
+              : [],
+          ),
+        ),
+      );
+    const errorReply = {
+      ...fauxAssistantMessage('partial failure'),
+      stopReason: 'error' as const,
+      errorMessage: 'upstream error',
+    };
+    backend.setResponses([
+      fauxAssistantMessage('noted'),
+      transcript,
+      errorReply,
+      transcript,
+    ]);
+
+    const firstProvider = new PiAgentProvider({ ...options, sessionDir });
+    expect(await firstProvider.describe()).toEqual({
+      tools: false,
+      approvals: false,
+      resume: true,
+      fork: 'none',
+    });
+
+    const first = await firstProvider.open({ start: 'fresh', branch: 'topic' });
+    let token1: string | undefined;
+    try {
+      expect(first.capabilities.resume).toBe(true);
+      expect(first.binding).toEqual({ branch: 'topic', tip: null });
+      const events = await Array.fromAsync(
+        first.prompt({
+          turnId: '1',
+          parentTurnId: null,
+          input: 'remember 42',
+        }),
+      );
+      const terminal = events.at(-1);
+      expect(terminal?.type).toBe('completed');
+      if (terminal?.type === 'completed') token1 = terminal.resumeToken;
+      expect(token1).toBeTruthy();
+      expect(first.binding).toEqual({
+        branch: 'topic',
+        tip: '1',
+        resumeToken: token1,
+      });
+    } finally {
+      await first.close();
+    }
+
+    const secondProvider = new PiAgentProvider({ ...options, sessionDir });
+    const resumed = await secondProvider.open({
+      start: 'resume',
+      branch: 'topic',
+      tip: '1',
+      resumeToken: token1!,
+    });
+    let token2: string | undefined;
+    try {
+      expect(resumed.capabilities.resume).toBe(true);
+      expect(resumed.binding).toEqual({
+        branch: 'topic',
+        tip: '1',
+        resumeToken: token1,
+      });
+      const events = await Array.fromAsync(
+        resumed.prompt({ turnId: '2', parentTurnId: '1', input: 'recall' }),
+      );
+      const terminal = events.pop();
+      expect(terminal?.type).toBe('completed');
+      if (terminal?.type === 'completed') token2 = terminal.resumeToken;
+      expect(token2).toBeTruthy();
+      expect(token2).not.toBe(token1);
+      const text = events
+        .flatMap((e) => (e.type === 'text.delta' ? [e.text] : []))
+        .join('');
+      expect(JSON.parse(text)).toEqual([
+        ['user', 'remember 42'],
+        ['assistant', 'noted'],
+        ['user', 'recall'],
+      ]);
+      // A subsequent failed turn must not contaminate resuming from token2.
+      const failedEvents = await Array.fromAsync(
+        resumed.prompt({ turnId: '3', parentTurnId: '2', input: 'fail me' }),
+      );
+      expect(failedEvents.at(-1)).toMatchObject({
+        type: 'failed',
+        error: { code: 'upstream_failure' },
+      });
+    } finally {
+      await resumed.close();
+    }
+
+    const recovered = await secondProvider.open({
+      start: 'resume',
+      branch: 'topic',
+      tip: '2',
+      resumeToken: token2!,
+    });
+    try {
+      const events = await Array.fromAsync(
+        recovered.prompt({
+          turnId: '4',
+          parentTurnId: '2',
+          input: 'after recovery',
+        }),
+      );
+      expect(events.pop()).toMatchObject({ type: 'completed' });
+      const text = events
+        .flatMap((e) => (e.type === 'text.delta' ? [e.text] : []))
+        .join('');
+      const pairs = JSON.parse(text) as [string, string][];
+      expect(pairs.map(([role, body]) => [role, body])).not.toContainEqual([
+        'user',
+        'fail me',
+      ]);
+      expect(pairs.at(-1)).toEqual(['user', 'after recovery']);
+      expect(pairs[0]).toEqual(['user', 'remember 42']);
+    } finally {
+      await recovered.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('failed Pi resume never starts fresh and rejects invalid, missing, traversal, or cross-cwd tokens', async () => {
+  const base = resolve('.artifacts', 'provider-fixtures');
+  await mkdir(base, { recursive: true });
+  const dir = await mkdtemp(join(base, 'resume-errors-'));
+  const otherCwd = join(dir, 'other-cwd');
+  const sessionDir = join(dir, 'sessions');
+  await mkdir(otherCwd, { recursive: true });
+  try {
+    const { backend, options } = await offline(dir);
+    expect(
+      () => new PiAgentProvider({ ...options, sessionDir: 'relative/path' }),
+    ).toThrow(/sessionDir/i);
+
+    backend.setResponses([fauxAssistantMessage('stored')]);
+    const provider = new PiAgentProvider({ ...options, sessionDir });
+    const session = await provider.open({ start: 'fresh', branch: 'main' });
+    let token: string | undefined;
+    try {
+      const events = await Array.fromAsync(
+        session.prompt({ turnId: '1', parentTurnId: null, input: 'hi' }),
+      );
+      const terminal = events.at(-1);
+      if (terminal?.type === 'completed') token = terminal.resumeToken;
+    } finally {
+      await session.close();
+    }
+    const [sessionId] = token!.split(':');
+
+    for (const badToken of [
+      'not-a-token',
+      '../escape:leaf',
+      'missing-session:deadbeef',
+      `${sessionId}:missing-leaf`,
+    ]) {
+      await expect(
+        provider.open({
+          start: 'resume',
+          branch: 'main',
+          tip: '1',
+          resumeToken: badToken,
+        }),
+      ).rejects.toMatchObject({ code: 'context_unavailable' });
+    }
+
+    const otherProvider = new PiAgentProvider({
+      ...options,
+      cwd: otherCwd,
+      sessionDir,
+    });
+    await expect(
+      otherProvider.open({
+        start: 'resume',
+        branch: 'main',
+        tip: '1',
+        resumeToken: token!,
+      }),
+    ).rejects.toMatchObject({ code: 'context_unavailable' });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('real Pi session ignores workspace resources and activates no tools', async () => {
   const base = resolve('.artifacts', 'provider-fixtures');
   await mkdir(base, { recursive: true });
