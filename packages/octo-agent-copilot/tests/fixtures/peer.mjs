@@ -14,10 +14,16 @@ for await (const line of createInterface({ input: process.stdin })) {
   const m = JSON.parse(line);
   if (m.method === 'initialize') {
     assert.deepEqual(m.params.clientCapabilities, {});
+    const agentCapabilities =
+      scenario === 'no-resume'
+        ? {}
+        : scenario === 'load-only'
+          ? { loadSession: true }
+          : { loadSession: true, sessionCapabilities: { resume: {} } };
     reply(m.id, {
       protocolVersion:
         scenario === 'incompatible' ? 999 : m.params.protocolVersion,
-      agentCapabilities: {},
+      agentCapabilities,
       authMethods: [],
     });
   } else if (m.method === 'session/new') {
@@ -29,6 +35,28 @@ for await (const line of createInterface({ input: process.stdin })) {
         error: { code: -32000, message: 'sensitive-credential-placeholder' },
       });
     else reply(m.id, { sessionId });
+  } else if (m.method === 'session/resume' || m.method === 'session/load') {
+    assert.deepEqual(m.params.mcpServers, []);
+    assert.equal(m.params.cwd, process.cwd());
+    if (scenario === 'resume-auth')
+      write({
+        id: m.id,
+        error: { code: -32000, message: 'sensitive-credential-placeholder' },
+      });
+    else if (m.params.sessionId !== sessionId)
+      write({
+        id: m.id,
+        error: { code: -32002, message: 'Session not found' },
+      });
+    else {
+      if (m.method === 'session/load') {
+        update({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'replayed-history' },
+        });
+      }
+      reply(m.id, {});
+    }
   } else if (m.method === 'session/prompt') {
     assert.equal(m.params.sessionId, sessionId);
     assert.equal(m.params.prompt.length, 1);

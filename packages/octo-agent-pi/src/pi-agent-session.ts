@@ -9,8 +9,10 @@ import {
   type FailureCode,
   type PromptRequest,
   type SessionBinding,
+  type SessionCapabilities,
   type TurnEvent,
 } from '@warmsea/octo-agent-sdk';
+import { formatPiResumeToken } from './pi-runtime.js';
 
 export const capabilities = Object.freeze({
   tools: false,
@@ -18,6 +20,19 @@ export const capabilities = Object.freeze({
   resume: false,
   fork: 'none',
 } as const);
+export const resumableCapabilities = Object.freeze({
+  ...capabilities,
+  resume: true,
+} as const);
+export type NativePiSession = Pick<
+  NativeSession,
+  'subscribe' | 'abort' | 'prompt' | 'dispose'
+> & {
+  readonly sessionManager?: Pick<
+    NativeSession['sessionManager'],
+    'isPersisted' | 'getSessionId' | 'getLeafId'
+  >;
+};
 type Terminal = Extract<
   TurnEvent,
   { type: 'completed' | 'cancelled' | 'failed' }
@@ -119,18 +134,26 @@ class Turn {
 }
 
 export class PiSession implements AgentSession {
-  readonly capabilities = capabilities;
+  readonly capabilities: SessionCapabilities;
   binding: SessionBinding;
   private active?: Turn;
   private closed = false;
   constructor(
     branch: string,
-    private readonly native: Pick<
-      NativeSession,
-      'subscribe' | 'abort' | 'prompt' | 'dispose'
-    >,
+    private readonly native: NativePiSession,
+    initial?: {
+      tip?: string | null;
+      resumeToken?: string;
+      resumable?: boolean;
+    },
   ) {
-    this.binding = { branch, tip: null };
+    const resumable =
+      initial?.resumable ?? Boolean(native.sessionManager?.isPersisted());
+    this.capabilities = resumable ? resumableCapabilities : capabilities;
+    const tip = initial?.tip ?? null;
+    this.binding = initial?.resumeToken
+      ? { branch, tip, resumeToken: initial.resumeToken }
+      : { branch, tip };
   }
   private dispose() {
     if (!this.closed) {
@@ -186,6 +209,7 @@ export class PiSession implements AgentSession {
     loss?.addEventListener('abort', lost, { once: true });
     let delivered = false;
     let dispatched = false;
+    let terminal: Terminal | undefined;
     try {
       void this.native
         .prompt(req.input, {
@@ -222,8 +246,27 @@ export class PiSession implements AgentSession {
             t.wake = resolve;
           });
       }
-      if (t.terminal.type === 'completed')
-        this.binding = { ...this.binding, tip: req.turnId };
+      terminal = t.terminal;
+      if (terminal.type === 'completed') {
+        const sm = this.native.sessionManager;
+        const sessionId =
+          this.capabilities.resume && sm?.isPersisted()
+            ? sm.getSessionId()
+            : undefined;
+        const leafId = sessionId ? sm?.getLeafId() : null;
+        const resumeToken =
+          sessionId && leafId
+            ? formatPiResumeToken(sessionId, leafId)
+            : undefined;
+        terminal = resumeToken
+          ? { type: 'completed', resumeToken }
+          : { type: 'completed' };
+        this.binding = {
+          branch: this.binding.branch,
+          tip: req.turnId,
+          ...(resumeToken ? { resumeToken } : {}),
+        };
+      }
       delivered = true;
     } finally {
       unsubscribe();
@@ -234,6 +277,6 @@ export class PiSession implements AgentSession {
         this.dispose();
       }
     }
-    yield t.terminal;
+    yield terminal;
   }
 }

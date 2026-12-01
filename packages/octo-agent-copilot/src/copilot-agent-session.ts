@@ -2,7 +2,9 @@ import * as acp from '@agentclientprotocol/sdk';
 import {
   ProviderError,
   type AgentSession,
+  type OpenSessionRequest,
   type SessionBinding,
+  type SessionCapabilities,
   type ApprovalDecision,
   type PromptRequest,
   type TurnEvent,
@@ -17,8 +19,12 @@ import { Permissions } from './permissions.js';
 export const capabilities = Object.freeze({
   tools: true,
   approvals: true,
-  resume: false,
+  resume: true,
   fork: 'none',
+} as const);
+const nonResumableCapabilities = Object.freeze({
+  ...capabilities,
+  resume: false,
 } as const);
 type Connection = Awaited<ReturnType<typeof connect>>;
 type Terminal = Extract<
@@ -59,7 +65,7 @@ class Turn {
 }
 
 export async function openCopilotSession(
-  branch: string,
+  request: OpenSessionRequest,
   options: CopilotOptions,
   launch?: Launch,
 ): Promise<AgentSession> {
@@ -76,20 +82,35 @@ export async function openCopilotSession(
           outcome: { outcome: 'cancelled' },
         },
     );
-  const connection = await connect(options, app, launch);
-  active.session = new CopilotSession(branch, connection);
+  const connection = await connect(
+    options,
+    app,
+    launch,
+    request.start === 'resume' ? request.resumeToken : undefined,
+  );
+  active.session = new CopilotSession(
+    request.branch,
+    request.start === 'resume' ? request.tip : null,
+    connection,
+  );
   return active.session;
 }
 class CopilotSession implements AgentSession {
   binding: SessionBinding;
-  readonly capabilities = capabilities;
+  readonly capabilities: SessionCapabilities;
   private turn?: Turn;
   private closed = false;
   constructor(
     branch: string,
+    tip: string | null,
     private connection: Connection,
   ) {
-    this.binding = { branch, tip: null };
+    this.capabilities = connection.resumable
+      ? capabilities
+      : nonResumableCapabilities;
+    this.binding = connection.resumable
+      ? { branch, tip, resumeToken: connection.id }
+      : { branch, tip };
   }
   update(p: acp.SessionNotification) {
     const turn = this.turn;
@@ -199,7 +220,12 @@ class CopilotSession implements AgentSession {
       .then(
         (response) => {
           const stopReason = response?.stopReason;
-          if (stopReason === 'end_turn') t.finish({ type: 'completed' });
+          if (stopReason === 'end_turn')
+            t.finish(
+              this.connection.resumable
+                ? { type: 'completed', resumeToken: this.connection.id }
+                : { type: 'completed' },
+            );
           else if (stopReason === 'cancelled') t.finish({ type: 'cancelled' });
           else if (
             stopReason === 'max_tokens' ||
@@ -244,7 +270,13 @@ class CopilotSession implements AgentSession {
         });
       }
       if (t.terminal.type === 'completed')
-        this.binding = { branch: this.binding.branch, tip: req.turnId };
+        this.binding = {
+          branch: this.binding.branch,
+          tip: req.turnId,
+          ...(t.terminal.resumeToken
+            ? { resumeToken: t.terminal.resumeToken }
+            : {}),
+        };
       else await this.close();
       this.turn = undefined;
       settled = true;

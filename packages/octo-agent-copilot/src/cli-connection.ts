@@ -73,6 +73,11 @@ export function safeError(e: unknown, inTurn = false) {
         'auth_required',
         'Run copilot login as the OS user running the server, then retry.',
       );
+    if (e.code === -32002)
+      return new ProviderError(
+        'context_unavailable',
+        'Copilot ACP session is unavailable and cannot be resumed',
+      );
     if (e.code === -32601)
       return new ProviderError(
         'unsupported',
@@ -113,6 +118,7 @@ export async function connect(
   options: CopilotOptions,
   app: acp.ClientApp,
   launch: Launch = spawn,
+  resumeToken?: string,
 ) {
   validate(options);
   const child = launch(
@@ -160,7 +166,7 @@ export async function connect(
     })());
   }
   try {
-    const session = await bounded(
+    const established = await bounded(
       (async () => {
         const init = await rpc.agent.request('initialize', {
           protocolVersion: acp.PROTOCOL_VERSION,
@@ -171,20 +177,51 @@ export async function connect(
             'unsupported',
             'Incompatible Copilot ACP version',
           );
-        return rpc.agent.request('session/new', {
+        const canResume = Boolean(
+          init.agentCapabilities?.sessionCapabilities?.resume,
+        );
+        const canLoad = Boolean(init.agentCapabilities?.loadSession);
+        if (resumeToken !== undefined) {
+          if (canResume) {
+            await rpc.agent.request('session/resume', {
+              sessionId: resumeToken,
+              cwd: options.cwd,
+              mcpServers: [],
+            });
+          } else if (canLoad) {
+            await rpc.agent.request('session/load', {
+              sessionId: resumeToken,
+              cwd: options.cwd,
+              mcpServers: [],
+            });
+          } else {
+            throw new ProviderError(
+              'unsupported',
+              'Installed Copilot CLI does not support resuming ACP sessions',
+            );
+          }
+          return { id: resumeToken, resumable: true };
+        }
+        const session = await rpc.agent.request('session/new', {
           cwd: options.cwd,
           mcpServers: [],
         });
+        if (typeof session?.sessionId !== 'string' || !session.sessionId)
+          throw new ProviderError(
+            'protocol_error',
+            'Invalid ACP session identifier',
+          );
+        return { id: session.sessionId, resumable: canResume || canLoad };
       })(),
       15000,
       'Timed out starting Copilot ACP session',
     );
-    if (typeof session?.sessionId !== 'string' || !session.sessionId)
-      throw new ProviderError(
-        'protocol_error',
-        'Invalid ACP session identifier',
-      );
-    return { rpc, id: session.sessionId, close };
+    return {
+      rpc,
+      id: established.id,
+      resumable: established.resumable,
+      close,
+    };
   } catch (e) {
     await close();
     throw safeError(e);

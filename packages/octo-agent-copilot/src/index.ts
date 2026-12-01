@@ -1,5 +1,6 @@
 import {
-  ProviderError,
+  parse,
+  schemas,
   type AgentProvider,
   type OpenSessionRequest,
 } from '@warmsea/octo-agent-sdk';
@@ -17,11 +18,6 @@ export class CopilotAgentProvider implements AgentProvider {
     return capabilities;
   }
   async open(request: OpenSessionRequest) {
-    if (request.start !== 'fresh')
-      throw new ProviderError(
-        'unsupported',
-        'Copilot adapter cannot restore sessions',
-      );
-    return openCopilotSession(request.branch, this.options);
+    return openCopilotSession(parse(schemas.open, request), this.options);
   }
 }

@@ -17,7 +17,7 @@ test('discovers a native executable on an absolute PATH with spaces and inherits
     await writeFile(executable, '', { mode: 0o700 });
     vi.stubEnv('PATH', cwd);
     const session = await openCopilotSession(
-      'b',
+      { start: 'fresh', branch: 'b' },
       { cwd },
       (file, args, options) => {
         expect(file).toBe(executable);
@@ -41,20 +41,23 @@ test('discovers a native executable on an absolute PATH with spaces and inherits
   }
 });
 
-test('discovery and unsupported resume never launch a CLI or request credentials', async () => {
+test('discovery and invalid resume requests never launch a CLI or request credentials', async () => {
   const p = new CopilotAgentProvider({
     cwd: process.cwd(),
     executable: resolve('missing-copilot.exe'),
   });
   expect(await p.describe()).toMatchObject({
-    resume: false,
+    resume: true,
     fork: 'none',
     approvals: true,
   });
   await expect(
-    p.open({ branch: 'b', start: 'resume', tip: null, resumeToken: 'x' }),
-  ).rejects.toMatchObject({ code: 'unsupported' });
+    p.open({ branch: 'b', start: 'resume', tip: null, resumeToken: '' }),
+  ).rejects.toMatchObject({ code: 'invalid_request' });
   await expect(p.open({ branch: 'b', start: 'fresh' })).rejects.toThrow(
     /executable/i,
   );
+  await expect(
+    p.open({ branch: 'b', start: 'resume', tip: '1', resumeToken: 'x' }),
+  ).rejects.toThrow(/executable/i);
 });
