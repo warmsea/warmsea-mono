@@ -18,6 +18,7 @@ import '@warmsea/ui-vue/style.css';
 import '@warmsea/ui-ai/style.css';
 import AgentTurnDemo from '../src/components/agent-turn/AgentTurn.demo.vue';
 import Demo from '../src/components/chat-input/ChatInput.demo.vue';
+import ReasoningBlockDemo from '../src/components/reasoning-block/ReasoningBlock.demo.vue';
 import UserMessageDemo from '../src/components/user-message/UserMessage.demo.vue';
 import { TranscriptExample } from './TranscriptExample';
 const NativeExample = defineComponent({
@@ -182,11 +183,13 @@ const params = new URLSearchParams(location.search);
 createApp(
   params.has('agent-turn')
     ? AgentTurnDemo
-    : params.has('transcript')
-      ? TranscriptExample
-      : params.has('native')
-        ? NativeExample
-        : params.has('user-message')
-          ? UserMessageDemo
-          : Demo,
+    : params.has('reasoning-block')
+      ? ReasoningBlockDemo
+      : params.has('transcript')
+        ? TranscriptExample
+        : params.has('native')
+          ? NativeExample
+          : params.has('user-message')
+            ? UserMessageDemo
+            : Demo,
 ).mount('#app');

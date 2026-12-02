@@ -1,0 +1,67 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ReasoningBlock.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# ReasoningBlock
+
+A muted, low-emphasis collapsible thinking/reasoning summary (for example
+`Thought for 9s` or `Thinking…`) designed to sit naturally at the top of or
+inside an unboxed `AgentTurn` without competing visually with primary prose.
+
+## Public contract
+
+Optional props (`ReasoningBlockProps`):
+
+- `summary?: string` — summary label shown in the header row. Defaults to
+  `'Thinking…'` when `thinking` is `true`, otherwise `'Thought'`.
+- `thinking?: boolean` (default `false`) — when `true`, renders a subtle active
+  indicator (respecting `prefers-reduced-motion`), sets `aria-busy="true"`,
+  `data-thinking="true"`, and applies `wui-reasoning-block--thinking`.
+- `content?: string` — optional plain-text reasoning fallback rendered inside
+  the expanded panel when no default slot is provided.
+- `open?: boolean` — controlled disclosure state (`v-model:open`). When
+  provided, clicking the trigger emits `update:open` without mutating internal
+  state.
+- `defaultOpen?: boolean` (default `false`) — initial open state for
+  uncontrolled disclosure when `open` is omitted.
+
+Events:
+
+- `update:open` (`boolean`) — emitted when the user toggles the disclosure
+  button.
+
+Slots:
+
+- `default` — expanded reasoning content (takes precedence over `content`).
+  When neither `content` nor non-empty default slot content is provided,
+  `ReasoningBlock` renders a static muted status row instead of a disclosure
+  button.
+
+Native HTML attributes (`id`, `class`, `style`, `dir`, `data-*`, etc.) are
+forwarded to the root element with `class` and `style` merged.
+
+## Accessibility and styles
+
+- Expandable blocks use a native `<button type="button">` with `aria-expanded`
+  and `aria-controls` linked to an SSR-safe generated panel ID (`useId()`).
+- Collapsed panels carry the native `hidden` attribute so hidden reasoning text
+  is excluded from layout, accessibility trees, and keyboard tab order.
+- Keyboard focus renders a visible focus ring (`--wui-focus-width`,
+  `--wui-focus-offset`, `--wui-color-focus`).
+- Uses logical CSS properties (`inline-size`, `padding-inline-start`,
+  `border-inline-start`, `text-align: start`) for RTL compatibility, respects
+  `prefers-reduced-motion: reduce` and `forced-colors: active`, and uses only
+  `@warmsea/ui-tokens`.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Application integration
+
+`ReasoningBlock` is strictly presentational, SSR-safe, and free of session,
+model, timer, or streaming transport state. Consumers own thinking duration
+formatting, streaming updates, and optional controlled `open` state.
+
+</main>

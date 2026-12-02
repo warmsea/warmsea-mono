@@ -166,6 +166,7 @@ async function main() {
     assert.ok(css?.includes('.wui-agent-turn'));
     assert.ok(css?.includes('.wui-chat-input'));
     assert.ok(css?.includes('.wui-chat-transcript'));
+    assert.ok(css?.includes('.wui-reasoning-block'));
     assert.ok(css?.includes('.wui-user-message'));
     const tokenCSS = await readFile(
       fileURLToPath(import.meta.resolve('@warmsea/ui-tokens/style.css')),
@@ -192,10 +193,11 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ChatInput', 'ChatTranscript', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ChatInput', 'ChatTranscript', 'ReasoningBlock', 'UserMessage']);
 assert.equal(typeof library.AgentTurn, 'object');
 assert.equal(typeof library.ChatInput, 'object');
 assert.equal(typeof library.ChatTranscript, 'object');
+assert.equal(typeof library.ReasoningBlock, 'object');
 assert.equal(typeof library.UserMessage, 'object');
 const stylesheet = import.meta.resolve('@warmsea/ui-ai/style.css');
 assert.equal(stylesheet, ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['./style.css'])).href)});
@@ -216,6 +218,7 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   AgentTurn,
   ChatInput,
   ChatTranscript,
+  ReasoningBlock,
   UserMessage,
   type AgentTurnProps,
   type ChatInputConfigChange,
@@ -225,6 +228,7 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   type ChatInputProps,
   type ChatInputSlotState,
   type ChatTranscriptProps,
+  type ReasoningBlockProps,
   type UserMessageProps,
 } from '@warmsea/ui-ai';
 const agentTurnComponent: import('vue').Component = AgentTurn;
@@ -256,6 +260,24 @@ const transcriptEmptySlot: typeof transcriptInstance.$slots.empty = () => [];
 transcriptProps.empty = 'yes';
 // @ts-expect-error label must be string
 transcriptProps.label = 42;
+const reasoningBlockComponent: import('vue').Component = ReasoningBlock;
+const reasoningBlockProps: ReasoningBlockProps = {
+  summary: 'Thought for 9s',
+  thinking: false,
+  content: 'Checked exports.',
+  open: false,
+  defaultOpen: false,
+};
+const reasoningBlockDefaults: ReasoningBlockProps = {};
+declare const reasoningBlockInstance: InstanceType<typeof ReasoningBlock>;
+reasoningBlockInstance.$emit('update:open', true);
+const reasoningBlockDefaultSlot: typeof reasoningBlockInstance.$slots.default = () => [];
+// @ts-expect-error thinking must be boolean
+reasoningBlockProps.thinking = 'yes';
+// @ts-expect-error open must be boolean
+reasoningBlockProps.open = 'open';
+// @ts-expect-error update:open payload is boolean
+reasoningBlockInstance.$emit('update:open', 'yes');
 const userMessageComponent: import('vue').Component = UserMessage;
 const userMessageProps: UserMessageProps = {
   content: 'Hello',
@@ -331,6 +353,10 @@ void [
   transcriptProps,
   transcriptDefaultSlot,
   transcriptEmptySlot,
+  reasoningBlockComponent,
+  reasoningBlockProps,
+  reasoningBlockDefaults,
+  reasoningBlockDefaultSlot,
   userMessageComponent,
   userMessageProps,
   userMessageDefaultSlot,
