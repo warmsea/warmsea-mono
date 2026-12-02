@@ -19,6 +19,7 @@ import '@warmsea/ui-ai/style.css';
 import AgentTurnDemo from '../src/components/agent-turn/AgentTurn.demo.vue';
 import ApprovalCardDemo from '../src/components/approval-card/ApprovalCard.demo.vue';
 import Demo from '../src/components/chat-input/ChatInput.demo.vue';
+import MarkdownContentDemo from '../src/components/markdown-content/MarkdownContent.demo.vue';
 import ReasoningBlockDemo from '../src/components/reasoning-block/ReasoningBlock.demo.vue';
 import ToolActivityDemo from '../src/components/tool-activity/ToolActivity.demo.vue';
 import UserMessageDemo from '../src/components/user-message/UserMessage.demo.vue';
@@ -187,15 +188,17 @@ createApp(
     ? AgentTurnDemo
     : params.has('approval-card')
       ? ApprovalCardDemo
-      : params.has('reasoning-block')
-        ? ReasoningBlockDemo
-        : params.has('tool-activity')
-          ? ToolActivityDemo
-          : params.has('transcript')
-            ? TranscriptExample
-            : params.has('native')
-              ? NativeExample
-              : params.has('user-message')
-                ? UserMessageDemo
-                : Demo,
+      : params.has('markdown-content')
+        ? MarkdownContentDemo
+        : params.has('reasoning-block')
+          ? ReasoningBlockDemo
+          : params.has('tool-activity')
+            ? ToolActivityDemo
+            : params.has('transcript')
+              ? TranscriptExample
+              : params.has('native')
+                ? NativeExample
+                : params.has('user-message')
+                  ? UserMessageDemo
+                  : Demo,
 ).mount('#app');

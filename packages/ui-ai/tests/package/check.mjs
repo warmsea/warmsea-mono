@@ -167,6 +167,7 @@ async function main() {
     assert.ok(css?.includes('.wui-approval-card'));
     assert.ok(css?.includes('.wui-chat-input'));
     assert.ok(css?.includes('.wui-chat-transcript'));
+    assert.ok(css?.includes('.wui-markdown-content'));
     assert.ok(css?.includes('.wui-reasoning-block'));
     assert.ok(css?.includes('.wui-tool-activity'));
     assert.ok(css?.includes('.wui-user-message'));
@@ -195,11 +196,12 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'ReasoningBlock', 'ToolActivity', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'MarkdownContent', 'ReasoningBlock', 'ToolActivity', 'UserMessage']);
 assert.equal(typeof library.AgentTurn, 'object');
 assert.equal(typeof library.ApprovalCard, 'object');
 assert.equal(typeof library.ChatInput, 'object');
 assert.equal(typeof library.ChatTranscript, 'object');
+assert.equal(typeof library.MarkdownContent, 'object');
 assert.equal(typeof library.ReasoningBlock, 'object');
 assert.equal(typeof library.ToolActivity, 'object');
 assert.equal(typeof library.UserMessage, 'object');
@@ -223,6 +225,7 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   ApprovalCard,
   ChatInput,
   ChatTranscript,
+  MarkdownContent,
   ReasoningBlock,
   ToolActivity,
   UserMessage,
@@ -236,6 +239,7 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   type ChatInputProps,
   type ChatInputSlotState,
   type ChatTranscriptProps,
+  type MarkdownContentProps,
   type ReasoningBlockProps,
   type ToolActivityItem,
   type ToolActivityProps,
@@ -292,6 +296,12 @@ const transcriptEmptySlot: typeof transcriptInstance.$slots.empty = () => [];
 transcriptProps.empty = 'yes';
 // @ts-expect-error label must be string
 transcriptProps.label = 42;
+const markdownContentComponent: import('vue').Component = MarkdownContent;
+const markdownContentProps: MarkdownContentProps = {
+  content: '**Hello** world',
+};
+// @ts-expect-error content is required and must be string
+const invalidMarkdownContentProps: MarkdownContentProps = { content: 123 };
 const reasoningBlockComponent: import('vue').Component = ReasoningBlock;
 const reasoningBlockProps: ReasoningBlockProps = {
   summary: 'Thought for 9s',
@@ -412,6 +422,9 @@ void [
   transcriptProps,
   transcriptDefaultSlot,
   transcriptEmptySlot,
+  markdownContentComponent,
+  markdownContentProps,
+  invalidMarkdownContentProps,
   reasoningBlockComponent,
   reasoningBlockProps,
   reasoningBlockDefaults,

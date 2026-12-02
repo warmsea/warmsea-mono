@@ -1,0 +1,63 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './MarkdownContent.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# MarkdownContent
+
+A controlled, strictly XSS-safe Markdown renderer designed for agent prose
+inside `AgentTurn`. `MarkdownContent` parses Markdown into a typed AST and
+renders directly through Vue `h()` virtual nodes without `v-html`, keeping raw
+HTML escaped and unsafe URL schemes inert.
+
+## Public contract
+
+Required props (`MarkdownContentProps`):
+
+- `content: string` — controlled Markdown source. Handles empty strings and
+  partial/incomplete streaming Markdown (such as unclosed code fences or inline
+  delimiters) gracefully without throwing.
+
+Supported Markdown constructs:
+
+- Paragraphs and hard line breaks
+- Headings (`h1`–`h6`)
+- Bold (`**...**`, `__...__`), italic (`*...*`, `_..._`), strikethrough (`~~...~~`)
+- Inline code spans and fenced code blocks (` ``` ` or `~~~`, with optional
+  language header and keyboard-focusable horizontal scroll)
+- Unordered and ordered lists, including nested lists and custom `start` offsets
+- Blockquotes and horizontal rules (`---`, `***`, `___`)
+- Safe links (`[label](url)` and `<url>`): only `http:`, `https:`, and `mailto:`
+  URLs are rendered as `<a>` with `rel="noopener noreferrer"` (`target="_blank"`
+  for `http:` and `https:`).
+
+Native HTML attributes (`id`, `class`, `style`, `dir`, `data-*`, etc.) are
+forwarded to the root `.wui-markdown-content` container with `class` and `style`
+merged.
+
+## Security guarantees
+
+- Raw HTML tags (`<script>`, `<img>`, `<iframe>`, `<svg>`, etc.) are never
+  parsed as executable HTML and always render as escaped text.
+- URLs with disallowed or obfuscated schemes (`javascript:`, `data:`,
+  `vbscript:`, relative paths, etc.) are rejected and rendered as plain text
+  without an `<a>` element.
+
+## Sizing and styles
+
+`MarkdownContent` uses logical CSS properties (`inline-size`, `max-inline-size`,
+`padding-inline-start`, `border-inline-start`) for RTL compatibility and styles
+typography, spacing, borders, focus rings, and surfaces exclusively with
+`@warmsea/ui-tokens`.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Application integration
+
+`MarkdownContent` is strictly presentational, SSR-safe, and free of session,
+model, or streaming transport state. Consumers pass the current Markdown string
+(including incrementally streamed chunks) via the `content` prop.
+
+</main>
