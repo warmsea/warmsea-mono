@@ -56,6 +56,74 @@
         "vitest": "5.0.4",
       },
     },
+    "packages/octo-chat": {
+      "name": "@warmsea/octo-chat",
+      "version": "0.1.0",
+      "dependencies": {
+        "@warmsea/octo-agent-sdk": "workspace:^",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/node": "24.10.1",
+        "eslint": "10.12.0",
+        "prettier": "3.9.10",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.71.2",
+        "vitest": "5.0.4",
+      },
+    },
+    "packages/octo-server": {
+      "name": "@warmsea/octo-server",
+      "version": "0.1.0",
+      "bin": {
+        "octo-server": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@earendil-works/pi-coding-agent": "1.6.0",
+        "@warmsea/octo-agent-copilot": "workspace:^",
+        "@warmsea/octo-agent-pi": "workspace:^",
+        "@warmsea/octo-agent-sdk": "workspace:^",
+        "@warmsea/octo-chat": "workspace:^",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-ai": "1.6.0",
+        "@types/node": "24.10.1",
+        "eslint": "10.12.0",
+        "prettier": "3.9.10",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.71.2",
+        "vitest": "5.0.4",
+      },
+    },
+    "packages/octo-web": {
+      "name": "@warmsea/octo-web",
+      "version": "0.1.0",
+      "dependencies": {
+        "@warmsea/ui-ai": "workspace:^",
+        "@warmsea/ui-tokens": "workspace:^",
+        "@warmsea/ui-vue": "workspace:^",
+        "vue": "3.5.44",
+      },
+      "devDependencies": {
+        "@playwright/test": "1.64.0",
+        "@types/node": "24.10.1",
+        "@vitejs/plugin-vue": "6.0.10",
+        "@vue/test-utils": "2.5.1",
+        "@warmsea/octo-agent-sdk": "workspace:^",
+        "@warmsea/octo-server": "workspace:^",
+        "eslint": "10.12.0",
+        "eslint-config-prettier": "10.1.8",
+        "eslint-plugin-vue": "10.11.1",
+        "jsdom": "30.1.2",
+        "prettier": "3.9.10",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.71.2",
+        "vite": "8.3.4",
+        "vitest": "5.0.4",
+        "vue-tsc": "3.3.13",
+      },
+    },
     "packages/ui-ai": {
       "name": "@warmsea/ui-ai",
       "version": "0.1.0",
@@ -383,7 +451,7 @@
 
     "@oxc-parser/binding-win32-x64-msvc": ["@oxc-parser/binding-win32-x64-msvc@0.127.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@oxc-parser/binding-win32-x64-msvc/-/binding-win32-x64-msvc-0.127.0.tgz", { "os": "win32", "cpu": "x64" }, "sha1-ot+HmwgD9ys1CnVnNlzuW4l47fA="],
 
-    "@oxc-project/types": ["@oxc-project/types@0.127.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@oxc-project/types/-/types-0.127.0.tgz", {}, "sha1-g3T837SmQYYSGNqlcAxEfAC2ZmM="],
+    "@oxc-project/types": ["@oxc-project/types@0.153.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@oxc-project/types/-/types-0.153.0.tgz", {}, "sha512-jSNrRIyvPVLL5E1z/tS5zLAprosGz/FuI1PWwEOz59j3E4TTTzSpqKb/RDGqJhhW0QHYISGXxq582wGx6T11Tw=="],
 
     "@oxc-resolver/binding-android-arm-eabi": ["@oxc-resolver/binding-android-arm-eabi@11.21.2", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@oxc-resolver/binding-android-arm-eabi/-/binding-android-arm-eabi-11.21.2.tgz", { "os": "android", "cpu": "arm" }, "sha1-74MgYuOi8MdgSoMSw06s8jp71+M="],
 
@@ -620,6 +688,12 @@
     "@warmsea/octo-agent-pi": ["@warmsea/octo-agent-pi@workspace:packages/octo-agent-pi"],
 
     "@warmsea/octo-agent-sdk": ["@warmsea/octo-agent-sdk@workspace:packages/octo-agent-sdk"],
+
+    "@warmsea/octo-chat": ["@warmsea/octo-chat@workspace:packages/octo-chat"],
+
+    "@warmsea/octo-server": ["@warmsea/octo-server@workspace:packages/octo-server"],
+
+    "@warmsea/octo-web": ["@warmsea/octo-web@workspace:packages/octo-web"],
 
     "@warmsea/ui-ai": ["@warmsea/ui-ai@workspace:packages/ui-ai"],
 
@@ -1343,11 +1417,11 @@
 
     "jsdom/undici": ["undici@8.11.2", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/undici/-/undici-8.11.2.tgz", {}, "sha512-u4UB2/IrKdU6lFxumHmmo1a3fCQO5tzQllRorfoRS63txhrB7xTpSn1PftwC4qEHkOaqP95fCWW4lJzwErwzhQ=="],
 
+    "oxc-parser/@oxc-project/types": ["@oxc-project/types@0.127.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@oxc-project/types/-/types-0.127.0.tgz", {}, "sha1-g3T837SmQYYSGNqlcAxEfAC2ZmM="],
+
     "p-retry/retry": ["retry@0.13.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/retry/-/retry-0.13.1.tgz", {}, "sha1-GFsVh6z2eRnWOzVzSeA1N7JIRlg="],
 
     "qified/hookified": ["hookified@2.2.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/hookified/-/hookified-2.2.0.tgz", {}, "sha1-HQJKwWaJc91bzEqWq5zNt2Oe+NQ="],
-
-    "rolldown/@oxc-project/types": ["@oxc-project/types@0.153.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@oxc-project/types/-/types-0.153.0.tgz", {}, "sha512-jSNrRIyvPVLL5E1z/tS5zLAprosGz/FuI1PWwEOz59j3E4TTTzSpqKb/RDGqJhhW0QHYISGXxq582wGx6T11Tw=="],
 
     "vue-docgen-api/lru-cache": ["lru-cache@8.0.5", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/lru-cache/-/lru-cache-8.0.5.tgz", {}, "sha1-mD/jN/PhdmZ/jlZ8/M58sGTqIU4="],
 
