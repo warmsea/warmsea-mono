@@ -115,6 +115,44 @@ function makeStubClient() {
 }
 
 describe('App.vue', () => {
+  it('renders AppBar navigation shell with active Chat item and decorative icon', async () => {
+    window.history.replaceState(null, '', '/');
+    const stub = makeStubClient();
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    const nav = wrapper.find('nav.wui-app-bar[aria-label="Primary"]');
+    expect(nav.exists()).toBe(true);
+
+    const chatLink = nav.find('a[aria-label="Chat"]');
+    expect(chatLink.exists()).toBe(true);
+    expect(chatLink.attributes('href')).toBe('#chat');
+    expect(chatLink.attributes('aria-current')).toBe('page');
+    expect(chatLink.find('svg[focusable="false"]').exists()).toBe(true);
+
+    // Unmodified primary click is handled in-app and updates hash without losing Chat view
+    const clickEvent = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+    });
+    chatLink.element.dispatchEvent(clickEvent);
+    await flushPromises();
+    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(window.location.hash).toBe('#chat');
+    expect(wrapper.find('textarea').exists()).toBe(true);
+
+    // Modified click preserves native browser behavior
+    const modifiedEvent = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      ctrlKey: true,
+    });
+    chatLink.element.dispatchEvent(modifiedEvent);
+    expect(modifiedEvent.defaultPrevented).toBe(false);
+  });
+
   it('clears draft only after submit ack and only when draft still matches submitted text', async () => {
     const stub = makeStubClient();
     const wrapper = mount(App, { props: { apiClient: stub.client } });

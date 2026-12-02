@@ -123,6 +123,12 @@ test('streams replies, persists across reload, handles approval and cancel', asy
 }) => {
   await page.goto(server.url);
 
+  const primaryNav = page.getByRole('navigation', { name: 'Primary' });
+  await expect(primaryNav).toBeVisible();
+  const chatNavLink = primaryNav.getByRole('link', { name: 'Chat' });
+  await expect(chatNavLink).toBeVisible();
+  await expect(chatNavLink).toHaveAttribute('aria-current', 'page');
+
   const textarea = page.locator('textarea');
   await expect(textarea).toBeVisible();
 
