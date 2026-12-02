@@ -1,8 +1,10 @@
 # @warmsea/ui-ai
 
-Reusable Vue 3 AI prompt UI, separate from application execution and persistence.
-The only first-release component is ChatInput. Its
-[colocated Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx) define the API.
+Reusable Vue 3 AI conversation and prompt UI components, separate from
+application execution and persistence. Exported components are `ChatInput`
+([colocated Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx))
+and `UserMessage`
+([colocated Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/user-message/UserMessage.mdx)).
 Source-hosted documentation links also work from extracted packages; development
 MDX is not included in the archive.
 
@@ -92,7 +94,8 @@ npm exec --yes --package=bun@1.4.3 -- bun x --no-install vite --host 127.0.0.1 -
 The build prepares the public dependencies and this package. Vite uses the
 installed tool, refuses an occupied port, and does not install an example app.
 If the active Node differs, use the root's combined Node/Bun prefix.
-Open `http://127.0.0.1:4175/` for the demo or
+Open `http://127.0.0.1:4175/` for the `ChatInput` demo,
+`http://127.0.0.1:4175/?user-message` for the `UserMessage` demo, or
 `http://127.0.0.1:4175/?native` for native interaction checks. Native mode supports
 `&clear`, `&config`, `&required`, `&fieldset` (with optional `&legend`), and `&teleport`.
 The Teleport example moves the same ChatInput between enabled, disabled and

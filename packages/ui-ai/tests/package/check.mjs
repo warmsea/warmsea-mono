@@ -164,6 +164,7 @@ async function main() {
       target(files, manifest.exports['./style.css'], 'CSS'),
     );
     assert.ok(css?.includes('.wui-chat-input'));
+    assert.ok(css?.includes('.wui-user-message'));
     const tokenCSS = await readFile(
       fileURLToPath(import.meta.resolve('@warmsea/ui-tokens/style.css')),
       'utf8',
@@ -187,8 +188,9 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library), ['ChatInput']);
+assert.deepEqual(Object.keys(library).sort(), ['ChatInput', 'UserMessage']);
 assert.equal(typeof library.ChatInput, 'object');
+assert.equal(typeof library.UserMessage, 'object');
 const stylesheet = import.meta.resolve('@warmsea/ui-ai/style.css');
 assert.equal(stylesheet, ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['./style.css'])).href)});
 assert.equal(typeof window, 'undefined');
@@ -206,14 +208,27 @@ console.log('Packed consumer Node=' + process.versions.node);`,
       fixture,
       `import {
   ChatInput,
+  UserMessage,
   type ChatInputConfigChange,
   type ChatInputConfigOption,
   type ChatInputOptionCategory,
   type ChatInputOptionChoice,
   type ChatInputProps,
   type ChatInputSlotState,
+  type UserMessageProps,
 } from '@warmsea/ui-ai';
 const component: import('vue').Component = ChatInput;
+const userMessageComponent: import('vue').Component = UserMessage;
+const userMessageProps: UserMessageProps = {
+  content: 'Hello',
+  label: 'User message',
+};
+declare const userMessageInstance: InstanceType<typeof UserMessage>;
+const userMessageDefaultSlot: typeof userMessageInstance.$slots.default = () => [];
+const userMessageAttachmentsSlot: typeof userMessageInstance.$slots.attachments = () => [];
+const userMessageFooterSlot: typeof userMessageInstance.$slots.footer = () => [];
+// @ts-expect-error content must be a string
+const invalidUserMessageProps: UserMessageProps = { content: 123 };
 const category: ChatInputOptionCategory = 'model';
 const choice: ChatInputOptionChoice = { value: 'm1', label: 'Model 1', description: 'Fast' };
 const configOption: ChatInputConfigOption = {
@@ -268,7 +283,19 @@ instance.$emit('reset');
 instance.$emit('send', '');
 // @ts-expect-error slot state uses boolean flags
 attachmentSlot({ disabled: 'yes', canSubmit: true, isComposing: false });
-void [component, state, submitSlot, missingModel, resetHandler];`,
+void [
+  component,
+  userMessageComponent,
+  userMessageProps,
+  userMessageDefaultSlot,
+  userMessageAttachmentsSlot,
+  userMessageFooterSlot,
+  invalidUserMessageProps,
+  state,
+  submitSlot,
+  missingModel,
+  resetHandler,
+];`,
     );
     const types = spawnSync(
       node,
