@@ -18,6 +18,7 @@ import '@warmsea/ui-vue/style.css';
 import '@warmsea/ui-ai/style.css';
 import Demo from '../src/components/chat-input/ChatInput.demo.vue';
 import UserMessageDemo from '../src/components/user-message/UserMessage.demo.vue';
+import { TranscriptExample } from './TranscriptExample';
 const NativeExample = defineComponent({
   setup() {
     const query = new URLSearchParams(location.search);
@@ -178,9 +179,11 @@ const NativeExample = defineComponent({
 });
 const params = new URLSearchParams(location.search);
 createApp(
-  params.has('native')
-    ? NativeExample
-    : params.has('user-message')
-      ? UserMessageDemo
-      : Demo,
+  params.has('transcript')
+    ? TranscriptExample
+    : params.has('native')
+      ? NativeExample
+      : params.has('user-message')
+        ? UserMessageDemo
+        : Demo,
 ).mount('#app');

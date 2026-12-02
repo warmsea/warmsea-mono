@@ -164,6 +164,7 @@ async function main() {
       target(files, manifest.exports['./style.css'], 'CSS'),
     );
     assert.ok(css?.includes('.wui-chat-input'));
+    assert.ok(css?.includes('.wui-chat-transcript'));
     assert.ok(css?.includes('.wui-user-message'));
     const tokenCSS = await readFile(
       fileURLToPath(import.meta.resolve('@warmsea/ui-tokens/style.css')),
@@ -174,7 +175,9 @@ async function main() {
     );
     for (const match of css.matchAll(/var\((--wui-[\w-]+)/g)) {
       assert.ok(
-        tokens.has(match[1]) || match[1] === '--wui-chat-input-max-block-size',
+        tokens.has(match[1]) ||
+          match[1] === '--wui-chat-input-max-block-size' ||
+          match[1] === '--wui-chat-transcript-max-inline-size',
         `Unknown token ${match[1]}`,
       );
     }
@@ -188,8 +191,9 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['ChatInput', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['ChatInput', 'ChatTranscript', 'UserMessage']);
 assert.equal(typeof library.ChatInput, 'object');
+assert.equal(typeof library.ChatTranscript, 'object');
 assert.equal(typeof library.UserMessage, 'object');
 const stylesheet = import.meta.resolve('@warmsea/ui-ai/style.css');
 assert.equal(stylesheet, ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['./style.css'])).href)});
@@ -208,6 +212,7 @@ console.log('Packed consumer Node=' + process.versions.node);`,
       fixture,
       `import {
   ChatInput,
+  ChatTranscript,
   UserMessage,
   type ChatInputConfigChange,
   type ChatInputConfigOption,
@@ -215,9 +220,25 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   type ChatInputOptionChoice,
   type ChatInputProps,
   type ChatInputSlotState,
+  type ChatTranscriptProps,
   type UserMessageProps,
 } from '@warmsea/ui-ai';
 const component: import('vue').Component = ChatInput;
+const transcriptComponent: import('vue').Component = ChatTranscript;
+const transcriptProps: ChatTranscriptProps = {
+  label: 'Conversation',
+  jumpToLatestLabel: 'Jump to latest',
+  empty: false,
+};
+declare const transcriptInstance: InstanceType<typeof ChatTranscript>;
+transcriptInstance.scrollToBottom();
+transcriptInstance.scrollToBottom({ behavior: 'auto' });
+const transcriptDefaultSlot: typeof transcriptInstance.$slots.default = () => [];
+const transcriptEmptySlot: typeof transcriptInstance.$slots.empty = () => [];
+// @ts-expect-error empty must be boolean
+transcriptProps.empty = 'yes';
+// @ts-expect-error label must be string
+transcriptProps.label = 42;
 const userMessageComponent: import('vue').Component = UserMessage;
 const userMessageProps: UserMessageProps = {
   content: 'Hello',
@@ -285,6 +306,10 @@ instance.$emit('send', '');
 attachmentSlot({ disabled: 'yes', canSubmit: true, isComposing: false });
 void [
   component,
+  transcriptComponent,
+  transcriptProps,
+  transcriptDefaultSlot,
+  transcriptEmptySlot,
   userMessageComponent,
   userMessageProps,
   userMessageDefaultSlot,

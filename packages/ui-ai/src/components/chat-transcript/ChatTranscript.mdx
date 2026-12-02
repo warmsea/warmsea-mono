@@ -1,0 +1,69 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ChatTranscript.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# ChatTranscript
+
+A scrollable conversation container with smart auto-scroll and a centered
+reading column. It owns viewport scrolling and jump-to-latest behavior without
+owning chat sessions, message models, or streaming transport.
+
+## Public contract
+
+Optional props:
+
+- `label?: string` — accessible name for the log region (default
+  `'Conversation'`). Whitespace-only values fall back to `'Conversation'`.
+- `jumpToLatestLabel?: string` — label for the floating jump-to-latest button
+  (default `'Jump to latest'`). Whitespace-only values fall back to
+  `'Jump to latest'`.
+- `empty?: boolean` — when `true`, renders the `empty` slot instead of the
+  default slot and hides the jump-to-latest control (default `false`).
+
+Slots:
+
+- `default` — conversation entries (such as user messages and agent turns).
+- `empty` — empty-state content rendered when `empty` is `true`.
+
+Exposed methods:
+
+- `scrollToBottom(options?: { behavior?: ScrollBehavior })` — scrolls the
+  viewport to the latest content and resumes auto-scroll following. When
+  `behavior` is omitted, uses `'auto'` when `prefers-reduced-motion: reduce` is
+  active and `'smooth'` otherwise.
+
+## Smart auto-scroll
+
+- On mount (when not `empty`), the transcript starts at the bottom in following
+  mode.
+- While following (the viewport is near the bottom), content growth and DOM
+  updates pin the viewport to the bottom without lag.
+- Scrolling away from the bottom pauses auto-scroll so incoming content does
+  not pull the reader away from earlier messages, and displays a floating small
+  (`size="small"`) `@warmsea/ui-vue` `Button`.
+- Clicking the floating button calls `scrollToBottom()`, smoothly scrolling to
+  the bottom (unless `prefers-reduced-motion: reduce` is active) and resuming
+  following mode. Scrolling upward during a smooth scroll cancels auto-scroll.
+- Manually scrolling back near the bottom hides the floating button and resumes
+  following mode.
+
+## Sizing and styles
+
+The transcript uses logical CSS properties for RTL support and centers content
+within a reading column controlled by `--wui-chat-transcript-max-inline-size`
+(default `48rem`). Give `ChatTranscript` a bounded height (for example `flex: 1`
+inside a flex column or an explicit `block-size`) so its inner viewport scrolls.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Accessibility
+
+The scrollable viewport uses `role="log"`, `aria-live="polite"`, `aria-label`,
+and `tabindex="0"` so keyboard users can focus and scroll the region with arrow
+or page keys. Manual screen-reader, touch, forced-color, and zoom checks remain
+separate from automated tests.
+
+</main>
