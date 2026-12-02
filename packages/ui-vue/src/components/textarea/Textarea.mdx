@@ -44,10 +44,11 @@ The exposed `focus()` focuses the native field.
 
 `appearance` defaults to `default`, the bordered field. Opt into `embedded`
 inside a consumer-owned surface to remove the ordinary border and background.
-Native focus-visible outlines, invalid borders, disabled text and forced-color
-boundaries remain visible. The consumer owns the outer surface and layout, not
-replacement control-state styles. An omitted label requires a native accessible
-name such as `aria-label`; a placeholder alone is not a label.
+Keyboard focus outlines remain visible while pointer focus suppresses the outer
+focus outline; invalid borders, disabled text and forced-color boundaries remain
+visible. The consumer owns the outer surface and layout, not replacement
+control-state styles. An omitted label requires a native accessible name such as
+`aria-label`; a placeholder alone is not a label.
 
 Disabled fieldsets and readonly fields reject edits, including synthetic input.
 Parents own validation and form reset; cancel native reset and restore the model.

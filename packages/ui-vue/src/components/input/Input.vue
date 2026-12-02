@@ -10,6 +10,7 @@ import {
   watch,
 } from 'vue';
 import Button from '../button/Button.vue';
+import { usePointerFocus } from '../../internal/pointerFocus';
 
 export type InputType =
   'text' | 'password' | 'email' | 'search' | 'tel' | 'url';
@@ -53,6 +54,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const attrs = useAttrs();
 const generatedId = `wui-input-${useId()}`;
 const control = ref<HTMLInputElement>();
+const { pointerFocused, onPointerDown, onFocus, onBlur } =
+  usePointerFocus(control);
 const nativeDisabled = ref(false);
 let composing = false;
 let compositionValue: string | undefined;
@@ -168,7 +171,10 @@ onUnmounted(() => observer?.disconnect());
     }}</label>
     <div
       class="wui-input__control"
-      :class="{ 'wui-input__control--invalid': isInvalid }"
+      :class="{
+        'wui-input__control--invalid': isInvalid,
+        'wui-input__control--pointer-focus': pointerFocused,
+      }"
     >
       <input
         :id="inputId"
@@ -185,6 +191,9 @@ onUnmounted(() => observer?.disconnect());
         :placeholder="placeholder"
         :aria-invalid="isInvalid ? 'true' : undefined"
         :aria-describedby="describedBy()"
+        @pointerdown="onPointerDown"
+        @focus="onFocus"
+        @blur="onBlur"
         @input="input"
         @beforeinput="compositionValue = undefined"
         @compositionstart="composing = true"
@@ -290,7 +299,9 @@ onUnmounted(() => observer?.disconnect());
   border-color: var(--wui-color-error);
 }
 
-.wui-input__control:has(.wui-input__native:focus-visible) {
+.wui-input__control:not(.wui-input__control--pointer-focus):has(
+    .wui-input__native:focus-visible
+  ) {
   outline: var(--wui-focus-width) solid var(--wui-color-focus);
   outline-offset: var(--wui-focus-offset);
 }

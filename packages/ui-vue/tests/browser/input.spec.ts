@@ -161,3 +161,40 @@ test(
     await expect(group).toHaveCSS('outline-style', 'solid');
   },
 );
+
+test('pointer click suppresses outer focus outline while keyboard Tab shows it', async ({
+  page,
+}) => {
+  await page.goto('/iframe.html?id=wui-contract-input--forms&viewMode=story');
+  const input = page.getByRole('textbox', {
+    name: 'Input destination',
+    exact: true,
+  });
+  const group = input.locator('..');
+  const label = page.locator('label', { hasText: /^Input destination$/ });
+
+  // Pointer click on input suppresses outer outline while preserving focus border
+  await input.click();
+  await expect(input).toBeFocused();
+  await expect(group).toHaveCSS('outline-style', 'none');
+
+  // Typing after pointer click keeps outer outline suppressed
+  await page.keyboard.type('Coast');
+  await expect(group).toHaveCSS('outline-style', 'none');
+
+  // Keyboard Tab navigation shows outer focus outline
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(input).toBeFocused();
+  await expect(group).toHaveCSS('outline-style', 'solid');
+
+  // Clicking an already keyboard-focused input suppresses outer outline
+  await input.click();
+  await expect(group).toHaveCSS('outline-style', 'none');
+
+  // Pointer click on label suppresses outer outline
+  await page.keyboard.press('Tab');
+  await label.click();
+  await expect(input).toBeFocused();
+  await expect(group).toHaveCSS('outline-style', 'none');
+});

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useAttrs, useId } from 'vue';
+import { usePointerFocus } from '../../internal/pointerFocus';
 
 export interface TextareaProps {
   modelValue: string;
@@ -18,6 +19,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const attrs = useAttrs();
 const generatedId = `wui-textarea-${useId()}`;
 const control = ref<HTMLTextAreaElement>();
+const { pointerFocused, onPointerDown, onFocus, onBlur } =
+  usePointerFocus(control);
 const id = computed(() => props.id ?? generatedId);
 const descriptionId = computed(() => `${id.value}-description`);
 const invalid = computed(() => props.invalid || Boolean(props.errorText));
@@ -94,11 +97,15 @@ defineExpose({ focus: () => control.value?.focus() });
       rows="3"
       v-bind="nativeAttrs()"
       class="wui-textarea__native"
+      :class="{ 'wui-textarea__native--pointer-focus': pointerFocused }"
       :value="composing ? control?.value : modelValue"
       :disabled="disabled"
       :readonly="readonly"
       :aria-invalid="invalid ? 'true' : undefined"
       :aria-describedby="describedBy()"
+      @pointerdown="onPointerDown"
+      @focus="onFocus"
+      @blur="onBlur"
       @input="input"
       @beforeinput="compositionValue = undefined"
       @compositionstart="composing = true"
@@ -147,16 +154,20 @@ defineExpose({ focus: () => control.value?.focus() });
   color: var(--wui-color-disabled-text);
   opacity: 1;
 }
-.wui-textarea__native:hover:not(:disabled),
-.wui-textarea__native:focus {
+.wui-textarea:not(.wui-textarea--embedded)
+  .wui-textarea__native:hover:not(:disabled),
+.wui-textarea:not(.wui-textarea--embedded) .wui-textarea__native:focus {
   border-color: var(--wui-color-primary);
 }
 .wui-textarea__native[aria-invalid='true'] {
   border-color: var(--wui-color-error);
 }
-.wui-textarea__native:focus-visible {
+.wui-textarea__native:focus-visible:not(.wui-textarea__native--pointer-focus) {
   outline: var(--wui-focus-width) solid var(--wui-color-focus);
   outline-offset: var(--wui-focus-offset);
+}
+.wui-textarea__native.wui-textarea__native--pointer-focus:focus {
+  outline: none;
 }
 .wui-textarea__native:disabled {
   border-color: transparent;
