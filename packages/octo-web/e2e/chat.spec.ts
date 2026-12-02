@@ -187,26 +187,38 @@ test('streams replies, persists across reload, handles approval and cancel', asy
   await page.locator('[data-choice-value="claude-sonnet-4"]').click();
   await expect(configTrigger).toContainText('Claude Sonnet 4 · Medium');
 
-  // 1. Send message and verify streamed response
+  // 1. Verify empty transcript, send message, and verify UserMessage + AgentTurn + MarkdownContent
+  await expect(page.locator('.wui-chat-transcript')).toBeVisible();
+  await expect(page.getByText('Start a conversation')).toBeVisible();
+
   await textarea.fill('ping');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('Hello from Octo: ping')).toBeVisible();
+  await expect(page.locator('.wui-user-message')).toContainText('ping');
+  await expect(
+    page.locator('.wui-agent-turn .wui-markdown-content'),
+  ).toContainText('Hello from Octo: ping');
 
   // 2. Reload page and verify persistence
   await page.reload();
-  await expect(page.getByText('Hello from Octo: ping')).toBeVisible();
+  await expect(
+    page.locator('.wui-agent-turn .wui-markdown-content'),
+  ).toContainText('Hello from Octo: ping');
 
-  // 3. Approval flow with verbatim choice
+  // 3. Approval flow with verbatim choice inside ApprovalCard
   await textarea.fill('APPROVE');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('Execute database migration')).toBeVisible();
-  await page.getByRole('button', { name: 'allow_once' }).click();
+  const approvalCard = page.locator('.wui-approval-card');
+  await expect(approvalCard).toBeVisible();
+  await expect(approvalCard).toContainText('Execute database migration');
+  await approvalCard.getByRole('button', { name: 'allow_once' }).click();
   await expect(page.getByText('Approved with: allow_once')).toBeVisible();
 
   // 4. Cancel in-flight turn
   await textarea.fill('SLOW');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('Working...')).toBeVisible();
+  await expect(
+    page.locator('.wui-agent-turn[data-streaming="true"]'),
+  ).toContainText('Working...');
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
 });

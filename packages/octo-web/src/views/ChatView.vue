@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { ChatInput, type ChatInputConfigChange } from '@warmsea/ui-ai';
+import {
+  AgentTurn,
+  ApprovalCard,
+  ChatInput,
+  ChatTranscript,
+  MarkdownContent,
+  ToolActivity,
+  UserMessage,
+  type ChatInputConfigChange,
+  type ToolActivityItem,
+} from '@warmsea/ui-ai';
+import { Button } from '@warmsea/ui-vue';
 import {
   createChatApiClient,
   type ApprovalRecord,
@@ -57,6 +68,27 @@ const isTurnActive = computed(
   () =>
     activeTurn.value !== null &&
     ['queued', 'running', 'waiting_approval'].includes(activeTurn.value.status),
+);
+
+const hasActiveContent = computed(
+  () =>
+    isTurnActive.value &&
+    (streamingText.value.length > 0 || toolStatuses.value.length > 0),
+);
+
+const isTranscriptEmpty = computed(
+  () =>
+    messages.value.length === 0 &&
+    !hasActiveContent.value &&
+    pendingApprovals.value.length === 0,
+);
+
+const toolActivityItems = computed<ToolActivityItem[]>(() =>
+  toolStatuses.value.map((tool) => ({
+    id: tool.toolId,
+    summary: tool.description,
+    status: 'running',
+  })),
 );
 
 function generateRequestId(): string {
@@ -417,14 +449,14 @@ onBeforeUnmount(() => {
               {{ p.label }}{{ p.available ? '' : ' (unavailable)' }}
             </option>
           </select>
-          <button
-            type="button"
-            class="octo-button"
+          <Button
+            size="small"
+            variant="outlined"
             :disabled="!selectedProviderId"
             @click="handleCreateConversation"
           >
             New chat
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -465,72 +497,72 @@ onBeforeUnmount(() => {
           This provider session can no longer be resumed. Start a new chat to
           continue.
         </span>
-        <button
-          type="button"
-          class="octo-button"
+        <Button
+          size="small"
+          variant="outlined"
           @click="handleCreateConversation"
         >
           New chat
-        </button>
+        </Button>
       </div>
 
-      <section class="octo-transcript" aria-label="Messages">
-        <article
-          v-for="msg in messages"
-          :key="msg.id"
-          class="octo-message"
-          :class="`is-${msg.role}`"
-        >
-          <div class="octo-message-role">{{ msg.role }}</div>
-          <div class="octo-message-body">{{ msg.text }}</div>
-        </article>
-
-        <article
-          v-if="isTurnActive && (streamingText || toolStatuses.length > 0)"
-          class="octo-message is-assistant is-streaming"
-        >
-          <div class="octo-message-role">assistant</div>
-          <div v-if="toolStatuses.length > 0" class="octo-tools">
-            <span
-              v-for="tool in toolStatuses"
-              :key="tool.toolId"
-              class="octo-tool-pill"
-            >
-              {{ tool.description }}
-            </span>
+      <ChatTranscript
+        class="octo-transcript-pane"
+        label="Messages"
+        :empty="isTranscriptEmpty"
+      >
+        <template #empty>
+          <div class="octo-empty-state">
+            <p class="octo-empty-title">Start a conversation</p>
+            <p class="octo-empty-subtitle">
+              Send a message below to chat with Octo.
+            </p>
           </div>
-          <div class="octo-message-body">{{ streamingText }}</div>
-        </article>
+        </template>
 
-        <div
+        <template v-for="msg in messages" :key="msg.id">
+          <UserMessage v-if="msg.role === 'user'" :content="msg.text" />
+          <AgentTurn
+            v-else
+            :label="
+              msg.role === 'system' ? 'System message' : 'Assistant response'
+            "
+          >
+            <MarkdownContent :content="msg.text" />
+          </AgentTurn>
+        </template>
+
+        <AgentTurn v-if="hasActiveContent" :streaming="true">
+          <ToolActivity
+            v-if="toolStatuses.length === 1"
+            :summary="toolStatuses[0].description"
+            status="running"
+          />
+          <ToolActivity
+            v-else-if="toolStatuses.length > 1"
+            :summary="`Running ${toolStatuses.length} tools`"
+            status="running"
+            :items="toolActivityItems"
+            :default-open="true"
+          />
+          <MarkdownContent v-if="streamingText" :content="streamingText" />
+        </AgentTurn>
+
+        <ApprovalCard
           v-for="approval in pendingApprovals"
           :key="approval.id"
-          class="octo-approval"
-          role="region"
-          aria-label="Approval required"
-        >
-          <div class="octo-approval-title">Approval required</div>
-          <p class="octo-approval-action">{{ approval.action }}</p>
-          <div class="octo-approval-choices">
-            <button
-              v-for="choice in approval.choices"
-              :key="choice"
-              type="button"
-              class="octo-button"
-              @click="handleApprovalDecision(approval.id, choice)"
-            >
-              {{ choice }}
-            </button>
-          </div>
-        </div>
-      </section>
+          :action="approval.action"
+          :choices="approval.choices"
+          @decide="handleApprovalDecision(approval.id, $event)"
+        />
+      </ChatTranscript>
 
       <footer class="octo-composer">
         <div v-if="isTurnActive" class="octo-active-bar">
           <span>Generating response…</span>
-          <button type="button" class="octo-button" @click="handleCancel">
+          <Button size="small" variant="outlined" @click="handleCancel">
             Stop
-          </button>
+          </Button>
         </div>
 
         <ChatInput
