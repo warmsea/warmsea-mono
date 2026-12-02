@@ -6,6 +6,7 @@ import type {
   AgentProvider,
   AgentSession,
   ProviderCapabilities,
+  SessionConfigOption,
   TurnEvent,
 } from '@warmsea/octo-agent-sdk';
 import { createServer, type OctoServer } from '@warmsea/octo-server';
@@ -25,10 +26,55 @@ function makeE2eProvider(): AgentProvider {
     async open() {
       let approvalResolver: ((choice: string) => void) | undefined;
       let cancelFlag = false;
+      let configOptions: SessionConfigOption[] = [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'gpt-5',
+          options: [
+            { value: 'gpt-5', label: 'GPT-5' },
+            { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+          ],
+        },
+        {
+          id: 'effort',
+          category: 'effort',
+          label: 'Effort',
+          currentValue: 'medium',
+          options: [
+            { value: 'low', label: 'Low' },
+            { value: 'medium', label: 'Medium' },
+            { value: 'high', label: 'High' },
+          ],
+        },
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: '200k',
+          options: [
+            { value: '200k', label: '200K' },
+            { value: '1m', label: '1M' },
+          ],
+        },
+      ];
 
       const session: AgentSession = {
         binding: { branch: 'main', tip: '', resumeToken: 'e2e-tok' },
         capabilities,
+        getConfigOptions() {
+          return configOptions.map((opt) => ({
+            ...opt,
+            options: opt.options.map((choice) => ({ ...choice })),
+          }));
+        },
+        async setConfigOption({ optionId, value }) {
+          configOptions = configOptions.map((opt) =>
+            opt.id === optionId ? { ...opt, currentValue: value } : opt,
+          );
+          return this.getConfigOptions!();
+        },
         async *prompt({ turnId, input }): AsyncIterable<TurnEvent> {
           cancelFlag = false;
           if (input.includes('APPROVE')) {
@@ -131,6 +177,15 @@ test('streams replies, persists across reload, handles approval and cancel', asy
 
   const textarea = page.locator('textarea');
   await expect(textarea).toBeVisible();
+
+  // 0. Verify model/effort/context-window selector works before turn 1
+  const configTrigger = page.locator('.wui-chat-input__config-trigger');
+  await expect(configTrigger).toBeVisible();
+  await expect(configTrigger).toContainText('GPT-5 · Medium');
+  await configTrigger.click();
+  await page.locator('[data-option-id="model"]').click();
+  await page.locator('[data-choice-value="claude-sonnet-4"]').click();
+  await expect(configTrigger).toContainText('Claude Sonnet 4 · Medium');
 
   // 1. Send message and verify streamed response
   await textarea.fill('ping');

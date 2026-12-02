@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { ProviderError } from '@warmsea/octo-agent-sdk';
 import { z } from 'zod';
 import type {
   HostPlugin,
@@ -21,6 +22,11 @@ const submitTurnSchema = z.object({
 
 const decideApprovalSchema = z.object({
   choice: z.string().min(1),
+});
+
+const setConfigOptionSchema = z.object({
+  optionId: z.string().min(1),
+  value: z.string().min(1),
 });
 
 function parseAfterSeq(
@@ -121,15 +127,22 @@ export function createChatPlugin(
             },
           };
         }
-        const conversation = runtime.createConversation(parsed.data);
-        return { status: 201, body: { conversation } };
+        const created = runtime.createConversation(parsed.data);
+        const snapshot = await runtime.ensureConversationSession(created.id);
+        return {
+          status: 201,
+          body: {
+            conversation: snapshot?.conversation ?? created,
+            configOptions: snapshot?.configOptions ?? [],
+          },
+        };
       },
     },
     {
       method: 'GET',
       pattern: '/conversations/:id',
-      handle(req) {
-        const snapshot = runtime.getConversationSnapshot(req.params.id);
+      async handle(req) {
+        const snapshot = await runtime.ensureConversationSession(req.params.id);
         if (!snapshot) {
           return {
             status: 404,
@@ -137,6 +150,89 @@ export function createChatPlugin(
           };
         }
         return { status: 200, body: snapshot };
+      },
+    },
+    {
+      method: 'PATCH',
+      pattern: '/conversations/:id/config',
+      async handle(req) {
+        let raw: unknown;
+        try {
+          raw = await req.json();
+        } catch {
+          return {
+            status: 400,
+            body: { error: 'invalid_json', message: 'Invalid JSON body.' },
+          };
+        }
+        const parsed = setConfigOptionSchema.safeParse(raw);
+        if (!parsed.success) {
+          return {
+            status: 400,
+            body: {
+              error: 'invalid_request',
+              message: parsed.error.issues[0]?.message ?? 'Invalid request.',
+            },
+          };
+        }
+        try {
+          const result = await runtime.setSessionConfigOption(
+            req.params.id,
+            parsed.data,
+          );
+          if (result.kind === 'not_found') {
+            return {
+              status: 404,
+              body: { error: 'not_found', message: 'Conversation not found.' },
+            };
+          }
+          if (result.kind === 'session_lost') {
+            return {
+              status: 409,
+              body: {
+                error: 'session_lost',
+                message:
+                  'Provider session context is unavailable. Start a new conversation to continue.',
+              },
+            };
+          }
+          return {
+            status: 200,
+            body: { configOptions: result.configOptions },
+          };
+        } catch (error) {
+          if (error instanceof ProviderError) {
+            if (
+              error.code === 'invalid_request' ||
+              error.code === 'unsupported'
+            ) {
+              return {
+                status: 400,
+                body: { error: error.code, message: error.message },
+              };
+            }
+            if (error.code === 'conflict') {
+              return {
+                status: 409,
+                body: { error: error.code, message: error.message },
+              };
+            }
+            return {
+              status: 502,
+              body: { error: error.code, message: error.message },
+            };
+          }
+          return {
+            status: 502,
+            body: {
+              error: 'upstream_failure',
+              message:
+                error instanceof Error
+                  ? error.message
+                  : 'Failed to update session configuration.',
+            },
+          };
+        }
       },
     },
     {

@@ -67,6 +67,8 @@ const {connectProvider}=await import('@warmsea/octo-agent-sdk/bridge');
 assert.equal(typeof connectProvider,'function');
 const {default:s}=await import('@warmsea/octo-agent-sdk/schemas/octo.agent.json',{with:{type:'json'}});
 assert.ok(s.$defs.event);
+assert.ok(s.$defs.sessionConfigOption);
+assert.ok(s.$defs.setSessionConfig);
 function verifyRefs(value){
   if(!value || typeof value!=='object')return;
   if(value.$ref)assert.ok(value.$ref.slice(2).split('/').reduce((node,segment)=>node?.[segment],s),'Missing '+value.$ref);

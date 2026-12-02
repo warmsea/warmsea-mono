@@ -3,6 +3,8 @@ import type {
   PromptRequest,
   SessionBinding,
   SessionCapabilities,
+  SessionConfigOption,
+  SetSessionConfigRequest,
   TurnEvent,
   TurnId,
 } from './contract.js';
@@ -15,5 +17,12 @@ export abstract class AgentSession {
   ): AsyncIterable<TurnEvent>;
   abstract cancel(turnId: TurnId): Promise<void>;
   decide?(decision: ApprovalDecision): Promise<void>;
+  getConfigOptions?(): SessionConfigOption[];
+  setConfigOption?(
+    request: SetSessionConfigRequest,
+  ): Promise<SessionConfigOption[]>;
+  onConfigOptionsChanged?(
+    listener: (options: SessionConfigOption[]) => void,
+  ): () => void;
   abstract close(): Promise<void>;
 }

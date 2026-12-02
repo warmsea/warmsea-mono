@@ -1,6 +1,19 @@
 # `@warmsea/octo-chat`
 
-Official `chat` capability plugin for Octo. Owns conversation storage (`node:sqlite` in WAL mode), idempotent turn execution, verbatim approval relay, session resume handling, and `/api/chat` HTTP/SSE route definitions.
+Official `chat` capability plugin for Octo. Owns conversation storage (`node:sqlite` in WAL mode), idempotent turn execution, verbatim approval relay, session resume handling, session configuration options, and `/api/chat` HTTP/SSE route definitions.
+
+## Routes
+
+- `GET /api/chat/providers` — list available agent providers.
+- `GET /api/chat/conversations` — list stored conversations.
+- `POST /api/chat/conversations` — create a conversation, eagerly open its provider session, and return `{ conversation, configOptions }`.
+- `GET /api/chat/conversations/:id` — eagerly ensure the provider session (when not `session_lost`) and return the conversation snapshot including `configOptions`.
+- `PATCH /api/chat/conversations/:id/config` — update a provider session config option (`{ optionId, value }`, allowed both idle and mid-turn), returning `{ configOptions }` and persisting/streaming a `session.config` SSE event.
+- `DELETE /api/chat/conversations/:id` — cancel any active turn, evict the provider session, and delete the conversation.
+- `POST /api/chat/conversations/:id/turns` — admit an idempotent turn.
+- `POST /api/chat/conversations/:id/turns/:turnId/cancel` — cancel an active turn.
+- `POST /api/chat/approvals/:approvalId/decision` — record a verbatim approval decision.
+- `GET /api/chat/conversations/:id/events` — SSE event stream with `Last-Event-ID` / `afterSeq` replay (including `session.state` and `session.config` events).
 
 ## Boundary
 

@@ -15,11 +15,40 @@ Required props: `modelValue: string`, `label: string`, `submitLabel: string` and
 `canSubmit: boolean`. `label` names the textarea without a permanent visible label;
 `submitLabel` names the native submit button and supplies its default content.
 
-Optional props: `disabled`, `readonly`, `placeholder`, `helpText`, `errorText`
-and `keyboardHint`. Help/error behavior comes from Textarea; error takes
-precedence and implies invalid. Keyboard guidance is visually hidden and linked
-to the textarea alongside external description IDs. Errors are announced once
-without repeating visible error text in another live region.
+Optional props: `disabled`, `readonly`, `placeholder`, `helpText`, `errorText`,
+`keyboardHint`, `configOptions`, `configDisabled` and `configLabel`. Help/error
+behavior comes from Textarea; error takes precedence and implies invalid.
+Keyboard guidance is visually hidden and linked to the textarea alongside
+external description IDs. Errors are announced once without repeating visible
+error text in another live region.
+
+### Controlled model, effort and context-window selector
+
+When `configOptions: readonly ChatInputConfigOption[]` contains at least one
+option with `options.length > 0`, `ChatInput` renders a compact trigger button
+at the start of `.wui-chat-input__actions` (before `#actions-start`) and a
+top-layer popover menu (`popover="manual"` when supported) that opens above the
+trigger by default. When `configOptions` is omitted or has no populated options,
+nothing extra is rendered.
+
+Exported types:
+
+- `ChatInputOptionCategory`: `'model' | 'effort' | 'context_window'`
+- `ChatInputOptionChoice`: `{ value: string; label: string; description?: string }`
+- `ChatInputConfigOption`: `{ id: string; category: ChatInputOptionCategory; label: string; currentValue: string; options: readonly ChatInputOptionChoice[] }`
+- `ChatInputConfigChange`: `{ optionId: string; value: string }`
+
+The trigger displays the current `model` choice label (appending ` · <effort>`
+when an `effort` option is also available, or falling back to the first
+available option's current choice label). `configLabel` sets the accessible menu
+and trigger base label (default `'Model and session options'`).
+`configDisabled` disables the selector independently of `canSubmit`, so
+consumers can keep configuration selectable while streaming; `disabled`,
+`readonly` and a disabled ancestor fieldset also disable it.
+
+Selecting a choice emits `select-config` with `{ optionId, value }`, closes the
+popover and returns focus to the trigger. `ChatInput` remains strictly
+controlled and never mutates `configOptions` or contacts a session/transport.
 
 `update:modelValue(value: string)` reports an edit. Rejected edits restore the
 parent value. `submit(value: string)` reports the unchanged controlled value:

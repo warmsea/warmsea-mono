@@ -204,15 +204,42 @@ console.log('Packed consumer Node=' + process.versions.node);`,
     const fixture = join(temporary, 'consumer.ts');
     await writeFile(
       fixture,
-      `import { ChatInput, type ChatInputProps, type ChatInputSlotState } from '@warmsea/ui-ai';
+      `import {
+  ChatInput,
+  type ChatInputConfigChange,
+  type ChatInputConfigOption,
+  type ChatInputOptionCategory,
+  type ChatInputOptionChoice,
+  type ChatInputProps,
+  type ChatInputSlotState,
+} from '@warmsea/ui-ai';
 const component: import('vue').Component = ChatInput;
-const props: ChatInputProps = { modelValue: '', label: 'Message', submitLabel: 'Send', canSubmit: true };
+const category: ChatInputOptionCategory = 'model';
+const choice: ChatInputOptionChoice = { value: 'm1', label: 'Model 1', description: 'Fast' };
+const configOption: ChatInputConfigOption = {
+  id: 'model',
+  category,
+  label: 'Model',
+  currentValue: 'm1',
+  options: [choice],
+};
+const configChange: ChatInputConfigChange = { optionId: 'model', value: 'm1' };
+const props: ChatInputProps = {
+  modelValue: '',
+  label: 'Message',
+  submitLabel: 'Send',
+  canSubmit: true,
+  configOptions: [configOption],
+  configDisabled: false,
+  configLabel: 'Session options',
+};
 const state: ChatInputSlotState = { disabled: false, canSubmit: true, isComposing: false };
 declare const instance: InstanceType<typeof ChatInput>;
 instance.focus();
 instance.$emit('submit', props.modelValue);
 instance.$emit('update:modelValue', props.modelValue);
 instance.$emit('reset', new Event('reset'));
+instance.$emit('select-config', configChange);
 const resetHandler: NonNullable<InstanceType<typeof ChatInput>['$props']['onReset']> = (event) => {
   const original: Event = event;
   original.preventDefault();

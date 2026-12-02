@@ -7,8 +7,130 @@ const write = (msg) =>
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
 const reply = (id, result) => write({ id, result });
 const sessionId = 'local-agent';
-const update = (data) =>
-  write({ method: 'session/update', params: { sessionId, update: data } });
+const update = (data, targetSessionId = sessionId) =>
+  write({
+    method: 'session/update',
+    params: { sessionId: targetSessionId, update: data },
+  });
+const baseConfigOptions = () => [
+  {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: 'gpt-5',
+    options: [
+      {
+        group: 'reasoning',
+        name: 'Reasoning',
+        options: [
+          { value: 'gpt-5', name: 'GPT-5', description: 'Deep reasoning' },
+          { value: 'o4-mini', name: 'o4-mini' },
+        ],
+      },
+      {
+        group: 'fast',
+        name: 'Fast',
+        options: [{ value: 'gpt-4.1', name: 'GPT-4.1' }],
+      },
+    ],
+  },
+  {
+    id: 'reasoning_effort',
+    name: 'Reasoning effort',
+    category: 'thought_level',
+    type: 'select',
+    currentValue: 'medium',
+    options: [
+      { value: 'low', name: 'Low' },
+      { value: 'medium', name: 'Medium' },
+      { value: 'high', name: 'High' },
+    ],
+  },
+  {
+    id: 'context_window',
+    name: 'Context window',
+    category: 'model_config',
+    type: 'select',
+    currentValue: '200k',
+    options: [
+      { value: '200k', name: '200K', description: 'Standard context' },
+      { value: '1m', name: '1M', description: 'Extended context' },
+    ],
+  },
+  {
+    id: 'mode',
+    name: 'Mode',
+    category: 'mode',
+    type: 'select',
+    currentValue: 'ask',
+    options: [
+      { value: 'ask', name: 'Ask' },
+      { value: 'edit', name: 'Edit' },
+    ],
+  },
+  {
+    id: 'speed',
+    name: 'Speed',
+    category: 'model_config',
+    type: 'select',
+    currentValue: 'normal',
+    options: [
+      { value: 'normal', name: 'Normal' },
+      { value: 'fast', name: 'Fast' },
+    ],
+  },
+  {
+    id: 'copilot_fusion',
+    name: 'Copilot Fusion',
+    category: '_copilot_fusion',
+    type: 'boolean',
+    currentValue: true,
+  },
+  {
+    id: 'empty_model',
+    name: 'Empty',
+    category: 'model',
+    type: 'select',
+    currentValue: 'x',
+    options: [],
+  },
+];
+const fallbackConfigOptions = () => [
+  {
+    id: 'model',
+    name: 'Model',
+    type: 'select',
+    currentValue: 'gpt-5',
+    options: [{ value: 'gpt-5', name: 'GPT-5' }],
+  },
+  {
+    id: 'effort',
+    name: 'Effort',
+    type: 'select',
+    currentValue: 'low',
+    options: [
+      { value: 'low', name: 'Low' },
+      { value: 'high', name: 'High' },
+    ],
+  },
+  {
+    id: 'context_tier',
+    name: 'Tier',
+    type: 'select',
+    currentValue: 'default',
+    options: [
+      { value: 'default', name: 'Default' },
+      { value: 'long', name: 'Long' },
+    ],
+  },
+];
+let currentConfigOptions =
+  scenario === 'config-fallback'
+    ? fallbackConfigOptions()
+    : scenario.startsWith('config')
+      ? baseConfigOptions()
+      : undefined;
 let promptId;
 for await (const line of createInterface({ input: process.stdin })) {
   const m = JSON.parse(line);
@@ -34,7 +156,13 @@ for await (const line of createInterface({ input: process.stdin })) {
         id: m.id,
         error: { code: -32000, message: 'sensitive-credential-placeholder' },
       });
-    else reply(m.id, { sessionId });
+    else
+      reply(m.id, {
+        sessionId,
+        ...(currentConfigOptions
+          ? { configOptions: currentConfigOptions }
+          : {}),
+      });
   } else if (m.method === 'session/resume' || m.method === 'session/load') {
     assert.deepEqual(m.params.mcpServers, []);
     assert.equal(m.params.cwd, process.cwd());
@@ -55,8 +183,39 @@ for await (const line of createInterface({ input: process.stdin })) {
           content: { type: 'text', text: 'replayed-history' },
         });
       }
-      reply(m.id, {});
+      reply(
+        m.id,
+        currentConfigOptions ? { configOptions: currentConfigOptions } : {},
+      );
     }
+  } else if (m.method === 'session/set_config_option') {
+    assert.equal(m.params.sessionId, sessionId);
+    if (scenario === 'config-error') {
+      if (m.params.value === 'gpt-4.1') {
+        write({
+          id: m.id,
+          error: { code: -32601, message: 'Method not found' },
+        });
+      } else {
+        write({
+          id: m.id,
+          error: { code: -32000, message: 'sensitive-credential-placeholder' },
+        });
+      }
+      continue;
+    }
+    if (m.params.configId === 'model' && m.params.value === 'gpt-4.1') {
+      currentConfigOptions = baseConfigOptions()
+        .filter((o) => o.id !== 'reasoning_effort' && o.id !== 'context_window')
+        .map((o) => (o.id === 'model' ? { ...o, currentValue: 'gpt-4.1' } : o));
+    } else if (m.params.configId === 'model' && m.params.value === 'gpt-5') {
+      currentConfigOptions = baseConfigOptions();
+    } else {
+      currentConfigOptions = (currentConfigOptions ?? []).map((o) =>
+        o.id === m.params.configId ? { ...o, currentValue: m.params.value } : o,
+      );
+    }
+    reply(m.id, { configOptions: currentConfigOptions });
   } else if (m.method === 'session/prompt') {
     assert.equal(m.params.sessionId, sessionId);
     assert.equal(m.params.prompt.length, 1);
@@ -68,6 +227,33 @@ for await (const line of createInterface({ input: process.stdin })) {
     });
     if (text === 'loss') process.exit(7);
     if (text === 'wait') continue;
+    if (text === 'config-push') {
+      currentConfigOptions = (currentConfigOptions ?? []).map((o) =>
+        o.id === 'reasoning_effort' ? { ...o, currentValue: 'high' } : o,
+      );
+      update({
+        sessionUpdate: 'config_option_update',
+        configOptions: currentConfigOptions,
+      });
+      update(
+        {
+          sessionUpdate: 'config_option_update',
+          configOptions: [],
+        },
+        'other-session',
+      );
+      reply(m.id, { stopReason: 'end_turn' });
+      setTimeout(() => {
+        currentConfigOptions = (currentConfigOptions ?? []).map((o) =>
+          o.id === 'context_window' ? { ...o, currentValue: '1m' } : o,
+        );
+        update({
+          sessionUpdate: 'config_option_update',
+          configOptions: currentConfigOptions,
+        });
+      }, 20);
+      continue;
+    }
     if (text === 'malformed') {
       reply(m.id, null);
       continue;

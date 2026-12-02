@@ -19,6 +19,14 @@ import {
 } from './pi-runtime.js';
 export type { PiOptions } from './pi-runtime.js';
 
+async function loadAvailableModels(modelRuntime: PiOptions['modelRuntime']) {
+  try {
+    return await modelRuntime.getAvailable();
+  } catch {
+    return modelRuntime.getAvailableSnapshot();
+  }
+}
+
 export class PiAgentProvider implements AgentProvider {
   private readonly options: PiOptions;
   constructor(options: PiOptions) {
@@ -51,10 +59,14 @@ export class PiAgentProvider implements AgentProvider {
     if (parsed.start === 'resume') {
       try {
         const native = await resumePiSession(this.options, parsed.resumeToken);
+        const availableModels = await loadAvailableModels(
+          this.options.modelRuntime,
+        );
         return new PiSession(parsed.branch, native, {
           tip: parsed.tip,
           resumeToken: parsed.resumeToken,
           resumable: true,
+          availableModels,
         });
       } catch (error) {
         if (error instanceof ProviderError) throw error;
@@ -65,8 +77,13 @@ export class PiAgentProvider implements AgentProvider {
       }
     }
     try {
-      return new PiSession(parsed.branch, await createPiSession(this.options), {
+      const native = await createPiSession(this.options);
+      const availableModels = await loadAvailableModels(
+        this.options.modelRuntime,
+      );
+      return new PiSession(parsed.branch, native, {
         resumable: Boolean(this.options.sessionDir),
+        availableModels,
       });
     } catch {
       throw new ProviderError(

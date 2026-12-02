@@ -9,6 +9,8 @@ import {
   schemas,
   type HostServices,
   type SessionCapabilities,
+  type SessionConfigOption,
+  type SetSessionConfigRequest,
   type TurnEvent,
   type PromptRequest,
   type OpenSessionRequest,
@@ -17,6 +19,7 @@ import {
 } from '../index.js';
 import {
   Peer,
+  configUpdate,
   descriptor,
   hello,
   historyRequest,
@@ -60,6 +63,18 @@ type Active = {
   branch: string;
   capabilities: SessionCapabilities;
 };
+type ConfigState = {
+  options: SessionConfigOption[];
+  listeners: Set<(options: SessionConfigOption[]) => void>;
+};
+function cloneConfigOptions(
+  options: readonly SessionConfigOption[],
+): SessionConfigOption[] {
+  return options.map((option) => ({
+    ...option,
+    options: option.options.map((choice) => ({ ...choice })),
+  }));
+}
 function invalid(): never {
   throw new ProviderError('protocol_error', 'Invalid provider response');
 }
@@ -73,6 +88,7 @@ export async function connectProvider(
 ): Promise<ConnectedProvider> {
   const active = new Map<string, Active>();
   const branches = new Map<string, string>();
+  const configs = new Map<string, ConfigState>();
   const peer = new Peer(
     channel,
     async (method, params, notification) => {
@@ -93,6 +109,16 @@ export async function connectProvider(
           await host.forBranch(turn.branch).readThrough(parentTurnId),
         );
       }
+      if (method === 'session.configOptions' && notification) {
+        const { handle, configOptions } = parse(configUpdate, params);
+        const state = configs.get(handle);
+        if (!state) invalid();
+        state.options = cloneConfigOptions(configOptions);
+        for (const listener of [...state.listeners]) {
+          listener(cloneConfigOptions(state.options));
+        }
+        return;
+      }
       if (method !== 'turn.event' || !notification) invalid();
       const { handle, turnId, event } = parse(update, params);
       const turn = active.get(handle);
@@ -108,10 +134,17 @@ export async function connectProvider(
     },
     () => {
       branches.clear();
+      configs.clear();
     },
   );
   async function proxy(raw: unknown, branch: string, tip: string | null) {
-    const { handle, binding, capabilities } = parse(descriptor, raw);
+    const {
+      handle,
+      binding,
+      capabilities,
+      configOptions,
+      supportsConfigOptions,
+    } = parse(descriptor, raw);
     if (
       binding.branch !== branch ||
       binding.tip !== tip ||
@@ -120,6 +153,15 @@ export async function connectProvider(
     )
       invalid();
     branches.set(branch, handle);
+    const hasConfigOptions =
+      supportsConfigOptions ?? configOptions !== undefined;
+    const configState: ConfigState | undefined = hasConfigOptions
+      ? {
+          options: cloneConfigOptions(configOptions ?? []),
+          listeners: new Set(),
+        }
+      : undefined;
+    if (configState) configs.set(handle, configState);
     let aligned = true;
     function live() {
       if (branches.get(branch) !== handle)
@@ -186,10 +228,41 @@ export async function connectProvider(
             );
           }
         : undefined;
+      getConfigOptions = configState
+        ? () => {
+            live();
+            return cloneConfigOptions(configState.options);
+          }
+        : undefined;
+      setConfigOption = configState
+        ? async (value: SetSessionConfigRequest) => {
+            live();
+            const request = parse(schemas.setSessionConfig, value);
+            const updated = parse(
+              schemas.sessionConfigOptions,
+              await peer.request('session.setConfigOption', {
+                handle,
+                ...request,
+              }),
+            );
+            configState.options = cloneConfigOptions(updated);
+            return cloneConfigOptions(configState.options);
+          }
+        : undefined;
+      onConfigOptionsChanged = configState
+        ? (listener: (options: SessionConfigOption[]) => void) => {
+            live();
+            configState.listeners.add(listener);
+            return () => {
+              configState.listeners.delete(listener);
+            };
+          }
+        : undefined;
       async close() {
         live();
         parse(z.null(), await peer.request('close', { handle }));
         branches.delete(branch);
+        configs.delete(handle);
       }
     })();
   }

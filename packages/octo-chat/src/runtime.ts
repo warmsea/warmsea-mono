@@ -2,14 +2,19 @@ import {
   ProviderError,
   type AgentSession,
   type OpenSessionRequest,
+  type SessionConfigOption,
+  type SetSessionConfigRequest,
 } from '@warmsea/octo-agent-sdk';
 import type { HostLogger, HostProviderRegistry } from './host.js';
 import type {
   AdmitTurnResult,
+  ApprovalRecord,
   ChatEventRecord,
   ChatStorage,
   ConversationRecord,
   DecideApprovalResult,
+  MessageRecord,
+  TurnRecord,
 } from './storage.js';
 
 export type ChatEventListener = (event: ChatEventRecord) => void;
@@ -17,6 +22,22 @@ export type ChatEventListener = (event: ChatEventRecord) => void;
 export interface ChatRuntimeOptions {
   cancelGraceMs?: number;
 }
+
+export interface ConversationSnapshot {
+  conversation: ConversationRecord;
+  messages: MessageRecord[];
+  activeTurn: TurnRecord | null;
+  pendingApprovals: ApprovalRecord[];
+  latestSeq: number;
+  streamingText: string;
+  toolStatuses: Array<{ toolId: string; description: string }>;
+  configOptions: SessionConfigOption[];
+}
+
+export type SetSessionConfigResult =
+  | { kind: 'not_found' }
+  | { kind: 'session_lost' }
+  | { kind: 'updated'; configOptions: SessionConfigOption[] };
 
 interface ActiveRun {
   turnId: string;
@@ -37,6 +58,9 @@ function deriveTitle(text: string): string {
 
 export class ChatRuntime {
   private readonly sessions = new Map<string, AgentSession>();
+  private readonly openingSessions = new Map<string, Promise<AgentSession>>();
+  private readonly configUnsubscribers = new Map<string, () => void>();
+  private readonly lastEmittedConfig = new Map<string, string>();
   private readonly activeRuns = new Map<string, ActiveRun>();
   private readonly listeners = new Map<string, Set<ChatEventListener>>();
   private readonly cancelGraceMs: number;
@@ -103,6 +127,20 @@ export class ChatRuntime {
     return event;
   }
 
+  private emitConfigOptionsIfChanged(
+    conversationId: string,
+    configOptions: SessionConfigOption[],
+  ): void {
+    const serialized = JSON.stringify(configOptions);
+    if (this.lastEmittedConfig.get(conversationId) === serialized) {
+      return;
+    }
+    this.lastEmittedConfig.set(conversationId, serialized);
+    this.emitAndPersist(conversationId, 'session.config', {
+      configOptions,
+    });
+  }
+
   createConversation(input: {
     providerId: string;
     title?: string;
@@ -114,10 +152,14 @@ export class ChatRuntime {
     return this.storage.listConversations();
   }
 
-  getConversationSnapshot(conversationId: string) {
+  getConversationSnapshot(
+    conversationId: string,
+  ): ConversationSnapshot | undefined {
     const conversation = this.storage.getConversation(conversationId);
     if (!conversation) return undefined;
     const activeRun = this.activeRuns.get(conversationId);
+    const configOptions =
+      this.sessions.get(conversationId)?.getConfigOptions?.() ?? [];
     return {
       conversation,
       messages: this.storage.listMessages(conversationId),
@@ -126,7 +168,65 @@ export class ChatRuntime {
       latestSeq: conversation.latestSeq,
       streamingText: activeRun?.accumulatedText ?? '',
       toolStatuses: activeRun ? [...activeRun.toolStatuses] : [],
+      configOptions,
     };
+  }
+
+  async ensureConversationSession(
+    conversationId: string,
+  ): Promise<ConversationSnapshot | undefined> {
+    const conv = this.storage.getConversation(conversationId);
+    if (!conv) return undefined;
+    if (
+      conv.sessionState !== 'session_lost' &&
+      !this.sessions.has(conversationId)
+    ) {
+      try {
+        await this.ensureSession(conv);
+      } catch (error) {
+        this.logger.warn('Eager session open failed', {
+          conversationId,
+          providerId: conv.providerId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return this.getConversationSnapshot(conversationId);
+  }
+
+  async setSessionConfigOption(
+    conversationId: string,
+    request: SetSessionConfigRequest,
+  ): Promise<SetSessionConfigResult> {
+    const conv = this.storage.getConversation(conversationId);
+    if (!conv) return { kind: 'not_found' };
+    if (conv.sessionState === 'session_lost') {
+      return { kind: 'session_lost' };
+    }
+
+    let session: AgentSession;
+    try {
+      session = await this.ensureSession(conv);
+    } catch (error) {
+      if (
+        this.storage.getConversation(conversationId)?.sessionState ===
+        'session_lost'
+      ) {
+        return { kind: 'session_lost' };
+      }
+      throw error;
+    }
+
+    if (!session.setConfigOption) {
+      throw new ProviderError(
+        'unsupported',
+        'Provider does not support session configuration options.',
+      );
+    }
+
+    const configOptions = await session.setConfigOption(request);
+    this.emitConfigOptionsIfChanged(conversationId, configOptions);
+    return { kind: 'updated', configOptions };
   }
 
   async deleteConversation(conversationId: string): Promise<boolean> {
@@ -193,11 +293,36 @@ export class ChatRuntime {
     const cached = this.sessions.get(conversation.id);
     if (cached) return cached;
 
-    if (!conversation.resumeToken && conversation.tipTurnId !== null) {
-      this.storage.updateSessionBinding(conversation.id, {
+    const inflight = this.openingSessions.get(conversation.id);
+    if (inflight) return inflight;
+
+    const opening = this.openSessionInternal(conversation);
+    this.openingSessions.set(conversation.id, opening);
+    try {
+      return await opening;
+    } finally {
+      if (this.openingSessions.get(conversation.id) === opening) {
+        this.openingSessions.delete(conversation.id);
+      }
+    }
+  }
+
+  private async openSessionInternal(
+    conversation: ConversationRecord,
+  ): Promise<AgentSession> {
+    const current = this.storage.getConversation(conversation.id);
+    if (!current) {
+      throw new ProviderError(
+        'context_unavailable',
+        'Conversation no longer exists.',
+      );
+    }
+
+    if (!current.resumeToken && current.tipTurnId !== null) {
+      this.storage.updateSessionBinding(current.id, {
         sessionState: 'session_lost',
       });
-      this.emitAndPersist(conversation.id, 'session.state', {
+      this.emitAndPersist(current.id, 'session.state', {
         sessionState: 'session_lost',
       });
       throw new ProviderError(
@@ -206,44 +331,77 @@ export class ChatRuntime {
       );
     }
 
-    const provider = this.providers.get(conversation.providerId);
+    const provider = this.providers.get(current.providerId);
     if (!provider) {
       throw new ProviderError(
         'upstream_failure',
-        `Provider "${conversation.providerId}" is not available`,
+        `Provider "${current.providerId}" is not available`,
       );
     }
 
-    const request: OpenSessionRequest = conversation.resumeToken
+    const request: OpenSessionRequest = current.resumeToken
       ? {
           start: 'resume',
-          branch: conversation.id,
-          tip: conversation.tipTurnId,
-          resumeToken: conversation.resumeToken,
+          branch: current.id,
+          tip: current.tipTurnId,
+          resumeToken: current.resumeToken,
         }
       : {
           start: 'fresh',
-          branch: conversation.id,
+          branch: current.id,
         };
 
     try {
       const session = await provider.open(request);
-      this.sessions.set(conversation.id, session);
-      this.storage.updateSessionBinding(conversation.id, {
+      if (this.stopped || !this.storage.getConversation(current.id)) {
+        await session.close().catch(() => {});
+        throw new ProviderError(
+          'context_unavailable',
+          'Conversation was closed while opening session.',
+        );
+      }
+
+      this.sessions.set(current.id, session);
+      const initialConfig = session.getConfigOptions?.() ?? [];
+      this.lastEmittedConfig.set(current.id, JSON.stringify(initialConfig));
+
+      const prevUnsub = this.configUnsubscribers.get(current.id);
+      if (prevUnsub) {
+        this.configUnsubscribers.delete(current.id);
+        try {
+          prevUnsub();
+        } catch {
+          // ignore unsubscribe errors
+        }
+      }
+      if (session.onConfigOptionsChanged) {
+        const unsub = session.onConfigOptionsChanged((options) => {
+          if (this.stopped) return;
+          if (this.sessions.get(current.id) !== session) return;
+          if (!this.storage.getConversation(current.id)) return;
+          this.emitConfigOptionsIfChanged(current.id, options);
+        });
+        this.configUnsubscribers.set(current.id, unsub);
+      }
+
+      this.storage.updateSessionBinding(current.id, {
         sessionState: 'ready',
-        resumeToken: session.binding.resumeToken ?? conversation.resumeToken,
+        resumeToken: session.binding.resumeToken ?? current.resumeToken,
         providerBindingJson: JSON.stringify(session.binding),
       });
-      this.emitAndPersist(conversation.id, 'session.state', {
+      this.emitAndPersist(current.id, 'session.state', {
         sessionState: 'ready',
       });
       return session;
     } catch (error) {
-      if (request.start === 'resume') {
-        this.storage.updateSessionBinding(conversation.id, {
+      if (
+        request.start === 'resume' &&
+        this.storage.getConversation(current.id)
+      ) {
+        this.storage.updateSessionBinding(current.id, {
           sessionState: 'session_lost',
         });
-        this.emitAndPersist(conversation.id, 'session.state', {
+        this.emitAndPersist(current.id, 'session.state', {
           sessionState: 'session_lost',
         });
       }
@@ -252,6 +410,16 @@ export class ChatRuntime {
   }
 
   private async evictSession(conversationId: string): Promise<void> {
+    const unsub = this.configUnsubscribers.get(conversationId);
+    if (unsub) {
+      this.configUnsubscribers.delete(conversationId);
+      try {
+        unsub();
+      } catch {
+        // ignore unsubscribe errors
+      }
+    }
+    this.lastEmittedConfig.delete(conversationId);
     const session = this.sessions.get(conversationId);
     if (!session) return;
     this.sessions.delete(conversationId);
@@ -544,6 +712,16 @@ export class ChatRuntime {
       run.abortController.abort();
     }
     this.activeRuns.clear();
+    for (const unsub of this.configUnsubscribers.values()) {
+      try {
+        unsub();
+      } catch {
+        // ignore unsubscribe errors
+      }
+    }
+    this.configUnsubscribers.clear();
+    this.lastEmittedConfig.clear();
+    this.openingSessions.clear();
     const closeAll = Array.from(this.sessions.values()).map((session) =>
       session.close().catch(() => {}),
     );

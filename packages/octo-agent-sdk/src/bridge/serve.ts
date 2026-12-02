@@ -17,6 +17,7 @@ import {
   Peer,
   descriptor,
   hello,
+  setConfigRequest,
   target,
   turnTarget,
   type MessageChannel,
@@ -36,6 +37,7 @@ type State = {
   aligned: boolean;
   closing: boolean;
   terminal: boolean;
+  unsubscribeConfig?: () => void;
 };
 
 export function serveProvider(
@@ -53,13 +55,16 @@ export function serveProvider(
   const peer = new Peer(channel, dispatch, () => {
     disposed = true;
     // A lost peer cannot confirm cancellation. Close idle sessions now and active ones on settlement.
-    for (const state of sessions.values())
+    for (const state of sessions.values()) {
+      state.unsubscribeConfig?.();
+      state.unsubscribeConfig = undefined;
       if (!state.busy && !state.closing)
         void state.session.close().catch(() => {
           console.error(
             `${protocol}: adapter failed to release a disconnected session`,
           );
         });
+    }
     sessions.clear();
   });
   const host: HostServices = {
@@ -113,10 +118,20 @@ export function serveProvider(
         session = undefined;
         reject('conflict');
       }
+      const supportsConfigOptions = Boolean(
+        session.getConfigOptions ||
+        session.setConfigOption ||
+        session.onConfigOptionsChanged,
+      );
+      const rawConfigOptions = session.getConfigOptions?.();
       const data = parse(descriptor, {
         handle: crypto.randomUUID(),
         binding: session.binding,
         capabilities: session.capabilities,
+        ...(rawConfigOptions !== undefined
+          ? { configOptions: rawConfigOptions }
+          : {}),
+        ...(supportsConfigOptions ? { supportsConfigOptions: true } : {}),
       });
       if (
         disposed ||
@@ -124,14 +139,28 @@ export function serveProvider(
         data.binding.tip !== tip
       )
         reject('context_unavailable');
-      sessions.set(data.handle, {
+      const state: State = {
         session,
         binding: data.binding,
         approvals: new Map(),
         aligned: true,
         closing: false,
         terminal: false,
-      });
+      };
+      if (session.onConfigOptionsChanged) {
+        state.unsubscribeConfig = session.onConfigOptionsChanged((options) => {
+          if (disposed || state.closing || sessions.get(data.handle) !== state)
+            return;
+          const validated = parse(schemas.sessionConfigOptions, options);
+          void peer
+            .notify('session.configOptions', {
+              handle: data.handle,
+              configOptions: validated,
+            })
+            .catch(() => {});
+        });
+      }
+      sessions.set(data.handle, state);
       return data;
     } catch (error) {
       await session?.close();
@@ -192,6 +221,8 @@ export function serveProvider(
       state.closing = true;
       try {
         await session.close();
+        state.unsubscribeConfig?.();
+        state.unsubscribeConfig = undefined;
         sessions.delete(handle);
         return null;
       } finally {
@@ -209,6 +240,12 @@ export function serveProvider(
         p,
       );
       return decide(state, decision);
+    }
+    if (method === 'session.setConfigOption') {
+      const { optionId, value } = parse(setConfigRequest, p);
+      if (!session.setConfigOption) reject('unsupported');
+      const updated = await session.setConfigOption({ optionId, value });
+      return parse(schemas.sessionConfigOptions, updated);
     }
     if (method !== 'prompt') reject('unsupported');
     const { request } = parse(target.extend({ request: schemas.prompt }), p);

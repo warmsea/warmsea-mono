@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { ChatInput } from '@warmsea/ui-ai';
+import { ChatInput, type ChatInputConfigChange } from '@warmsea/ui-ai';
 import {
   createChatApiClient,
   type ApprovalRecord,
@@ -9,6 +9,7 @@ import {
   type ConversationRecord,
   type MessageRecord,
   type ProviderDescriptor,
+  type SessionConfigOption,
   type ToolStatusRecord,
   type TurnRecord,
 } from '../api/client.js';
@@ -29,6 +30,8 @@ const activeTurn = ref<TurnRecord | null>(null);
 const streamingText = ref<string>('');
 const toolStatuses = ref<ToolStatusRecord[]>([]);
 const pendingApprovals = ref<ApprovalRecord[]>([]);
+const configOptions = ref<SessionConfigOption[]>([]);
+const updatingConfig = ref<boolean>(false);
 const draft = ref<string>('');
 const isSubmitting = ref<boolean>(false);
 const errorText = ref<string>('');
@@ -144,6 +147,19 @@ function applyEvent(event: ChatEventEnvelope) {
           ...activeConversation.value,
           sessionState: state,
         };
+        if (state === 'session_lost') {
+          configOptions.value = [];
+        }
+      }
+      break;
+    }
+    case 'session.config': {
+      const next = event.payload.configOptions;
+      if (Array.isArray(next)) {
+        configOptions.value =
+          activeConversation.value?.sessionState === 'session_lost'
+            ? []
+            : (next as SessionConfigOption[]);
       }
       break;
     }
@@ -203,6 +219,10 @@ async function selectConversation(id: string) {
     pendingApprovals.value = snapshot.pendingApprovals;
     streamingText.value = snapshot.streamingText ?? '';
     toolStatuses.value = snapshot.toolStatuses ?? [];
+    configOptions.value =
+      snapshot.conversation.sessionState === 'session_lost'
+        ? []
+        : (snapshot.configOptions ?? []);
     lastSeq.value = snapshot.latestSeq;
 
     unsubscribeEvents = client.subscribeEvents(
@@ -222,8 +242,12 @@ async function handleCreateConversation() {
   errorText.value = '';
   try {
     const created = await client.createConversation(providerId);
-    conversations.value = [created, ...conversations.value];
-    await selectConversation(created.id);
+    conversations.value = [created.conversation, ...conversations.value];
+    configOptions.value =
+      created.conversation.sessionState === 'session_lost'
+        ? []
+        : created.configOptions;
+    await selectConversation(created.conversation.id);
   } catch (err) {
     errorText.value =
       err instanceof Error ? err.message : 'Failed to create conversation';
@@ -242,6 +266,7 @@ async function handleDeleteConversation(id: string) {
       messages.value = [];
       activeTurn.value = null;
       pendingApprovals.value = [];
+      configOptions.value = [];
       if (conversations.value.length > 0) {
         await selectConversation(conversations.value[0].id);
       }
@@ -249,6 +274,41 @@ async function handleDeleteConversation(id: string) {
   } catch (err) {
     errorText.value =
       err instanceof Error ? err.message : 'Failed to delete conversation';
+  }
+}
+
+async function handleSelectConfig(change: ChatInputConfigChange) {
+  const initial = activeConversation.value;
+  if (
+    !initial ||
+    initial.sessionState === 'session_lost' ||
+    updatingConfig.value
+  ) {
+    return;
+  }
+  const conversationId = initial.id;
+  updatingConfig.value = true;
+  errorText.value = '';
+  try {
+    const result = await client.updateConfigOption(
+      conversationId,
+      change.optionId,
+      change.value,
+    );
+    const current = activeConversation.value;
+    if (
+      current?.id === conversationId &&
+      current.sessionState !== 'session_lost'
+    ) {
+      configOptions.value = result.configOptions;
+    }
+  } catch (err) {
+    errorText.value =
+      err instanceof Error
+        ? err.message
+        : 'Failed to update session configuration';
+  } finally {
+    updatingConfig.value = false;
   }
 }
 
@@ -483,8 +543,15 @@ onBeforeUnmount(() => {
             !activeConversation ||
             activeConversation.sessionState === 'session_lost'
           "
+          :config-options="configOptions"
+          :config-disabled="
+            updatingConfig ||
+            !activeConversation ||
+            activeConversation.sessionState === 'session_lost'
+          "
           :error-text="errorText"
           @submit="handleSubmit"
+          @select-config="handleSelectConfig"
         />
       </footer>
     </main>

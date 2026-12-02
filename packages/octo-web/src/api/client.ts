@@ -15,6 +15,22 @@ export interface ProviderDescriptor {
 
 export type SessionState = 'unbound' | 'ready' | 'session_lost';
 
+export type SessionConfigCategory = 'model' | 'effort' | 'context_window';
+
+export interface SessionOptionChoice {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+export interface SessionConfigOption {
+  id: string;
+  category: SessionConfigCategory;
+  label: string;
+  currentValue: string;
+  options: SessionOptionChoice[];
+}
+
 export interface ConversationRecord {
   id: string;
   providerId: string;
@@ -77,6 +93,12 @@ export interface ConversationSnapshot {
   latestSeq: number;
   streamingText?: string;
   toolStatuses?: ToolStatusRecord[];
+  configOptions?: SessionConfigOption[];
+}
+
+export interface CreateConversationResponse {
+  conversation: ConversationRecord;
+  configOptions: SessionConfigOption[];
 }
 
 export interface SubmitTurnResponse {
@@ -111,9 +133,14 @@ export interface ChatApiClient {
   createConversation(
     providerId: string,
     title?: string,
-  ): Promise<ConversationRecord>;
+  ): Promise<CreateConversationResponse>;
   getConversation(id: string): Promise<ConversationSnapshot>;
   deleteConversation(id: string): Promise<void>;
+  updateConfigOption(
+    conversationId: string,
+    optionId: string,
+    value: string,
+  ): Promise<{ configOptions: SessionConfigOption[] }>;
   submitTurn(
     conversationId: string,
     text: string,
@@ -147,6 +174,7 @@ const KNOWN_EVENTS = [
   'approval.requested',
   'approval.resolved',
   'session.state',
+  'session.config',
 ] as const;
 
 export function createChatApiClient(
@@ -199,14 +227,17 @@ export function createChatApiClient(
     },
 
     async createConversation(providerId: string, title?: string) {
-      const data = await requestJson<{ conversation: ConversationRecord }>(
-        '/api/chat/conversations',
-        {
-          method: 'POST',
-          body: JSON.stringify({ providerId, title }),
-        },
-      );
-      return data.conversation;
+      const data = await requestJson<{
+        conversation: ConversationRecord;
+        configOptions?: SessionConfigOption[];
+      }>('/api/chat/conversations', {
+        method: 'POST',
+        body: JSON.stringify({ providerId, title }),
+      });
+      return {
+        conversation: data.conversation,
+        configOptions: data.configOptions ?? [],
+      };
     },
 
     async getConversation(id: string) {
@@ -219,6 +250,20 @@ export function createChatApiClient(
       await requestJson<void>(
         `/api/chat/conversations/${encodeURIComponent(id)}`,
         { method: 'DELETE' },
+      );
+    },
+
+    async updateConfigOption(
+      conversationId: string,
+      optionId: string,
+      value: string,
+    ) {
+      return requestJson<{ configOptions: SessionConfigOption[] }>(
+        `/api/chat/conversations/${encodeURIComponent(conversationId)}/config`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ optionId, value }),
+        },
       );
     },
 

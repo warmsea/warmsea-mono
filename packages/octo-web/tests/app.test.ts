@@ -4,12 +4,38 @@ import App from '../src/App.vue';
 import type {
   ChatApiClient,
   ChatEventEnvelope,
+  SessionConfigOption,
   SubmitTurnResponse,
 } from '../src/api/client.js';
 
-function makeStubClient() {
+const DEFAULT_CONFIG_OPTIONS: SessionConfigOption[] = [
+  {
+    id: 'model',
+    category: 'model',
+    label: 'Model',
+    currentValue: 'gpt-5',
+    options: [
+      { value: 'gpt-5', label: 'GPT-5' },
+      { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+    ],
+  },
+  {
+    id: 'reasoning_effort',
+    category: 'effort',
+    label: 'Reasoning effort',
+    currentValue: 'medium',
+    options: [
+      { value: 'low', label: 'Low' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'high', label: 'High' },
+    ],
+  },
+];
+
+function makeStubClient(options?: { configOptions?: SessionConfigOption[] }) {
   let onEvent: ((ev: ChatEventEnvelope) => void) | undefined;
   let resolveSubmit: ((val: SubmitTurnResponse) => void) | undefined;
+  const initialConfig = options?.configOptions ?? [];
 
   const client: ChatApiClient = {
     listProviders: vi.fn(async () => [
@@ -39,15 +65,18 @@ function makeStubClient() {
       },
     ]),
     createConversation: vi.fn(async (providerId: string) => ({
-      id: 'c-new',
-      providerId,
-      title: 'New chat',
-      sessionState: 'unbound' as const,
-      tipTurnId: null,
-      resumeToken: null,
-      latestSeq: 0,
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
+      conversation: {
+        id: 'c-new',
+        providerId,
+        title: 'New chat',
+        sessionState: 'ready' as const,
+        tipTurnId: null,
+        resumeToken: null,
+        latestSeq: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      configOptions: initialConfig,
     })),
     getConversation: vi.fn(async (id: string) => ({
       conversation: {
@@ -65,8 +94,16 @@ function makeStubClient() {
       activeTurn: null,
       pendingApprovals: [],
       latestSeq: 0,
+      configOptions: initialConfig,
     })),
     deleteConversation: vi.fn(async () => {}),
+    updateConfigOption: vi.fn(
+      async (_conversationId: string, optionId: string, value: string) => ({
+        configOptions: initialConfig.map((opt) =>
+          opt.id === optionId ? { ...opt, currentValue: value } : opt,
+        ),
+      }),
+    ),
     submitTurn: vi.fn(
       () =>
         new Promise<SubmitTurnResponse>((resolve) => {
@@ -279,5 +316,129 @@ describe('App.vue', () => {
     stub.resolveSubmit('Fast turn');
     await flushPromises();
     expect(wrapper.text()).not.toContain('Generating response');
+  });
+
+  it('renders config selector from snapshot and updates option via PATCH even mid-turn', async () => {
+    const stub = makeStubClient({ configOptions: DEFAULT_CONFIG_OPTIONS });
+    const wrapper = mount(App, {
+      props: { apiClient: stub.client },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+
+      const trigger = wrapper.find('.wui-chat-input__config-trigger');
+      expect(trigger.exists()).toBe(true);
+      expect(trigger.text()).toContain('GPT-5 · Medium');
+      expect((trigger.element as HTMLButtonElement).disabled).toBe(false);
+
+      // Start a streaming turn: config selector MUST remain enabled mid-turn
+      stub.emitEvent({
+        conversationId: 'c-1',
+        seq: 1,
+        type: 'turn.started',
+        payload: { turn: { id: 't-1', status: 'running' } },
+        createdAt: '2026-01-01T00:00:00Z',
+      });
+      await flushPromises();
+      expect(wrapper.text()).toContain('Generating response');
+      expect((trigger.element as HTMLButtonElement).disabled).toBe(false);
+
+      // Open menu -> open Model submenu -> select Claude Sonnet 4
+      await trigger.trigger('click');
+      await flushPromises();
+      const modelItem = wrapper.find('[data-option-id="model"]');
+      expect(modelItem.exists()).toBe(true);
+      await modelItem.trigger('click');
+      await flushPromises();
+      const choiceBtn = wrapper.find('[data-choice-value="claude-sonnet-4"]');
+      expect(choiceBtn.exists()).toBe(true);
+      await choiceBtn.trigger('click');
+      await flushPromises();
+
+      expect(stub.client.updateConfigOption).toHaveBeenCalledWith(
+        'c-1',
+        'model',
+        'claude-sonnet-4',
+      );
+      expect(trigger.text()).toContain('Claude Sonnet 4 · Medium');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('syncs config options from session.config SSE event and clears them on session_lost', async () => {
+    const stub = makeStubClient({ configOptions: DEFAULT_CONFIG_OPTIONS });
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    const updatedOptions: SessionConfigOption[] = [
+      {
+        ...DEFAULT_CONFIG_OPTIONS[0],
+        currentValue: 'claude-sonnet-4',
+      },
+      {
+        ...DEFAULT_CONFIG_OPTIONS[1],
+        currentValue: 'high',
+      },
+    ];
+
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 1,
+      type: 'session.config',
+      payload: { configOptions: updatedOptions },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    await flushPromises();
+
+    const trigger = wrapper.find('.wui-chat-input__config-trigger');
+    expect(trigger.text()).toContain('Claude Sonnet 4 · High');
+
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 2,
+      type: 'session.state',
+      payload: { sessionState: 'session_lost' },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.wui-chat-input__config-trigger').exists()).toBe(
+      false,
+    );
+  });
+
+  it('surfaces config update error without clearing the draft', async () => {
+    const stub = makeStubClient({ configOptions: DEFAULT_CONFIG_OPTIONS });
+    vi.mocked(stub.client.updateConfigOption).mockRejectedValueOnce(
+      new Error('Model not available'),
+    );
+    const wrapper = mount(App, {
+      props: { apiClient: stub.client },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+
+      const textarea = wrapper.find('textarea');
+      await textarea.setValue('Keep my draft intact');
+
+      await wrapper.find('.wui-chat-input__config-trigger').trigger('click');
+      await flushPromises();
+      await wrapper.find('[data-option-id="model"]').trigger('click');
+      await flushPromises();
+      await wrapper
+        .find('[data-choice-value="claude-sonnet-4"]')
+        .trigger('click');
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Model not available');
+      expect((textarea.element as HTMLTextAreaElement).value).toBe(
+        'Keep my draft intact',
+      );
+    } finally {
+      wrapper.unmount();
+    }
   });
 });

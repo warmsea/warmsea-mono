@@ -405,4 +405,264 @@ describe('ChatInput', () => {
       wrapper.get('button[type="submit"]').attributes('disabled'),
     ).toBeDefined();
   });
+
+  describe('configOptions selector', () => {
+    const modelOption: library.ChatInputConfigOption = {
+      id: 'model',
+      category: 'model',
+      label: 'Model',
+      currentValue: 'gemini-4-neon',
+      options: [
+        {
+          value: 'gemini-4-neon',
+          label: 'Gemini 4 Neon',
+          description: 'Balanced speed and reasoning',
+        },
+        {
+          value: 'gpt-5.3-codex',
+          label: 'GPT-5.3 Codex',
+          description: 'Coding specialist',
+        },
+      ],
+    };
+    const effortOption: library.ChatInputConfigOption = {
+      id: 'effort',
+      category: 'effort',
+      label: 'Effort',
+      currentValue: 'medium',
+      options: [
+        { value: 'low', label: 'Low' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' },
+      ],
+    };
+    const contextOption: library.ChatInputConfigOption = {
+      id: 'context',
+      category: 'context_window',
+      label: 'Context window',
+      currentValue: '200k',
+      options: [
+        { value: '128k', label: '128K' },
+        { value: '200k', label: '200K' },
+      ],
+    };
+
+    function renderConfig(extra: Partial<library.ChatInputProps> = {}) {
+      const wrapper = mount(ChatInput, {
+        props: { ...props, ...extra },
+        attachTo: document.body,
+      });
+      wrappers.push(wrapper);
+      return wrapper;
+    }
+
+    it('renders no config trigger when configOptions is omitted or has no populated choices', () => {
+      const omitted = renderConfig();
+      expect(omitted.find('.wui-chat-input__config-trigger').exists()).toBe(
+        false,
+      );
+      const empty = renderConfig({ configOptions: [] });
+      expect(empty.find('.wui-chat-input__config-trigger').exists()).toBe(
+        false,
+      );
+      const unpopulated = renderConfig({
+        configOptions: [{ ...modelOption, options: [] }],
+      });
+      expect(unpopulated.find('.wui-chat-input__config-trigger').exists()).toBe(
+        false,
+      );
+    });
+
+    it('formats trigger label for Model + Effort, Model only, fallback value, and non-model first option', () => {
+      const full = renderConfig({
+        configOptions: [modelOption, effortOption, contextOption],
+      });
+      const fullTrigger = full.get('.wui-chat-input__config-trigger');
+      expect(fullTrigger.text()).toBe('Gemini 4 Neon · Medium');
+      expect(fullTrigger.attributes('aria-label')).toBe(
+        'Model and session options: Gemini 4 Neon · Medium',
+      );
+
+      const modelOnly = renderConfig({
+        configOptions: [modelOption, contextOption],
+        configLabel: 'Session settings',
+      });
+      const modelOnlyTrigger = modelOnly.get('.wui-chat-input__config-trigger');
+      expect(modelOnlyTrigger.text()).toBe('Gemini 4 Neon');
+      expect(modelOnlyTrigger.attributes('aria-label')).toBe(
+        'Session settings: Gemini 4 Neon',
+      );
+
+      const unknownCurrent = renderConfig({
+        configOptions: [{ ...modelOption, currentValue: 'custom-id' }],
+      });
+      expect(unknownCurrent.get('.wui-chat-input__config-trigger').text()).toBe(
+        'custom-id',
+      );
+
+      const effortOnly = renderConfig({ configOptions: [effortOption] });
+      expect(effortOnly.get('.wui-chat-input__config-trigger').text()).toBe(
+        'Medium',
+      );
+    });
+
+    it('shows only available categories with populated options in the popover', async () => {
+      const wrapper = renderConfig({
+        configOptions: [
+          modelOption,
+          { ...effortOption, options: [] },
+          contextOption,
+        ],
+      });
+      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+      await trigger.trigger('click');
+      await nextTick();
+      expect(trigger.attributes('aria-expanded')).toBe('true');
+
+      const items = wrapper.findAll('[role="menuitem"]');
+      expect(items).toHaveLength(2);
+      expect(items[0]!.text()).toContain('Model');
+      expect(items[0]!.text()).toContain('Gemini 4 Neon');
+      expect(items[1]!.text()).toContain('Context window');
+      expect(items[1]!.text()).toContain('200K');
+    });
+
+    it('opens submenu, emits select-config on choice click, closes popover, and restores focus', async () => {
+      const wrapper = renderConfig({
+        configOptions: [modelOption, effortOption, contextOption],
+      });
+      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      await trigger.trigger('click');
+      await nextTick();
+
+      const modelRow = wrapper.get('[data-option-id="model"]');
+      await modelRow.trigger('click');
+      await nextTick();
+
+      const choices = wrapper.findAll('[role="menuitemradio"]');
+      expect(choices).toHaveLength(2);
+      expect(choices[0]!.attributes('aria-checked')).toBe('true');
+      expect(choices[0]!.text()).toContain('Balanced speed and reasoning');
+      expect(choices[1]!.attributes('aria-checked')).toBe('false');
+
+      await choices[1]!.trigger('click');
+      await nextTick();
+
+      expect(wrapper.emitted('select-config')).toEqual([
+        [{ optionId: 'model', value: 'gpt-5.3-codex' }],
+      ]);
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(trigger.element);
+    });
+
+    it('supports keyboard navigation across main menu and submenu', async () => {
+      const wrapper = renderConfig({
+        configOptions: [modelOption, effortOption, contextOption],
+      });
+      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      await trigger.trigger('click');
+      await nextTick();
+
+      const menu = wrapper.get('.wui-chat-input__config-menu');
+      const rows = wrapper.findAll('[role="menuitem"]');
+      expect(document.activeElement).toBe(rows[0]!.element);
+
+      await menu.trigger('keydown', { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(rows[1]!.element);
+
+      await menu.trigger('keydown', { key: 'ArrowUp' });
+      expect(document.activeElement).toBe(rows[0]!.element);
+
+      await menu.trigger('keydown', { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(rows[1]!.element);
+
+      // Open Effort submenu via ArrowRight; currentValue ('medium') should be focused
+      await menu.trigger('keydown', { key: 'ArrowRight' });
+      await nextTick();
+      const submenu = wrapper.get('.wui-chat-input__config-submenu');
+      const choices = wrapper.findAll('[role="menuitemradio"]');
+      expect(choices).toHaveLength(3);
+      expect(document.activeElement).toBe(choices[1]!.element);
+
+      // Navigate down in submenu to 'high'
+      await submenu.trigger('keydown', { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(choices[2]!.element);
+
+      // ArrowLeft closes submenu and returns focus to Effort row
+      await submenu.trigger('keydown', { key: 'ArrowLeft' });
+      await nextTick();
+      expect(rows[1]!.attributes('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(rows[1]!.element);
+
+      // Re-open with Enter, then Escape closes submenu only
+      await menu.trigger('keydown', { key: 'Enter' });
+      await nextTick();
+      expect(rows[1]!.attributes('aria-expanded')).toBe('true');
+      await submenu.trigger('keydown', { key: 'Escape' });
+      await nextTick();
+      expect(rows[1]!.attributes('aria-expanded')).toBe('false');
+      expect(trigger.attributes('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(rows[1]!.element);
+
+      // Second Escape closes the entire popover and returns focus to trigger
+      await menu.trigger('keydown', { key: 'Escape' });
+      await nextTick();
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(trigger.element);
+    });
+
+    it('emits select-config when confirming a choice via Enter in submenu', async () => {
+      const wrapper = renderConfig({
+        configOptions: [modelOption, effortOption],
+      });
+      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      await trigger.trigger('click');
+      await nextTick();
+
+      const menu = wrapper.get('.wui-chat-input__config-menu');
+      await menu.trigger('keydown', { key: 'ArrowDown' });
+      await menu.trigger('keydown', { key: 'ArrowRight' });
+      await nextTick();
+
+      const submenu = wrapper.get('.wui-chat-input__config-submenu');
+      await submenu.trigger('keydown', { key: 'ArrowDown' });
+      await submenu.trigger('keydown', { key: 'Enter' });
+      await nextTick();
+
+      expect(wrapper.emitted('select-config')).toEqual([
+        [{ optionId: 'effort', value: 'high' }],
+      ]);
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+    });
+
+    it('disables trigger via configDisabled independently of canSubmit and closes on outside pointerdown', async () => {
+      const wrapper = renderConfig({
+        canSubmit: false,
+        configOptions: [modelOption],
+        configDisabled: false,
+      });
+      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      expect(trigger.attributes('disabled')).toBeUndefined();
+      expect(
+        wrapper.get('button[type="submit"]').attributes('disabled'),
+      ).toBeDefined();
+
+      await trigger.trigger('click');
+      await nextTick();
+      expect(trigger.attributes('aria-expanded')).toBe('true');
+
+      document.body.dispatchEvent(
+        new Event('pointerdown', { bubbles: true, cancelable: true }),
+      );
+      await nextTick();
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+
+      await wrapper.setProps({ configDisabled: true });
+      expect(trigger.attributes('disabled')).toBeDefined();
+      await trigger.trigger('click');
+      await nextTick();
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+    });
+  });
 });

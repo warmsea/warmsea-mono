@@ -33,6 +33,16 @@ The adapter supplies empty resource discovery and in-memory settings: project in
 
 Only assistant text deltas are emitted. Thinking is not exposed. A normal stop completes and advances the binding; truncation, errors, or tool calls do not. Cancel acknowledges a request, not the outcome. After an interrupted or failed turn, discard the session; on disconnect or `outcome_unknown`, do not replay automatically. Always close sessions you no longer need.
 
+## Session configuration options
+
+Opened sessions implement `getConfigOptions()`, `setConfigOption()`, and `onConfigOptionsChanged()` from `@warmsea/octo-agent-sdk`:
+
+- **`model`** (`category: 'model'`): Lists models available from the configured `modelRuntime` (`await modelRuntime.getAvailable()`), always including the active session model, keyed by `${provider}/${id}`.
+- **`effort`** (`category: 'effort'`): Exposed when the active model supports reasoning/thinking (`supportsThinking()`), using Pi's available thinking levels (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` as supported by the model). Omitted for non-reasoning models and added or removed dynamically when switching models.
+- **`context_window`**: Omitted because Pi models have a fixed `contextWindow` rather than selectable tiers.
+
+Changes requested while a turn is active are queued and applied as soon as the turn completes (or before the next prompt), while `getConfigOptions()` and `onConfigOptionsChanged()` reflect the selection immediately. Invalid option IDs, invalid values, or updates on a closed session reject with `ProviderError('invalid_request', ...)`.
+
 ## Development and verification
 
 Follow the [root setup and layered verification](../../README.md#layered-verification), using the pinned `npm exec --yes --package=bun@1.4.3 --` prefix if Bun is not on PATH. From this workspace:

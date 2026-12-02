@@ -10,6 +10,8 @@ import {
   type PromptRequest,
   type ProviderCapabilities,
   type SessionBinding,
+  type SessionConfigOption,
+  type SetSessionConfigRequest,
   type TurnEvent,
 } from '@warmsea/octo-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -420,6 +422,138 @@ describe('ChatRuntime', () => {
       expect(storage.getTurn(admitted.turn.id)?.failureCode).toBe(
         'context_unavailable',
       );
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('deduplicates concurrent eager session opens, tracks config listeners, and cleans up on eviction', async () => {
+    let openCalls = 0;
+    let unsubCalls = 0;
+    let emitConfigChange:
+      ((options: SessionConfigOption[]) => void) | undefined;
+    let currentOptions: SessionConfigOption[] = [
+      {
+        id: 'model',
+        category: 'model',
+        label: 'Model',
+        currentValue: 'model-a',
+        options: [
+          { value: 'model-a', label: 'Model A' },
+          { value: 'model-b', label: 'Model B' },
+        ],
+      },
+      {
+        id: 'effort',
+        category: 'effort',
+        label: 'Effort',
+        currentValue: 'medium',
+        options: [
+          { value: 'low', label: 'Low' },
+          { value: 'medium', label: 'Medium' },
+        ],
+      },
+    ];
+
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCalls += 1;
+        await new Promise((r) => setTimeout(r, 25));
+        return {
+          binding: { branch: req.branch, tip: null, resumeToken: 'tok-cfg' },
+          capabilities: baseCaps,
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          },
+          async cancel() {},
+          getConfigOptions() {
+            return currentOptions;
+          },
+          async setConfigOption(request: SetSessionConfigRequest) {
+            if (request.optionId === 'model' && request.value === 'model-b') {
+              currentOptions = [
+                { ...currentOptions[0], currentValue: 'model-b' },
+                {
+                  id: 'effort',
+                  category: 'effort',
+                  label: 'Effort',
+                  currentValue: 'high',
+                  options: [
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'high', label: 'High' },
+                  ],
+                },
+              ];
+              // Simulate provider firing onConfigOptionsChanged before returning
+              emitConfigChange?.(currentOptions);
+              return currentOptions;
+            }
+            throw new ProviderError('invalid_request', 'Unknown option');
+          },
+          onConfigOptionsChanged(listener) {
+            emitConfigChange = listener;
+            return () => {
+              unsubCalls += 1;
+              if (emitConfigChange === listener) {
+                emitConfigChange = undefined;
+              }
+            };
+          },
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime, storage } = createTestEnv({ fake: provider });
+    try {
+      const conv = runtime.createConversation({ providerId: 'fake' });
+      const [snap1, snap2] = await Promise.all([
+        runtime.ensureConversationSession(conv.id),
+        runtime.ensureConversationSession(conv.id),
+      ]);
+      expect(openCalls).toBe(1);
+      expect(snap1?.conversation.sessionState).toBe('ready');
+      expect(snap2?.configOptions).toHaveLength(2);
+
+      const seenConfigEvents: unknown[] = [];
+      const unsub = runtime.subscribe(conv.id, (ev) => {
+        if (ev.type === 'session.config') {
+          seenConfigEvents.push(ev.payload);
+        }
+      });
+
+      const updated = await runtime.setSessionConfigOption(conv.id, {
+        optionId: 'model',
+        value: 'model-b',
+      });
+      expect(updated.kind).toBe('updated');
+      if (updated.kind === 'updated') {
+        expect(updated.configOptions[0].currentValue).toBe('model-b');
+        expect(updated.configOptions[1].currentValue).toBe('high');
+      }
+      // Provider fired onConfigOptionsChanged AND returned the same options -> no duplicate event
+      expect(seenConfigEvents).toHaveLength(1);
+
+      // Push an out-of-band provider config change
+      const pushedOptions: SessionConfigOption[] = [
+        currentOptions[0],
+        { ...currentOptions[1], currentValue: 'medium' },
+      ];
+      currentOptions = pushedOptions;
+      emitConfigChange?.(pushedOptions);
+      expect(seenConfigEvents).toHaveLength(2);
+      expect(
+        storage
+          .listEventsAfter(conv.id, 0)
+          .filter((e) => e.type === 'session.config'),
+      ).toHaveLength(2);
+
+      unsub();
+      await runtime.deleteConversation(conv.id);
+      expect(unsubCalls).toBe(1);
     } finally {
       await runtime.stop();
     }

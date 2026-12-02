@@ -2,9 +2,12 @@ import { test, expect } from 'vitest';
 import {
   AgentProvider,
   AgentSession,
+  ProviderError,
   type ApprovalDecision,
   type OpenSessionRequest,
   type PromptRequest,
+  type SessionConfigOption,
+  type SetSessionConfigRequest,
   type TurnEvent,
 } from '../src/index.js';
 import { connectProvider, serveProvider } from '../src/bridge/index.js';
@@ -114,4 +117,208 @@ test('approves a streaming turn without blocking control or exposing sibling his
   expect(session.binding.tip).toBe('t');
   await session.close();
   service.close();
+});
+
+test('bridges session config options, dependent updates, notifications, errors, and cleanup', async () => {
+  const [client, server] = channels();
+  const caps = {
+    tools: false,
+    approvals: false,
+    resume: false,
+    fork: 'none',
+  } as const;
+  let unsubscribed = 0;
+  let pushUpdate!: (options: SessionConfigOption[]) => void;
+
+  const makeOptions = (model: 'fast' | 'deep'): SessionConfigOption[] =>
+    model === 'fast'
+      ? [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: 'fast',
+            options: [
+              { value: 'fast', label: 'Fast' },
+              { value: 'deep', label: 'Deep', description: 'Reasoning' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: 'low',
+            options: [
+              { value: 'low', label: 'Low' },
+              { value: 'medium', label: 'Medium' },
+            ],
+          },
+        ]
+      : [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: 'deep',
+            options: [
+              { value: 'fast', label: 'Fast' },
+              { value: 'deep', label: 'Deep', description: 'Reasoning' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: 'high',
+            options: [
+              { value: 'medium', label: 'Medium' },
+              { value: 'high', label: 'High' },
+            ],
+          },
+          {
+            id: 'context_window',
+            category: 'context_window',
+            label: 'Context Window',
+            currentValue: '200k',
+            options: [
+              { value: '128k', label: '128K' },
+              { value: '200k', label: '200K' },
+            ],
+          },
+        ];
+
+  const service = serveProvider(
+    new (class extends AgentProvider {
+      async describe() {
+        return caps;
+      }
+      async open(r: OpenSessionRequest) {
+        if (r.branch === 'legacy') {
+          return new (class extends AgentSession {
+            binding = { branch: r.branch, tip: null };
+            capabilities = caps;
+            async *prompt(): AsyncIterable<TurnEvent> {
+              yield { type: 'completed' };
+            }
+            async cancel() {}
+            async close() {}
+          })();
+        }
+        if (r.branch === 'readonly') {
+          return new (class extends AgentSession {
+            binding = { branch: r.branch, tip: null };
+            capabilities = caps;
+            async *prompt(): AsyncIterable<TurnEvent> {
+              yield { type: 'completed' };
+            }
+            getConfigOptions() {
+              return makeOptions('fast');
+            }
+            async cancel() {}
+            async close() {}
+          })();
+        }
+        let current = makeOptions('fast');
+        const listeners = new Set<(options: SessionConfigOption[]) => void>();
+        pushUpdate = (next) => {
+          current = next;
+          for (const l of listeners) l(current);
+        };
+        return new (class extends AgentSession {
+          binding = { branch: r.branch, tip: null };
+          capabilities = caps;
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          }
+          getConfigOptions() {
+            return current;
+          }
+          async setConfigOption(req: SetSessionConfigRequest) {
+            if (req.optionId === 'model' && req.value === 'deep') {
+              current = makeOptions('deep');
+              return current;
+            }
+            throw new ProviderError('invalid_request', 'Unknown config value');
+          }
+          onConfigOptionsChanged(
+            listener: (options: SessionConfigOption[]) => void,
+          ) {
+            listeners.add(listener);
+            return () => {
+              if (listeners.delete(listener)) unsubscribed++;
+            };
+          }
+          async cancel() {}
+          async close() {}
+        })();
+      }
+    })(),
+    server,
+  );
+
+  try {
+    const provider = await connectProvider(client, {
+      forBranch() {
+        throw new Error('Unexpected history read');
+      },
+    });
+
+    const legacy = await provider.open({ start: 'fresh', branch: 'legacy' });
+    expect(legacy.getConfigOptions).toBeUndefined();
+    expect(legacy.setConfigOption).toBeUndefined();
+    expect(legacy.onConfigOptionsChanged).toBeUndefined();
+    await legacy.close();
+
+    const readonly = await provider.open({
+      start: 'fresh',
+      branch: 'readonly',
+    });
+    expect(readonly.getConfigOptions!()).toHaveLength(2);
+    await expect(
+      readonly.setConfigOption!({ optionId: 'model', value: 'deep' }),
+    ).rejects.toMatchObject({ code: 'unsupported' });
+    await readonly.close();
+
+    const session = await provider.open({ start: 'fresh', branch: 'main' });
+    const initial = session.getConfigOptions!();
+    expect(initial.map((o) => o.id)).toEqual(['model', 'effort']);
+    initial[0]!.currentValue = 'mutated';
+    expect(session.getConfigOptions!()[0]!.currentValue).toBe('fast');
+
+    const updated = await session.setConfigOption!({
+      optionId: 'model',
+      value: 'deep',
+    });
+    expect(updated.map((o) => `${o.id}:${o.currentValue}`)).toEqual([
+      'model:deep',
+      'effort:high',
+      'context_window:200k',
+    ]);
+    expect(session.getConfigOptions!()).toEqual(updated);
+
+    await expect(
+      session.setConfigOption!({ optionId: 'model', value: 'unknown' }),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
+
+    const seen: SessionConfigOption[][] = [];
+    const unsubscribe = session.onConfigOptionsChanged!((opts) => {
+      seen.push(opts);
+    });
+    pushUpdate(makeOptions('fast'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]![0]!.currentValue).toBe('fast');
+    expect(session.getConfigOptions!()[0]!.currentValue).toBe('fast');
+
+    unsubscribe();
+    pushUpdate(makeOptions('deep'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(seen).toHaveLength(1);
+    expect(session.getConfigOptions!()[0]!.currentValue).toBe('deep');
+
+    await session.close();
+    expect(unsubscribed).toBe(1);
+  } finally {
+    service.close();
+  }
 });
