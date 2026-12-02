@@ -6,7 +6,13 @@ import {
   Teleport,
   withModifiers,
 } from 'vue';
-import { ChatInput, type ChatInputSlotState } from '@warmsea/ui-ai';
+import { Button } from '@warmsea/ui-vue';
+import {
+  ChatInput,
+  type ChatInputConfigChange,
+  type ChatInputConfigOption,
+  type ChatInputSlotState,
+} from '@warmsea/ui-ai';
 import '@warmsea/ui-tokens/style.css';
 import '@warmsea/ui-vue/style.css';
 import '@warmsea/ui-ai/style.css';
@@ -22,6 +28,33 @@ const NativeExample = defineComponent({
     const submitted = ref<string[]>([]);
     const resets = ref(0);
     const cancelled = ref(false);
+    const configOptions = ref<ChatInputConfigOption[]>(
+      query.has('config')
+        ? [
+            {
+              id: 'model',
+              category: 'model',
+              label: 'Model',
+              currentValue: 'gemini-4-neon',
+              options: [
+                { value: 'gemini-4-neon', label: 'Gemini 4 Neon' },
+                { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex' },
+              ],
+            },
+            {
+              id: 'effort',
+              category: 'effort',
+              label: 'Effort',
+              currentValue: 'medium',
+              options: [
+                { value: 'low', label: 'Low' },
+                { value: 'medium', label: 'Medium' },
+                { value: 'high', label: 'High' },
+              ],
+            },
+          ]
+        : [],
+    );
     const renderChatInput = () =>
       h(
         ChatInput,
@@ -33,8 +66,16 @@ const NativeExample = defineComponent({
           disabled: disabled.value,
           required: query.has('required'),
           form: 'external',
+          configOptions: configOptions.value,
           'onUpdate:modelValue': (value: string) => (draft.value = value),
           onSubmit: (value: string) => submitted.value.push(value),
+          onSelectConfig: (change: ChatInputConfigChange) => {
+            configOptions.value = configOptions.value.map((option) =>
+              option.id === change.optionId
+                ? { ...option, currentValue: change.value }
+                : option,
+            );
+          },
           onReset: withModifiers(
             (event: Event) => {
               resets.value++;
@@ -46,7 +87,11 @@ const NativeExample = defineComponent({
         },
         {
           'actions-end': ({ disabled, canSubmit }: ChatInputSlotState) => [
-            h('button', { type: 'reset', disabled }, 'Reset draft'),
+            h(
+              Button,
+              { type: 'reset', size: 'small', variant: 'outlined', disabled },
+              () => 'Reset draft',
+            ),
             h(
               'output',
               { 'data-testid': 'slot-state' },

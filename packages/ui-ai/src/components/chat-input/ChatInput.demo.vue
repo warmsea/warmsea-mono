@@ -79,6 +79,7 @@ function update(value: string) {
           <Button
             v-if="attachment"
             variant="subtle"
+            size="small"
             :disabled="locked"
             @click="attachment = false"
             >Remove local attachment</Button

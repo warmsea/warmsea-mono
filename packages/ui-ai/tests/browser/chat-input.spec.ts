@@ -384,3 +384,29 @@ test('uncapped inherited font changes grow and restore the draft without vertica
   ).toBe(true);
   await expect(input).toHaveValue(draft);
 });
+
+test('action bar controls render at 24px small control height and align across trigger, slotted and submit buttons', async ({
+  page,
+}) => {
+  await page.goto('/?native&config');
+  const trigger = page.locator('.wui-chat-input__config-trigger');
+  const reset = page.getByRole('button', { name: 'Reset draft', exact: true });
+  const send = page.getByRole('button', { name: 'Native send', exact: true });
+
+  await expect(send).toHaveClass(/wui-button--small/);
+  await expect(reset).toHaveClass(/wui-button--small/);
+
+  for (const control of [trigger, reset, send]) {
+    await expect(control).toHaveCSS('font-size', '12px');
+    await expect(control).toHaveCSS('line-height', '16px');
+    await expect(control).toHaveCSS('border-radius', '6px');
+    expect((await control.boundingBox())!.height).toBe(24);
+  }
+
+  await trigger.click();
+  await page.getByRole('menuitem', { name: /Effort/ }).click();
+  await page.getByRole('menuitemradio', { name: 'High' }).click();
+  await expect(trigger).toHaveText('Gemini 4 Neon · High');
+  await expect(trigger).toBeFocused();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
