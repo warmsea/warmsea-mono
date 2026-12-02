@@ -11,6 +11,7 @@ type ButtonArgs = ButtonProps & {
 };
 
 const variants = ['primary', 'default', 'outlined', 'subtle'] as const;
+const sizes = ['medium', 'small'] as const;
 
 const meta = {
   title: 'Components/Button',
@@ -21,6 +22,7 @@ const meta = {
   },
   argTypes: {
     variant: { control: 'inline-radio', options: variants },
+    size: { control: 'inline-radio', options: sizes },
     disabled: { control: 'boolean' },
     type: { control: 'select', options: ['button', 'submit', 'reset'] },
     label: {
@@ -39,6 +41,7 @@ const meta = {
   },
   args: {
     variant: 'primary',
+    size: 'medium',
     disabled: false,
     type: 'button',
     label: 'Set sail',
@@ -60,7 +63,7 @@ export const Playground: Story = {
         <p>Change props, slot text, and the explicit local token palette in Controls. Supply complete state groups as described in Foundations / Customization; no local colors are derived automatically. Native clicks appear in Actions.</p>
         <section aria-label="Interactive Button">
           <div :style="args.palette">
-            <Button :variant="args.variant" :disabled="args.disabled" :type="args.type" @click="args.onClick">
+            <Button :variant="args.variant" :size="args.size" :disabled="args.disabled" :type="args.type" @click="args.onClick">
               {{ args.label }}
             </Button>
           </div>
@@ -90,6 +93,15 @@ export const Demos: Story = {
           <p>Compare all four appearances with shared text metrics and padding. Subtle has no visible border; keyboard focus remains visible.</p>
           <div class="wui-story-row">
             <Button v-for="variant in variants" :key="variant" :variant="variant">{{ variant.charAt(0).toUpperCase() + variant.slice(1) }}</Button>
+          </div>
+        </section>
+
+        <section id="button-sizes" aria-label="Button sizes">
+          <h2>Sizes</h2>
+          <p>Compare medium (default, 32px) and small (24px) control heights.</p>
+          <div class="wui-story-row">
+            <Button variant="default">Medium</Button>
+            <Button variant="default" size="small">Small</Button>
           </div>
         </section>
 

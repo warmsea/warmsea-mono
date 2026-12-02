@@ -17,6 +17,7 @@ export type InputType =
 export interface InputProps {
   modelValue: string;
   type?: InputType;
+  size?: 'medium' | 'small';
   id?: string;
   label?: string;
   helpText?: string;
@@ -34,6 +35,7 @@ export interface InputProps {
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<InputProps>(), {
   type: 'text',
+  size: 'medium',
   id: undefined,
   label: undefined,
   helpText: undefined,
@@ -157,7 +159,7 @@ onUnmounted(() => observer?.disconnect());
 <template>
   <div
     class="wui-input"
-    :class="attrs.class"
+    :class="[attrs.class, { 'wui-input--small': size === 'small' }]"
     :style="attrs.style"
     :dir="attrs.dir == null ? undefined : String(attrs.dir)"
   >
@@ -192,6 +194,7 @@ onUnmounted(() => observer?.disconnect());
         v-if="clearable && modelValue && !readonly && !disabled"
         class="wui-input__action"
         variant="subtle"
+        :size="size"
         :aria-label="clearLabel"
         @click="clear"
         ><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -257,6 +260,16 @@ onUnmounted(() => observer?.disconnect());
   font: inherit;
 }
 
+.wui-input--small .wui-input__control {
+  padding-inline: var(--wui-space-2);
+  border-radius: var(--wui-radius-control-small);
+  font-size: var(--wui-font-size-control-small);
+}
+
+.wui-input--small .wui-input__native {
+  padding: var(--wui-control-padding-block-small) 0;
+}
+
 .wui-input__native::placeholder {
   color: var(--wui-color-disabled-text);
   opacity: 1;
@@ -282,7 +295,7 @@ onUnmounted(() => observer?.disconnect());
   outline-offset: var(--wui-focus-offset);
 }
 
-.wui-input__action {
+.wui-input__control .wui-input__action {
   flex: none;
   padding: 0;
   border: 0;

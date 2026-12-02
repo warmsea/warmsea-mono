@@ -36,24 +36,26 @@ check base, hover, active and focus states.
 
 ### Contract
 
-| Tokens                                                          | Defaults / meaning                                          |
-| --------------------------------------------------------------- | ----------------------------------------------------------- |
-| `--wui-color-primary`, `--wui-color-on-primary`                 | `#0f766e`, white                                            |
-| `--wui-color-surface`, `--wui-color-surface-subtle`             | White, seafoam `#f0fdfa`                                    |
-| `--wui-color-text`, `--wui-color-border`, `--wui-color-focus`   | Neutral charcoal `#262626`, visible boundary, focus outline |
-| `--wui-color-disabled-surface`, `--wui-color-disabled-text`     | Neutral grays `#e5e5e5`, `#666666` for disabled controls    |
-| `--wui-color-error`                                             | `#b91c1c` for error text and invalid field boundaries       |
-| `--wui-space-1` through `--wui-space-5`                         | 0.25, 0.5, 0.75, 1, 1.25rem                                 |
-| `--wui-font-family`                                             | `"Roboto", "Segoe UI", system-ui, sans-serif`               |
-| `--wui-font-weight`, `--wui-line-height`                        | 600, 1.25                                                   |
-| `--wui-font-size`                                               | 1rem for body text (16px at a 16px root)                    |
-| `--wui-font-size-control`, `--wui-line-height-control`          | 0.875rem, `round(140%, 2px)` (14px/20px at a 16px root)     |
-| `--wui-font-size-heading-1` through `--wui-font-size-heading-6` | 2.5, 2, 1.75, 1.5, 1.25, 1.125rem                           |
-| `--wui-font-weight-regular`, `--wui-font-weight-semibold`       | 400 for body text, 600 for emphasis and headings            |
-| `--wui-line-height-heading`                                     | 1.25, unitless heading line-height                          |
-| `--wui-radius-control`, `--wui-border-width`                    | 0.5rem, 1px                                                 |
-| `--wui-focus-width`, `--wui-focus-offset`                       | 2px, 3px                                                    |
-| `--wui-control-padding-block`                                   | 5px above and below each control's content                  |
+| Tokens                                                             | Defaults / meaning                                          |
+| ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `--wui-color-primary`, `--wui-color-on-primary`                    | `#0f766e`, white                                            |
+| `--wui-color-surface`, `--wui-color-surface-subtle`                | White, seafoam `#f0fdfa`                                    |
+| `--wui-color-text`, `--wui-color-border`, `--wui-color-focus`      | Neutral charcoal `#262626`, visible boundary, focus outline |
+| `--wui-color-disabled-surface`, `--wui-color-disabled-text`        | Neutral grays `#e5e5e5`, `#666666` for disabled controls    |
+| `--wui-color-error`                                                | `#b91c1c` for error text and invalid field boundaries       |
+| `--wui-space-1` through `--wui-space-5`                            | 0.25, 0.5, 0.75, 1, 1.25rem                                 |
+| `--wui-font-family`                                                | `"Roboto", "Segoe UI", system-ui, sans-serif`               |
+| `--wui-font-weight`, `--wui-line-height`                           | 600, 1.25                                                   |
+| `--wui-font-size`                                                  | 1rem for body text (16px at a 16px root)                    |
+| `--wui-font-size-control`, `--wui-line-height-control`             | 0.875rem, `round(140%, 2px)` (14px/20px at a 16px root)     |
+| `--wui-font-size-control-small`                                    | 0.75rem (12px/16px line with `--wui-line-height-control`)   |
+| `--wui-font-size-heading-1` through `--wui-font-size-heading-6`    | 2.5, 2, 1.75, 1.5, 1.25, 1.125rem                           |
+| `--wui-font-weight-regular`, `--wui-font-weight-semibold`          | 400 for body text, 600 for emphasis and headings            |
+| `--wui-line-height-heading`                                        | 1.25, unitless heading line-height                          |
+| `--wui-radius-control`, `--wui-radius-control-small`               | 0.5rem, 0.375rem                                            |
+| `--wui-border-width`                                               | 1px                                                         |
+| `--wui-focus-width`, `--wui-focus-offset`                          | 2px, 3px                                                    |
+| `--wui-control-padding-block`, `--wui-control-padding-block-small` | 5px (medium), 3px (small) above and below control content   |
 
 ### Explicit semantic state palettes
 
@@ -135,18 +137,21 @@ Controls use `--wui-font-size-control` (0.875rem, 14px at a 16px root) and
 typography. The percentage follows the control font size and rounds to the nearest 2px,
 requesting a 20px line at the default size. They use `--wui-control-padding-block`
 (5px) above and below their content. A one-line control with 1px top/bottom
-borders is 32px at a 16px root: 20px + 5px + 5px + 2px. Padding intentionally
-stays 5px when root text grows; the content-sized control grows with the line.
-Native form controls may enforce larger font metrics. Treat 20px as the requested
-line-height, not a fixed clipping box for native text.
+borders is 32px at a 16px root: 20px + 5px + 5px + 2px. Small controls use
+`--wui-font-size-control-small` (0.75rem, 12px at a 16px root), the same
+`--wui-line-height-control` (16px line), `--wui-control-padding-block-small`
+(3px), and `--wui-radius-control-small` (0.375rem) for a 24px bordered height:
+16px + 3px + 3px + 2px. Padding intentionally stays fixed (5px or 3px) when
+root text grows; the content-sized control grows with the line.
+Native form controls may enforce larger font metrics. Treat 20px / 16px as the
+requested line-height, not a fixed clipping box for native text.
 Keep controls content-sized so enlarged text, icons and multiline labels can
 grow. Override padding or line-height locally for larger targets. These
 defaults are not a guarantee of touch comfort for every interface.
 
-There is no small/medium/large font-size or control-height scale. Use
-`--wui-font-size` / `--wui-line-height` for body text and the corresponding
-`-control` roles for controls. Body-size overrides no longer change controls;
-migrate control-specific overrides to the control roles.
+Body text uses `--wui-font-size` / `--wui-line-height`; controls use the
+corresponding `-control` and `-control-small` roles. Body-size overrides do not
+change controls; migrate control-specific overrides to the control roles.
 
 Override typography tokens on any consumer scope. The plain HTML example shows
 both inherited outer overrides and more specific nested overrides without

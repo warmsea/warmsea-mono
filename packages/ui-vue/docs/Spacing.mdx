@@ -54,13 +54,16 @@ from the token package, rather than a second scale defined for documentation.
 Controls combine shared typography and padding. Focus offset is
 outside the control boundary; leave space so outlines are not clipped.
 
-Button and Select use 0.875rem control text and
-`round(140%, 2px)` control line-height. Body text remains 1rem.
-At a 16px root, that means a 20px line with 5px padding above and below,
-plus two 1px borders: 32px outer height. The 5px padding remains fixed when text enlarges.
-Enlarged text, icons and wrapping grow the control rather than clipping.
-Native form-control font metrics can also increase the nominal 32px height.
-Padding remains exactly 5px.
+Button, Input and Select support `size="medium"` (default) and `size="small"`.
+Medium controls use 0.875rem control text, `round(140%, 2px)` control
+line-height, and 5px block padding for a 32px outer height at a 16px root. Small
+controls use 0.75rem control text (`--wui-font-size-control-small`), the same
+`round(140%, 2px)` line-height (16px line), 3px block padding
+(`--wui-control-padding-block-small`), and 0.375rem radius
+(`--wui-radius-control-small`) for a 24px outer height. Body text remains 1rem.
+Block padding remains fixed (5px or 3px) when text enlarges. Enlarged text,
+icons and wrapping grow the control rather than clipping. Native form-control
+font metrics can also increase the nominal height.
 
 Keep body spacing and AppBar's 44px navigation targets independent of form-control
 density. Override `--wui-control-padding-block` locally when larger targets are

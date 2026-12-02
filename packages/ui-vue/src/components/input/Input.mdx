@@ -60,11 +60,14 @@ masking, debounce, number/date modes, textarea, or suggestion popup.
 
 ## Styling and review
 
-Input uses existing control typography, 5px block padding, neutral surfaces,
-and `--wui-color-error` for invalid boundaries/error text. Label and supporting
-text are body-sized. The default width is 16rem constrained to its container.
-Fonts may grow the nominal 32px control. No fonts are loaded.
-Scope token overrides through class/style on the wrapper.
+Input supports `size` `'medium'` (default) and `'small'`. Medium uses the
+default control typography and 5px block padding for a nominal 32px control;
+small uses `--wui-font-size-control-small`, `--wui-control-padding-block-small`
+(3px), and `--wui-radius-control-small` for a nominal 24px control. It uses
+neutral surfaces and `--wui-color-error` for invalid boundaries/error text.
+Label and supporting text remain body-sized. The default width is 16rem
+constrained to its container. Fonts may grow the nominal control height. No
+fonts are loaded. Scope token overrides through class/style on the wrapper.
 
 Review keyboard editing, screen-reader names/descriptions, native browser
 validation, password managers, mobile keyboards, actual zoom, and Windows high

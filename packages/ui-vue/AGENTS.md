@@ -67,21 +67,26 @@
   on close/unmount; let native focus scrolling finish before revealing a hint.
 - Preserve Heading's documented native rank/typography and Text's closed p/span
   choice, zero margins and consumer-owned spacing; no arbitrary polymorphic roots.
-- Button and Text have no size prop. Body text uses `--wui-font-size` (1rem)
-  and `--wui-line-height` (1.25). Button, Select and Input
-  use `--wui-font-size-control` (0.875rem) and `--wui-line-height-control`
-  (`round(140%, 2px)`). Preserve independent scoped overrides, separate
-  heading-size roles, and body-sized Tooltip text.
+- Text has no size prop. Button, Select and Input support
+  `size?: 'medium' | 'small'` (default `'medium'`). Body text uses
+  `--wui-font-size` (1rem) and `--wui-line-height` (1.25). Medium controls use
+  `--wui-font-size-control` (0.875rem) and `--wui-line-height-control`
+  (`round(140%, 2px)`). Small controls use `--wui-font-size-control-small`
+  (0.75rem) with the same `--wui-line-height-control` (16px line). Preserve
+  independent scoped overrides, separate heading-size roles, and body-sized
+  Tooltip text.
 - Preserve Button's existing font-weight token. Body and heading weights use the
   additive regular/semibold tokens, resolved locally for scoped overrides.
 - Preserve attribute/listener fallthrough, disabled behavior, safe type defaults,
   focus visibility and native keyboard/form semantics.
-- Button, Select and Input use 5px block padding.
-  At a 16px root they have 14px text, a 20px line and 32px bordered outer height;
-  allow enlarged text, icons and wrapping to grow rather than clipping.
-  Native controls may enforce larger font metrics; do not clip them to the
-  nominal dimensions. Keep block padding exactly at the token value.
-  Preserve AppBar's 44px navigation targets and separate heading typography.
+- Button, Select and Input use 5px block padding for `medium` (14px text, 20px
+  line, 32px bordered outer height at a 16px root) and 3px block padding
+  (`--wui-control-padding-block-small`) for `small` (12px text, 16px line, 24px
+  bordered outer height at a 16px root); allow enlarged text, icons and wrapping
+  to grow rather than clipping. Native controls may enforce larger font metrics;
+  do not clip them to the nominal dimensions. Keep block padding exactly at the
+  token value. Preserve AppBar's 44px navigation targets and separate heading
+  typography.
 - Consume ui-tokens semantic interaction states without local mixing recipes.
   Local themes supply complete relevant state groups; test explicit overrides,
   nested inheritance, dynamic palette replacement and sibling isolation.

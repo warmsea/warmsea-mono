@@ -115,6 +115,20 @@ describe('Select', () => {
     expect(control.element.value).toBe('');
   });
 
+  it('defaults to medium size, toggles small size class, and never forwards native size attribute', async () => {
+    const wrapper = render({ modelValue: 'ocean' });
+    const control = wrapper.get('select');
+    expect(control.classes()).not.toContain('wui-select--small');
+    expect(control.attributes('size')).toBeUndefined();
+
+    await wrapper.setProps({ size: 'small' });
+    expect(control.classes()).toContain('wui-select--small');
+    expect(control.attributes('size')).toBeUndefined();
+
+    await wrapper.setProps({ size: 'medium' });
+    expect(control.classes()).not.toContain('wui-select--small');
+  });
+
   it('keeps an empty or unknown selection on the prompt and renders labels as safe text', async () => {
     const wrapper = render({ options: [], modelValue: 'missing' });
     expect(wrapper.findAll('option')).toHaveLength(1);

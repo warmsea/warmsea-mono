@@ -22,6 +22,7 @@ const meta = {
       control: 'text',
       description: 'Selected option value, or null for the prompt.',
     },
+    size: { control: 'inline-radio', options: ['medium', 'small'] },
     placeholder: { control: 'text' },
     disabled: { control: 'boolean' },
     required: { control: 'boolean' },
@@ -30,6 +31,7 @@ const meta = {
   args: {
     options,
     modelValue: null,
+    size: 'medium',
     placeholder: 'Select an option',
     disabled: false,
     required: false,
@@ -151,13 +153,20 @@ export const Demos: Story = {
         </section>
         <section aria-label="Control layout">
           <Heading :level="2">Control layout</Heading>
-          <Text>Body text stays 16px. Button and Select share 14px text, a 20px line and 5px padding above and below, plus borders.</Text>
+          <Text>Body text stays 16px. Medium controls share 14px text, a 20px line and 5px padding (32px). Small controls share 12px text, a 16px line and 3px padding (24px).</Text>
           <div class="wui-story-select__controls">
             <div class="wui-story-select__field">
               <label for="select-demo-layout">Fixed choice</label>
               <Select id="select-demo-layout" v-model="layoutSelection" :options="options" />
             </div>
             <Button @click="layoutApplied = layoutSelection ?? 'None'">Apply choice</Button>
+          </div>
+          <div class="wui-story-select__controls">
+            <div class="wui-story-select__field">
+              <label for="select-demo-layout-small">Small choice</label>
+              <Select id="select-demo-layout-small" v-model="layoutSelection" :options="options" size="small" />
+            </div>
+            <Button size="small" @click="layoutApplied = layoutSelection ?? 'None'">Apply small</Button>
           </div>
           <Text role="status" aria-label="Applied choices">{{ layoutApplied }}</Text>
         </section>

@@ -55,8 +55,8 @@ function vueArchive() {
     ['package/dist/index.d.ts', 'export interface ButtonProps {}'],
     [
       'package/dist/style.css',
-      '.wui-menu{} .wui-dialog{} .wui-textarea{} .wui-input{} .wui-select{} .wui-app-bar{} .wui-app-bar__link{} .wui-app-bar__icon{} .wui-app-bar__group--bottom{} .wui-tooltip{} .wui-tooltip__content{} ' +
-        '.wui-button--primary{} .wui-button--default{} .wui-button--outlined{} .wui-button--subtle{} ' +
+      '.wui-menu{} .wui-dialog{} .wui-textarea{} .wui-input{} .wui-input--small{} .wui-select{} .wui-select--small{} .wui-app-bar{} .wui-app-bar__link{} .wui-app-bar__icon{} .wui-app-bar__group--bottom{} .wui-tooltip{} .wui-tooltip__content{} ' +
+        '.wui-button--primary{} .wui-button--default{} .wui-button--outlined{} .wui-button--subtle{} .wui-button--small{} ' +
         [1, 2, 3, 4, 5, 6]
           .map((level) => `.wui-heading--${level}{}`)
           .join(' ') +
@@ -421,6 +421,7 @@ export type InputType = 'text' | 'password' | 'email' | 'search' | 'tel' | 'url'
 export interface InputProps {
   modelValue: string;
   type?: InputType;
+  size?: 'medium' | 'small';
   clearable?: boolean;
   label?: string;
   errorText?: string;
@@ -444,6 +445,7 @@ export interface SelectOption {
 export interface SelectProps {
   options: readonly SelectOption[];
   modelValue: string | null;
+  size?: 'medium' | 'small';
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
@@ -472,6 +474,7 @@ export interface AppBarProps {
 }
 export interface ButtonProps {
   variant?: 'primary' | 'default' | 'outlined' | 'subtle';
+  size?: 'medium' | 'small';
   disabled?: boolean;
   type?: 'button' | 'submit' | 'reset';
 }

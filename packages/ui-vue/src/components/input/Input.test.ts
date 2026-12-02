@@ -165,4 +165,20 @@ describe('Input', () => {
     expect(wrapper.text()).not.toContain('Removed');
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
   });
+
+  it('defaults to medium size, toggles small size on wrapper and clear button, and never forwards native size', async () => {
+    const wrapper = render({ modelValue: 'Ocean', clearable: true });
+    expect(wrapper.classes()).not.toContain('wui-input--small');
+    expect(wrapper.get('button').classes()).not.toContain('wui-button--small');
+    expect(wrapper.get('input').attributes('size')).toBeUndefined();
+
+    await wrapper.setProps({ size: 'small' });
+    expect(wrapper.classes()).toContain('wui-input--small');
+    expect(wrapper.get('button').classes()).toContain('wui-button--small');
+    expect(wrapper.get('input').attributes('size')).toBeUndefined();
+
+    await wrapper.setProps({ size: 'medium' });
+    expect(wrapper.classes()).not.toContain('wui-input--small');
+    expect(wrapper.get('button').classes()).not.toContain('wui-button--small');
+  });
 });

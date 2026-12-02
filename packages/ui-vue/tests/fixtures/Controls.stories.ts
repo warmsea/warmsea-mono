@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
-import { Button, Select, Text, Heading, type SelectOption } from '../../src';
+import {
+  Button,
+  Input,
+  Select,
+  Text,
+  Heading,
+  type SelectOption,
+} from '../../src';
 import './contract.css';
 export default {
   title: 'Contracts/Controls',
@@ -10,16 +17,17 @@ export default {
 } satisfies Meta;
 export const Layout: StoryObj = {
   render: () => ({
-    components: { Button, Select, Text, Heading },
+    components: { Button, Input, Select, Text, Heading },
     setup() {
       const layoutSelection = ref<string | null>('ocean');
+      const smallInputValue = ref('Warmsea');
       const selectOptions = ref<SelectOption[]>([
         { value: 'ocean', label: 'Ocean' },
         { value: 'reef', label: 'Reef', disabled: true },
         { value: 'coast', label: 'Coast' },
       ]);
 
-      return { layoutSelection, selectOptions };
+      return { layoutSelection, smallInputValue, selectOptions };
     },
     template: `<main class="wui-contract"><h1>Controls contracts</h1>
 <Text data-testid="text-default">A quiet place to begin.</Text><Button data-testid="counter">Outside control scope</Button>
@@ -89,6 +97,56 @@ export const Layout: StoryObj = {
           v-model="layoutSelection"
           :options="selectOptions"
           aria-label="RTL fixed choice"
+        />
+      </div>
+      <div class="control-layout-row" data-testid="control-layout-small-row">
+        <Input
+          v-model="smallInputValue"
+          size="small"
+          clearable
+          aria-label="Small clearable input"
+          data-testid="control-layout-small-input"
+        />
+        <Select
+          v-model="layoutSelection"
+          size="small"
+          :options="selectOptions"
+          aria-label="Small fixed choice"
+          data-testid="control-layout-small-select"
+        />
+        <Button size="small" variant="primary" data-testid="control-layout-small-primary">
+          Primary
+        </Button>
+        <Button size="small" data-testid="control-layout-small-default">
+          Default
+        </Button>
+        <Button size="small" variant="outlined" data-testid="control-layout-small-outlined">
+          Outlined
+        </Button>
+        <Button size="small" variant="subtle" data-testid="control-layout-small-subtle">
+          Subtle
+        </Button>
+        <Button size="small" disabled data-testid="control-layout-small-disabled">
+          Disabled
+        </Button>
+      </div>
+      <div
+        dir="rtl"
+        class="control-layout-row"
+        data-testid="control-layout-small-rtl"
+      >
+        <Button size="small">RTL small</Button>
+        <Input
+          v-model="smallInputValue"
+          size="small"
+          clearable
+          aria-label="RTL small input"
+        />
+        <Select
+          v-model="layoutSelection"
+          size="small"
+          :options="selectOptions"
+          aria-label="RTL small select"
         />
       </div>
     </section>

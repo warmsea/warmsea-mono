@@ -85,6 +85,7 @@ describe('token contract', () => {
         'font-family',
         'font-size',
         'font-size-control',
+        'font-size-control-small',
         'font-size-heading-1',
         'font-size-heading-2',
         'font-size-heading-3',
@@ -98,10 +99,12 @@ describe('token contract', () => {
         'line-height-control',
         'line-height-heading',
         'radius-control',
+        'radius-control-small',
         'border-width',
         'focus-width',
         'focus-offset',
         'control-padding-block',
+        'control-padding-block-small',
       ]
         .map((role) => `--wui-${role}`)
         .sort(),

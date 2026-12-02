@@ -16,7 +16,9 @@ with a 20px line at a 16px root. The browser/user or consuming app owns the
 root font size. Loading tokens does not style the document body or fix the root.
 Controls use `--wui-font-size-control` (0.875rem) and
 `--wui-line-height-control` (`round(140%, 2px)`): 14px text on a 20px
-line at a 16px root. Body and control roles can be overridden independently.
+line at a 16px root. Small controls use `--wui-font-size-control-small`
+(0.75rem) with the same `--wui-line-height-control` (12px text on a 16px line).
+Body and control roles can be overridden independently.
 The control line follows 140% of its font size, rounded to the nearest 2px.
 Tooltip remains body-sized. Headings retain their level-specific sizes and line-height.
 
@@ -27,10 +29,9 @@ Tooltip remains body-sized. Headings retain their level-specific sizes and line-
         className="wui-docs-type-sample"
         style={{
           fontSize: `var(${name})`,
-          lineHeight:
-            name === '--wui-font-size-control'
-              ? 'var(--wui-line-height-control)'
-              : undefined,
+          lineHeight: name.startsWith('--wui-font-size-control')
+            ? 'var(--wui-line-height-control)'
+            : undefined,
         }}
       >
         Set sail with Warmsea
@@ -76,10 +77,12 @@ clipping heights.
 
 ## Heading, body and control roles
 
-Button, Select, and Input use the control roles. They add 5px of
-`--wui-control-padding-block` on each side of the line, plus borders.
-At a 16px root, bordered one-line controls are 32px high. Larger text grows
-the line and control while the 5px padding stays unchanged.
+Button, Select, and Input use the control roles. Medium controls add 5px of
+`--wui-control-padding-block` on each side of the line, plus borders, for a 32px
+bordered height at a 16px root. Small controls (`size="small"`) use
+`--wui-font-size-control-small` (0.75rem) and 3px of
+`--wui-control-padding-block-small` for a 24px bordered height. Larger text
+grows the line and control while block padding stays unchanged.
 Native controls can grow beyond that nominal height when the browser enforces
 larger font metrics; the requested line-height must not become a clipping box.
 
@@ -89,8 +92,7 @@ hierarchy, not appearance. Every level uses `--wui-font-weight-semibold` and
 `--wui-line-height-heading`. There is no separate size prop.
 
 Text keeps the 1rem body size and defaults to a paragraph with regular weight. It can render an inline span
-and supports regular/semibold weights, with no size prop. Button also has no
-size prop. Text uses `--wui-line-height` for body text. Semibold is a visual treatment; use
+and supports regular/semibold weights, with no size prop. Text uses `--wui-line-height` for body text. Semibold is a visual treatment; use
 semantic emphasis in slot content when meaning requires it.
 
 Both use `--wui-font-family` and `--wui-color-text`, reset margins to zero, and

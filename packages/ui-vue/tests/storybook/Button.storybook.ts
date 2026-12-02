@@ -51,7 +51,6 @@ test('Playground Controls update one Button while contract fixtures stay hidden'
     preview.getByRole('heading', { name: 'Button playground', exact: true }),
   ).toBeInViewport();
   await page.getByRole('tab', { name: /Controls/ }).click();
-  await expect(page.locator('#control-size')).toHaveCount(0);
   await page.locator('#control-label').fill('Explore Warmsea');
   const button = interactive.getByRole('button', {
     name: 'Explore Warmsea',
@@ -60,6 +59,8 @@ test('Playground Controls update one Button while contract fixtures stay hidden'
   await expect(button).toBeEnabled();
   await page.getByRole('radio', { name: 'outlined', exact: true }).check();
   await expect(button).toHaveClass(/wui-button--outlined/);
+  await page.getByRole('radio', { name: 'small', exact: true }).check();
+  await expect(button).toHaveClass(/wui-button--small/);
 
   await expect(page.locator('a[href*="wui-contract-"]')).toHaveCount(0);
   await expect(page.getByText('Contracts', { exact: true })).toHaveCount(0);

@@ -93,13 +93,16 @@ prompt as the only accessible name.
 
 ## Layout, accessibility and boundaries
 
-The closed control shares Button's text metrics:
-`--wui-font-size-control` (0.875rem), `--wui-line-height-control`
-(`round(140%, 2px)`), and
-`--wui-control-padding-block` (5px above and below content).
-At a 16px root that is 14px text with a 20px line, plus 10px padding and
-two 1px borders: 32px outer height. Larger text grows the control rather than
-being forced into a fixed clipping height.
+The closed control supports `size` `'medium'` (default) and `'small'`, sharing
+Button and Input text metrics: medium uses `--wui-font-size-control` (0.875rem),
+`--wui-line-height-control` (`round(140%, 2px)`), and
+`--wui-control-padding-block` (5px) for a 32px outer height at a 16px root.
+Small uses `--wui-font-size-control-small` (0.75rem), the same
+`--wui-line-height-control` (16px line), `--wui-control-padding-block-small`
+(3px), and `--wui-radius-control-small` (0.375rem) for a 24px outer height.
+Larger text grows the control rather than being forced into a fixed clipping
+height. The `size` prop controls visual size and is never forwarded as the
+native HTML `<select size>` attribute.
 It defaults to 16rem wide and fits its container. It uses inherited
 semantic tokens, logical spacing, visible focus, native disabled states and
 system-color boundaries in forced colors. Override its width through class/style.

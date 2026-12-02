@@ -20,6 +20,15 @@ describe('Button', () => {
     },
   );
 
+  it('defaults to medium size and toggles small size class reactively', async () => {
+    const wrapper = mount(Button, { slots: { default: 'Set sail' } });
+    expect(wrapper.classes()).not.toContain('wui-button--small');
+    await wrapper.setProps({ size: 'small' });
+    expect(wrapper.classes()).toContain('wui-button--small');
+    await wrapper.setProps({ size: 'medium' });
+    expect(wrapper.classes()).not.toContain('wui-button--small');
+  });
+
   it.each(['button', 'submit', 'reset'] as const)(
     'preserves native %s type',
     (type) => {

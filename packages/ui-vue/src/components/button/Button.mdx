@@ -41,7 +41,10 @@ import { Button } from '@warmsea/ui-vue';
   aria-label="Button props"
   tabIndex={0}
 >
-  <ArgTypes of={ButtonStories} include={['variant', 'disabled', 'type']} />
+  <ArgTypes
+    of={ButtonStories}
+    include={['variant', 'size', 'disabled', 'type']}
+  />
 </div>
 
 The default slot supplies content. Native attributes, classes, styles, and
@@ -51,14 +54,16 @@ Playground are story controls, not additional component props.
 
 ## Appearance and color are different
 
-Button has one control text size and no size prop. It shares
-`--wui-font-size-control` (0.875rem) and `--wui-line-height-control`
-(`round(140%, 2px)`) with Select: 14px text on a 20px line
-at a 16px root. Body text remains 1rem.
-`--wui-control-padding-block` adds 5px above and below content, plus 1px borders,
-for a 32px outer height aligned with Select. Larger text, icons and
-wrapped labels grow the control instead of clipping. Consumers can override
-padding and line-height locally for larger targets.
+Button supports `size` `'medium'` (default) and `'small'`. Medium shares
+`--wui-font-size-control` (0.875rem), `--wui-line-height-control`
+(`round(140%, 2px)`), and `--wui-control-padding-block` (5px) with Input and
+Select: 14px text on a 20px line plus 1px borders for a 32px outer height at a
+16px root. Small uses `--wui-font-size-control-small` (0.75rem), the same
+`--wui-line-height-control` (16px line), `--wui-control-padding-block-small`
+(3px), and `--wui-radius-control-small` (0.375rem) for a 24px outer height.
+Body text remains 1rem. Larger text, icons and wrapped labels grow the control
+instead of clipping. Consumers can override padding and line-height locally for
+larger targets.
 
 The variants are `primary` (the default prop value), `default`, `outlined`,
 and `subtle`. Primary uses the brand color with on-primary text. Default uses a
