@@ -1,10 +1,12 @@
 # @warmsea/ui-ai
 
 Reusable Vue 3 AI conversation and prompt UI components, separate from
-application execution and persistence. Exported components are `ChatInput`
-([colocated Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx))
-and `UserMessage`
-([colocated Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/user-message/UserMessage.mdx)).
+application execution and persistence. Exported components:
+
+- `ChatInput` — controlled prompt input surface ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx)).
+- `ChatTranscript` — scrollable conversation container with smart auto-scroll and empty state ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-transcript/ChatTranscript.mdx)).
+- `UserMessage` — controlled user message bubble ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/user-message/UserMessage.mdx)).
+
 Source-hosted documentation links also work from extracted packages; development
 MDX is not included in the archive.
 
@@ -95,7 +97,9 @@ The build prepares the public dependencies and this package. Vite uses the
 installed tool, refuses an occupied port, and does not install an example app.
 If the active Node differs, use the root's combined Node/Bun prefix.
 Open `http://127.0.0.1:4175/` for the `ChatInput` demo,
-`http://127.0.0.1:4175/?user-message` for the `UserMessage` demo, or
+`http://127.0.0.1:4175/?user-message` for the `UserMessage` demo,
+`http://127.0.0.1:4175/?transcript` for `ChatTranscript` checks (supports
+`&empty`, `&rtl`, `&maxWidth`, `&label`, and `&jumpLabel`), or
 `http://127.0.0.1:4175/?native` for native interaction checks. Native mode supports
 `&clear`, `&config`, `&required`, `&fieldset` (with optional `&legend`), and `&teleport`.
 The Teleport example moves the same ChatInput between enabled, disabled and
