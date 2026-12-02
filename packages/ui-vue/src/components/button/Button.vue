@@ -1,12 +1,14 @@
 <script setup lang="ts">
 export interface ButtonProps {
   variant?: 'primary' | 'default' | 'outlined' | 'subtle';
+  size?: 'medium' | 'small';
   disabled?: boolean;
   type?: 'button' | 'submit' | 'reset';
 }
 
 withDefaults(defineProps<ButtonProps>(), {
   variant: 'primary',
+  size: 'medium',
   disabled: false,
   type: 'button',
 });
@@ -15,7 +17,10 @@ withDefaults(defineProps<ButtonProps>(), {
 <template>
   <button
     class="wui-button"
-    :class="`wui-button--${variant}`"
+    :class="[
+      `wui-button--${variant}`,
+      { 'wui-button--small': size === 'small' },
+    ]"
     :disabled="disabled"
     :type="type"
   >
@@ -41,6 +46,13 @@ withDefaults(defineProps<ButtonProps>(), {
   text-align: center;
   text-decoration: none;
   cursor: pointer;
+}
+
+.wui-button--small {
+  gap: var(--wui-space-1);
+  padding: var(--wui-control-padding-block-small) var(--wui-space-2);
+  border-radius: var(--wui-radius-control-small);
+  font-size: var(--wui-font-size-control-small);
 }
 
 .wui-button--primary {

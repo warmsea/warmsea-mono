@@ -40,18 +40,18 @@ Storybook Docs. The links below address repository-hosted source files; packed
 artifacts contain this overview and public declarations, not the development MDX.
 Do not maintain another detailed API reference in this README or AGENTS.
 
-| Component Docs            | Main contract                                                                                                                                                     | Public types                       |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| [AppBar][app-bar-docs]    | Native icon-only navigation rail; required `items` and decorative `icon` slot, optional `bottomItems` and `activeId`; application-owned navigation and selection. | `AppBarProps`, `AppBarItem`        |
-| [Button][button-docs]     | Native button; `variant` is `primary` (default), `default`, `outlined` or `subtle`; `type` defaults to `button`.                                                  | `ButtonProps`                      |
-| [Heading][heading-docs]   | Required numeric `level` 1-6 chooses the native heading and matching typography.                                                                                  | `HeadingProps`                     |
-| [Input][input-docs]       | Required string `v-model`; text, password, email, search, tel or url; optional label, help/error text and clear action.                                           | `InputProps`, `InputType`          |
-| [Select][select-docs]     | Native single-choice select; required `options` and string-or-null `v-model`; null/unknown values show a disabled prompt.                                         | `SelectProps`, `SelectOption`      |
-| [Text][text-docs]         | `as` is `p` (default) or `span`; `weight` is `regular` (default) or `semibold`.                                                                                   | `TextProps`                        |
-| [Tooltip][tooltip-docs]   | Required plain `text` and one enabled focusable trigger; scoped `describedBy`, logical placement and optional description mode.                                   | `TooltipProps`, `TooltipPlacement` |
-| [Textarea][textarea-docs] | Controlled string-only multiline native field, descriptions and native form attributes.                                                                           | `TextareaProps`                    |
-| [Dialog][dialog-docs]     | Controlled native modal with required title, content/footer slots and focus restoration.                                                                          | `DialogProps`                      |
-| [Menu][menu-docs]         | Labelled action popup with keyboard navigation, dismissal and consumer-owned selection.                                                                           | `MenuProps`, `MenuItem`            |
+| Component Docs            | Main contract                                                                                                                                                      | Public types                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| [AppBar][app-bar-docs]    | Native icon-only navigation rail; required `items` and decorative `icon` slot, optional `bottomItems` and `activeId`; application-owned navigation and selection.  | `AppBarProps`, `AppBarItem`        |
+| [Button][button-docs]     | Native button; `variant` is `primary` (default), `default`, `outlined` or `subtle`; `size` is `medium` (default) or `small`; `type` defaults to `button`.          | `ButtonProps`                      |
+| [Heading][heading-docs]   | Required numeric `level` 1-6 chooses the native heading and matching typography.                                                                                   | `HeadingProps`                     |
+| [Input][input-docs]       | Required string `v-model`; text, password, email, search, tel or url; `size` is `medium` (default) or `small`; optional label, help/error text and clear action.   | `InputProps`, `InputType`          |
+| [Select][select-docs]     | Native single-choice select; required `options` and string-or-null `v-model`; `size` is `medium` (default) or `small`; null/unknown values show a disabled prompt. | `SelectProps`, `SelectOption`      |
+| [Text][text-docs]         | `as` is `p` (default) or `span`; `weight` is `regular` (default) or `semibold`.                                                                                    | `TextProps`                        |
+| [Tooltip][tooltip-docs]   | Required plain `text` and one enabled focusable trigger; scoped `describedBy`, logical placement and optional description mode.                                    | `TooltipProps`, `TooltipPlacement` |
+| [Textarea][textarea-docs] | Controlled string-only multiline native field, descriptions and native form attributes.                                                                            | `TextareaProps`                    |
+| [Dialog][dialog-docs]     | Controlled native modal with required title, content/footer slots and focus restoration.                                                                           | `DialogProps`                      |
+| [Menu][menu-docs]         | Labelled action popup with keyboard navigation, dismissal and consumer-owned selection.                                                                            | `MenuProps`, `MenuItem`            |
 
 All components and types are named exports from `@warmsea/ui-vue`.
 Native attributes/listeners reach each component's native root, except Input and
@@ -73,12 +73,13 @@ The shared font stack uses installed Roboto, then Segoe UI, system-ui and sans-s
 no font files are bundled or downloaded.
 
 Body text uses `--wui-font-size` and `--wui-line-height`; Button, Input and Select
-use independent `-control` roles and `--wui-control-padding-block`.
-At a 16px root, bordered one-line controls nominally measure 32px, but content
-and native font metrics may grow them. These defaults do not guarantee touch
-comfort. Consumers own root font size and scoped overrides, and must validate
-contrast in all states after changing colors. No runtime theme manager, automatic
-foreground selection or dark theme is provided.
+use independent `-control` roles and `--wui-control-padding-block` (`medium`,
+nominally 32px at a 16px root) or `-control-small` roles and
+`--wui-control-padding-block-small` (`small`, nominally 24px at a 16px root).
+Content and native font metrics may grow them. These defaults do not guarantee
+touch comfort. Consumers own root font size and scoped overrides, and must
+validate contrast in all states after changing colors. No runtime theme manager,
+automatic foreground selection or dark theme is provided.
 
 When migrating older consumers:
 
@@ -87,9 +88,9 @@ When migrating older consumers:
   hover/active colors from local primary, text or surface changes.
 - Replace Button's `filled`/`tonal` variants and corresponding classes with
   `primary`/`default`; the old names are not aliases.
-- Remove Button/Text `size` props. Move control-specific size and line-height
-  overrides to the control roles; body overrides no longer change controls.
-- Replace old control-height scales with content sizing and control padding.
+- Remove Text `size` props (Button, Input and Select support `size?: 'medium' | 'small'`).
+  Move control-specific size and line-height overrides to the control roles; body
+  overrides no longer change controls.
 
 ## Develop and verify
 

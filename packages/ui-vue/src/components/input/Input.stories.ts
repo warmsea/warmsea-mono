@@ -16,11 +16,13 @@ const meta = {
       control: 'select',
       options: ['text', 'password', 'email', 'search', 'tel', 'url'],
     },
+    size: { control: 'inline-radio', options: ['medium', 'small'] },
     modelValue: { control: 'text' },
   },
   args: {
     modelValue: '',
     type: 'text',
+    size: 'medium',
     label: 'Destination',
     helpText: 'Enter a destination.',
     clearable: false,
@@ -128,6 +130,7 @@ export const Demos: Story = {
       <section aria-label="Input states">
         <Heading :level="2">Input states</Heading>
         <div class="wui-story-input-grid">
+          <Input model-value="Ocean" label="Small destination" size="small" clearable />
           <Input model-value="Unknown" label="Invalid destination" help-text="Choose carefully." error-text="This destination is unavailable." />
           <Input model-value="Ocean" label="Readonly destination" readonly clearable />
           <Input model-value="Ocean" label="Disabled destination" disabled clearable />

@@ -11,13 +11,19 @@ async function refreshSelectMetrics(page: Page, select: Locator) {
   expect(await select.screenshot()).toEqual(initial);
 }
 
-async function expectControlMetrics(control: Locator, fontSize: number) {
+async function expectControlMetrics(
+  control: Locator,
+  fontSize: number,
+  paddingBlock = 5,
+) {
   const lineHeight = Math.round((fontSize * 1.4) / 2) * 2;
   await expect(control).toHaveCSS('font-size', `${fontSize}px`);
-  await expect(control).toHaveCSS('padding-top', '5px');
-  await expect(control).toHaveCSS('padding-bottom', '5px');
+  await expect(control).toHaveCSS('padding-top', `${paddingBlock}px`);
+  await expect(control).toHaveCSS('padding-bottom', `${paddingBlock}px`);
   await expect(control).toHaveCSS('line-height', `${lineHeight}px`);
-  expect((await control.boundingBox())!.height).toBe(lineHeight + 12);
+  expect((await control.boundingBox())!.height).toBe(
+    lineHeight + paddingBlock * 2 + 2,
+  );
 }
 
 async function expectTextFits(control: Locator) {
@@ -135,4 +141,66 @@ test('controls grow with the root font size while retaining 5px padding', async 
   const wrapped = page.getByTestId('control-layout-wrapped');
   expect((await wrapped.boundingBox())!.height).toBeGreaterThan(32);
   await expectTextFits(wrapped);
+});
+
+test('small controls render at 24px total height across Button, Input, and Select and scale with root font size', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-controls--layout&viewMode=story',
+  );
+  const row = page.getByTestId('control-layout-small-row');
+  const smallSelect = page.getByTestId('control-layout-small-select');
+  if (browserName === 'webkit') {
+    await refreshSelectMetrics(page, smallSelect);
+  }
+
+  const smallInputControl = row.locator('.wui-input__control');
+  const smallInputField = page.getByTestId('control-layout-small-input');
+  await expect(smallInputField).toHaveCSS('font-size', '12px');
+  await expect(smallInputField).toHaveCSS('line-height', '16px');
+  await expect(smallInputField).toHaveCSS('padding-top', '3px');
+  await expect(smallInputField).toHaveCSS('padding-bottom', '3px');
+  await expect(smallInputControl).toHaveCSS('border-radius', '6px');
+  expect((await smallInputControl.boundingBox())!.height).toBe(24);
+
+  await expectControlMetrics(smallSelect, 12, 3);
+  await expect(smallSelect).toHaveCSS('border-radius', '6px');
+
+  for (const testId of [
+    'control-layout-small-primary',
+    'control-layout-small-default',
+    'control-layout-small-outlined',
+    'control-layout-small-subtle',
+    'control-layout-small-disabled',
+  ]) {
+    const button = page.getByTestId(testId);
+    await expectControlMetrics(button, 12, 3);
+    await expect(button).toHaveCSS('border-radius', '6px');
+  }
+
+  const rtlRow = page.getByTestId('control-layout-small-rtl');
+  const rtlControls = [
+    rtlRow.locator('button.wui-button:not(.wui-input__action)'),
+    rtlRow.locator('.wui-input__control'),
+    rtlRow.locator('select'),
+  ];
+  for (const control of rtlControls) {
+    expect((await control.boundingBox())!.height).toBe(24);
+  }
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await expectControlMetrics(smallSelect, 24, 3);
+  await expectTextFits(smallSelect);
+  await expectControlMetrics(
+    page.getByTestId('control-layout-small-default'),
+    24,
+    3,
+  );
+  await expectTextFits(page.getByTestId('control-layout-small-default'));
+  expect((await smallInputControl.boundingBox())!.height).toBe(42);
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(42);
 });

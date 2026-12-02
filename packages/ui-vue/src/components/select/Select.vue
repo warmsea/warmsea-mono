@@ -10,6 +10,7 @@ export interface SelectOption {
 export interface SelectProps {
   options: readonly SelectOption[];
   modelValue: string | null;
+  size?: 'medium' | 'small';
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
@@ -18,6 +19,7 @@ export interface SelectProps {
 
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<SelectProps>(), {
+  size: 'medium',
   placeholder: 'Select an option',
   disabled: false,
   required: false,
@@ -63,6 +65,7 @@ function change(event: Event) {
     ref="control"
     v-bind="nativeAttrs()"
     class="wui-select"
+    :class="{ 'wui-select--small': size === 'small' }"
     :value="nativeValue"
     :disabled="disabled"
     :required="required"
@@ -127,6 +130,22 @@ function change(event: Event) {
     left calc(var(--wui-space-3) + 0.375em) center;
 }
 
+.wui-select--small {
+  padding: var(--wui-control-padding-block-small) var(--wui-space-2);
+  padding-inline-end: calc(var(--wui-space-2) * 2 + 0.75em);
+  border-radius: var(--wui-radius-control-small);
+  background-position:
+    right calc(var(--wui-space-2) + 0.375em) center,
+    right var(--wui-space-2) center;
+  font-size: var(--wui-font-size-control-small);
+}
+
+.wui-select--small:dir(rtl) {
+  background-position:
+    left var(--wui-space-2) center,
+    left calc(var(--wui-space-2) + 0.375em) center;
+}
+
 .wui-select:hover:enabled {
   border-color: var(--wui-color-primary);
 }
@@ -149,6 +168,10 @@ function change(event: Event) {
     padding-inline-end: var(--wui-space-3);
     border-color: ButtonText;
     background-image: none;
+  }
+
+  .wui-select--small {
+    padding-inline-end: var(--wui-space-2);
   }
 
   .wui-select:disabled {

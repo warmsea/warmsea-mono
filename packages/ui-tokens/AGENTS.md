@@ -26,11 +26,14 @@
   rendered state/override/accessibility checks. HTML is manual demonstration only:
   no automated example tests, arithmetic probes or copies of every default tuple.
 - Update relevant token/consumer assertions with intentional public changes.
-- Keep body font size at 1rem with unitless 1.25 line-height. Controls use
-  0.875rem and `round(140%, 2px)` line-height with 5px block padding.
-  At a 16px root, body is 16px and controls are 14px, both on 20px lines;
-  bordered one-line controls are 32px. Preserve independent scoped overrides
-  and content growth. Heading sizes and line-height remain separate.
+- Keep body font size at 1rem with unitless 1.25 line-height. Medium controls
+  use 0.875rem and `round(140%, 2px)` line-height with 5px block padding (32px
+  bordered height at a 16px root). Small controls use 0.75rem
+  (`--wui-font-size-control-small`), the shared `round(140%, 2px)` line-height
+  (16px line), 3px block padding (`--wui-control-padding-block-small`) and
+  0.375rem radius (`--wui-radius-control-small`) for a 24px bordered height.
+  Preserve independent scoped overrides and content growth. Heading sizes and
+  line-height remain separate.
 - Own tool configs, direct development dependencies, fixture servers and test
   selection here; never move package details into root configuration.
 - No additional theme/configuration workspace or UI runtime dependency without

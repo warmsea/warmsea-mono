@@ -71,6 +71,13 @@ export function checkArchive(files, name, tokenVersion) {
     for (const variant of ['primary', 'default', 'outlined', 'subtle']) {
       assert.ok(css.includes(`.wui-button--${variant}`));
     }
+    for (const smallSelector of [
+      '.wui-button--small',
+      '.wui-input--small',
+      '.wui-select--small',
+    ]) {
+      assert.ok(css.includes(smallSelector));
+    }
     for (const level of [1, 2, 3, 4, 5, 6]) {
       assert.ok(css.includes(`.wui-heading--${level}`));
     }
@@ -240,7 +247,7 @@ export function checkDeclarations(
 import { Input, type InputProps, type InputType } from './index.js';
 const input: import('vue').Component = Input;
 const inputTypes: InputType[] = ['text', 'password', 'email', 'search', 'tel', 'url'];
-const inputProps: InputProps = { modelValue: '', type: 'password', clearable: true, label: 'Password', errorText: 'Invalid', readonly: true };
+const inputProps: InputProps = { modelValue: '', type: 'password', size: 'small', clearable: true, label: 'Password', errorText: 'Invalid', readonly: true };
 type NoInputRevealProps = Extract<keyof InputProps, 'revealable' | 'showPasswordLabel' | 'hidePasswordLabel'> extends never ? true : never;
 const noInputRevealProps: NoInputRevealProps = true;
 declare const inputInstance: InstanceType<typeof Input>;
@@ -251,11 +258,13 @@ const missingInputModel: InputProps = {};
 const nullInputModel: InputProps = { modelValue: null };
 // @ts-expect-error Input supports text-like types only.
 const invalidInputType: InputType = 'number';
+// @ts-expect-error Input size uses the closed union.
+const invalidInputSize: InputProps = { modelValue: '', size: 'large' };
 // @ts-expect-error Clearable is boolean.
 const invalidInputClear: InputProps = { modelValue: '', clearable: 'true' };
 // @ts-expect-error Input updates never contain null.
 inputInstance.$emit('update:modelValue', null);
-void [input, inputTypes, inputProps, noInputRevealProps, missingInputModel, nullInputModel, invalidInputType, invalidInputClear];
+void [input, inputTypes, inputProps, noInputRevealProps, missingInputModel, nullInputModel, invalidInputType, invalidInputSize, invalidInputClear];
 // @ts-expect-error Combobox is no longer exported.
 import { Combobox } from './index.js';
 // @ts-expect-error Combobox props are no longer exported.
@@ -265,8 +274,8 @@ import type { ComboboxOption } from './index.js';
 import { Select, type SelectOption, type SelectProps } from './index.js';
 const select: import('vue').Component = Select;
 const selectOptions: readonly SelectOption[] = [{ value: 'ocean', label: 'Ocean', disabled: true }];
-const selectProps: SelectProps = { options: selectOptions, modelValue: null, required: true, disabled: false, name: 'destination', placeholder: 'Choose' };
-const selectedSelect: SelectProps = { options: [], modelValue: 'ocean' };
+const selectProps: SelectProps = { options: selectOptions, modelValue: null, size: 'small', required: true, disabled: false, name: 'destination', placeholder: 'Choose' };
+const selectedSelect: SelectProps = { options: [], modelValue: 'ocean', size: 'medium' };
 type SelectUpdate = NonNullable<InstanceType<typeof Select>['$props']['onUpdate:modelValue']>;
 const updateSelect: SelectUpdate = (value) => { const selected: string | null = value; void selected; };
 declare const selectInstance: InstanceType<typeof Select>;
@@ -292,6 +301,8 @@ const invalidSelectRow: SelectOption = { value: 'ocean', label: 'Ocean', disable
 const invalidSelectName: SelectProps = { options: [], modelValue: null, name: 1 };
 // @ts-expect-error Prompt is plain text.
 const invalidSelectPrompt: SelectProps = { options: [], modelValue: null, placeholder: 1 };
+// @ts-expect-error Select size uses the closed union.
+const invalidSelectSize: SelectProps = { options: [], modelValue: null, size: 'large' };
 // @ts-expect-error Update payloads are not option objects.
 selectInstance.$emit('update:modelValue', { value: 'ocean' });
 // @ts-expect-error Update includes null, not only a string.
@@ -299,7 +310,7 @@ const invalidSelectUpdate: SelectUpdate = (value: string) => {};
 void [select, selectProps, selectedSelect,
 updateSelect, missingSelectOptions, missingSelectModel, invalidSelectValue,
 missingSelectLabel, invalidSelectOption, invalidSelectRequired, invalidSelectDisabled,
-invalidSelectRow, invalidSelectName, invalidSelectPrompt, invalidSelectUpdate];
+invalidSelectRow, invalidSelectName, invalidSelectPrompt, invalidSelectSize, invalidSelectUpdate];
 import { AppBar, Button, Heading, Text, Tooltip, type TooltipProps, type TooltipPlacement, type AppBarProps, type AppBarItem, type ButtonProps, type HeadingProps, type TextProps } from './index.js';
 import type { Component } from 'vue';
 const component: Component = Button;
@@ -383,16 +394,17 @@ const invalidHref: AppBarItem = { id: 'chat', label: 'Chat', href: 1 };
 // @ts-expect-error Current IDs must be strings.
 const invalidActiveId: AppBarProps = { items: [], activeId: 1 };
 const variants: ButtonProps['variant'][] = ['primary', 'default', 'outlined', 'subtle'];
+const sizes: ButtonProps['size'][] = ['medium', 'small'];
 const types: ButtonProps['type'][] = ['button', 'submit', 'reset'];
-const props: ButtonProps = { variant: 'default', disabled: false, type: 'button' };
+const props: ButtonProps = { variant: 'default', size: 'small', disabled: false, type: 'button' };
 // @ts-expect-error Variants use the closed public union.
 const invalidVariant: ButtonProps = { variant: 'secondary' };
 // @ts-expect-error Filled was renamed to primary.
 const removedFilledVariant: ButtonProps = { variant: 'filled' };
 // @ts-expect-error Tonal was renamed to default.
 const removedTonalVariant: ButtonProps = { variant: 'tonal' };
-// @ts-expect-error Button has one text size and no size prop.
-const invalidSize: ButtonProps = { size: 'small' };
+// @ts-expect-error Button size uses the closed union.
+const invalidSize: ButtonProps = { size: 'large' };
 // @ts-expect-error Type only accepts native button types.
 const invalidType: ButtonProps = { type: 'link' };
 // @ts-expect-error Disabled is a native boolean.
@@ -419,7 +431,7 @@ const invalidTextSize: TextProps = { size: 'large' };
 const invalidWeight: TextProps = { weight: 'bold' };
 // @ts-expect-error Text weight is not numeric.
 const numericWeight: TextProps = { weight: 600 };
-void [component, heading, text, variants, types, props, invalidVariant, removedFilledVariant,
+void [component, heading, text, variants, sizes, types, props, invalidVariant, removedFilledVariant,
   removedTonalVariant, invalidSize,
   invalidType, invalidDisabled, levels, headingProps, roots, weights, defaultText,
   textProps, missingLevel, invalidLevel, stringLevel, headingSize, invalidRoot,

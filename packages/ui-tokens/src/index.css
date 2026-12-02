@@ -72,6 +72,7 @@
   --wui-font-family: 'Roboto', 'Segoe UI', system-ui, sans-serif;
   --wui-font-size: 1rem;
   --wui-font-size-control: 0.875rem;
+  --wui-font-size-control-small: 0.75rem;
   --wui-font-size-heading-1: 2.5rem;
   --wui-font-size-heading-2: 2rem;
   --wui-font-size-heading-3: 1.75rem;
@@ -85,8 +86,10 @@
   --wui-line-height-control: round(140%, 2px);
   --wui-line-height-heading: 1.25;
   --wui-radius-control: 0.5rem;
+  --wui-radius-control-small: 0.375rem;
   --wui-border-width: 1px;
   --wui-focus-width: 2px;
   --wui-focus-offset: 3px;
   --wui-control-padding-block: 5px;
+  --wui-control-padding-block-small: 3px;
 }
