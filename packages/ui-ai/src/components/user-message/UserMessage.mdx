@@ -1,0 +1,47 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './UserMessage.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# UserMessage
+
+A controlled, session- and transport-free Vue 3 component for rendering a user's
+message in a conversation as a compact, inline-end-aligned rounded bubble.
+
+## Public contract
+
+Optional props:
+
+- `content?: string`: Plain text rendered inside the bubble when no default slot
+  is provided. Whitespace and line breaks are preserved without trimming.
+- `label?: string`: Accessible name applied as `aria-label` on the semantic
+  `<article>` root. Defaults to `'User message'`.
+
+Slots:
+
+- `default`: Custom bubble content. When provided, it overrides `content`.
+- `attachments`: Optional content rendered above the bubble (for example,
+  attachment chips or previews).
+- `footer`: Optional content rendered below the bubble (for example, timestamps
+  or copy/edit actions).
+
+Attributes such as `class`, `style`, `dir`, and `id` fall through to the root
+`<article>` element. `UserMessage` owns no session state, message editing
+lifecycle, or clipboard/network behavior.
+
+## Layout and styles
+
+The component uses logical CSS properties (`inline-size`, `margin-inline-start`,
+`padding-block`, `padding-inline`, and `align-items: flex-end`), so it aligns to
+the right in LTR and to the left in RTL.
+
+The bubble uses `@warmsea/ui-tokens` (`--wui-color-surface-active`,
+`--wui-color-text`, `--wui-radius-control`, and spacing/typography tokens),
+caps its width at `min(85%, 42rem)`, and wraps long unbroken words or URLs with
+`overflow-wrap: anywhere`. Under `forced-colors: active`, a `CanvasText` border
+preserves bubble boundaries.
+
+Load token CSS, ui-vue CSS, ui-ai CSS, then consumer overrides.
+
+</main>

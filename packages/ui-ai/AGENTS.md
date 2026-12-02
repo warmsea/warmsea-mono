@@ -1,13 +1,16 @@
 # AI UI package guide
 
-- Read [README.md](README.md) and the colocated
-  [ChatInput MDX contract](src/components/chat-input/ChatInput.mdx) before editing.
+- Read [README.md](README.md) and the colocated component MDX contracts
+  ([ChatInput](src/components/chat-input/ChatInput.mdx),
+  [UserMessage](src/components/user-message/UserMessage.mdx)) before editing.
   This guide is source-only; README's source-hosted links also serve extracted packages.
-- Own reusable prompt input interactions, not chat sessions, models, attachments,
-  request admission, retry, or draft persistence. ChatInput is the only
-  approved first-release component; it supports optional controlled
+- Own reusable AI conversation and prompt UI components (`ChatInput`,
+  `UserMessage`), not chat sessions, models, attachments, request admission,
+  retry, or draft persistence. `ChatInput` supports optional controlled
   `configOptions` / `select-config` for model, effort, and context-window
-  selection while remaining session- and transport-free.
+  selection while remaining session- and transport-free. `UserMessage` renders
+  a controlled, right-aligned (inline-end) compact bubble with optional
+  `content`, `label`, `attachments`, and `footer` slots.
 - Use public ui-vue and ui-tokens exports. Vue is a peer and all three packages
   remain external to the JavaScript build. Never import backend runtimes or app code.
 - ui-vue and ui-tokens must never depend on ui-ai, including transitively or
