@@ -13,12 +13,18 @@ export const descriptor = z.object({
   handle: id,
   binding: schemas.binding,
   capabilities: schemas.capabilities,
+  configOptions: schemas.sessionConfigOptions.optional(),
+  supportsConfigOptions: z.boolean().optional(),
 });
 export const target = z.object({ handle: id });
 export const turnTarget = target.extend({ turnId: id });
 export const update = turnTarget.extend({ event: schemas.event });
 export const historyRequest = turnTarget.extend({
   parentTurnId: id.nullable(),
+});
+export const setConfigRequest = target.extend({ optionId: id, value: id });
+export const configUpdate = target.extend({
+  configOptions: schemas.sessionConfigOptions,
 });
 const seq = z.number().int().positive();
 const frameSchema = z.union([

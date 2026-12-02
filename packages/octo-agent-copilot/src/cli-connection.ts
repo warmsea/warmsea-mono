@@ -98,7 +98,11 @@ export function safeError(e: unknown, inTurn = false) {
         'Could not start the Copilot ACP session',
       );
 }
-async function bounded<T>(promise: Promise<T>, ms: number, message: string) {
+export async function bounded<T>(
+  promise: Promise<T>,
+  ms: number,
+  message: string,
+) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -182,25 +186,28 @@ export async function connect(
         );
         const canLoad = Boolean(init.agentCapabilities?.loadSession);
         if (resumeToken !== undefined) {
+          let configOptions: acp.SessionConfigOption[] | undefined;
           if (canResume) {
-            await rpc.agent.request('session/resume', {
+            const resumed = await rpc.agent.request('session/resume', {
               sessionId: resumeToken,
               cwd: options.cwd,
               mcpServers: [],
             });
+            configOptions = resumed?.configOptions ?? undefined;
           } else if (canLoad) {
-            await rpc.agent.request('session/load', {
+            const loaded = await rpc.agent.request('session/load', {
               sessionId: resumeToken,
               cwd: options.cwd,
               mcpServers: [],
             });
+            configOptions = loaded?.configOptions ?? undefined;
           } else {
             throw new ProviderError(
               'unsupported',
               'Installed Copilot CLI does not support resuming ACP sessions',
             );
           }
-          return { id: resumeToken, resumable: true };
+          return { id: resumeToken, resumable: true, configOptions };
         }
         const session = await rpc.agent.request('session/new', {
           cwd: options.cwd,
@@ -211,7 +218,11 @@ export async function connect(
             'protocol_error',
             'Invalid ACP session identifier',
           );
-        return { id: session.sessionId, resumable: canResume || canLoad };
+        return {
+          id: session.sessionId,
+          resumable: canResume || canLoad,
+          configOptions: session.configOptions ?? undefined,
+        };
       })(),
       15000,
       'Timed out starting Copilot ACP session',
@@ -220,6 +231,7 @@ export async function connect(
       rpc,
       id: established.id,
       resumable: established.resumable,
+      configOptions: established.configOptions,
       close,
     };
   } catch (e) {

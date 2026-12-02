@@ -34,8 +34,11 @@ Load tokens, ui-vue CSS, ui-ai CSS, then consumer overrides. JavaScript imports
 never mutate the document or install a theme. ESM and declarations use public
 exports; Vue is a peer and Vue/ui-vue/ui-tokens are external to the build.
 Neither base package may depend on ui-ai, even through development dependencies.
-No backend runtime, AI SDK, networking, attachment encoding, model selection, session
-state, automatic trimming, or draft clearing belongs here.
+No backend runtime, AI SDK, networking, attachment encoding, session state,
+automatic trimming, or draft clearing belongs here. `ChatInput` accepts optional
+controlled `configOptions` (`ChatInputConfigOption[]`), `configDisabled`, and
+`configLabel` props and emits `select-config` (`ChatInputConfigChange`) for
+model, effort, and context-window selection without owning session or model state.
 
 Consumers own submission eligibility and admission. A successful submit event
 does not mean the application accepted it. Clear only after your acknowledgement

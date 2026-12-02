@@ -1,15 +1,22 @@
 import * as acp from '@agentclientprotocol/sdk';
 import {
   ProviderError,
+  parse,
+  schemas,
   type AgentSession,
   type OpenSessionRequest,
   type SessionBinding,
   type SessionCapabilities,
+  type SessionConfigCategory,
+  type SessionConfigOption,
+  type SessionOptionChoice,
+  type SetSessionConfigRequest,
   type ApprovalDecision,
   type PromptRequest,
   type TurnEvent,
 } from '@warmsea/octo-agent-sdk';
 import {
+  bounded,
   connect,
   safeError,
   type CopilotOptions,
@@ -31,6 +38,120 @@ type Terminal = Extract<
   TurnEvent,
   { type: 'failed' | 'cancelled' | 'completed' }
 >;
+
+function mapConfigCategory(
+  id: string,
+  name: string,
+  category?: string | null,
+): SessionConfigCategory | undefined {
+  const normalizedCategory =
+    typeof category === 'string' && category.length > 0 ? category : undefined;
+  if (
+    normalizedCategory === 'model' ||
+    (!normalizedCategory && id === 'model')
+  ) {
+    return 'model';
+  }
+  if (
+    normalizedCategory === 'thought_level' ||
+    (!normalizedCategory &&
+      /^(effort|reasoning_effort|thought_level)$/i.test(id))
+  ) {
+    return 'effort';
+  }
+  if (
+    (normalizedCategory === 'model_config' &&
+      (/context/i.test(id) || /context/i.test(name))) ||
+    (!normalizedCategory && /context_(window|size|tier)/i.test(id))
+  ) {
+    return 'context_window';
+  }
+  return undefined;
+}
+
+function mapSelectOption(raw: unknown): SessionOptionChoice | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Partial<acp.SessionConfigSelectOption>;
+  if (
+    typeof candidate.value !== 'string' ||
+    candidate.value.length === 0 ||
+    typeof candidate.name !== 'string' ||
+    candidate.name.length === 0
+  ) {
+    return undefined;
+  }
+  return {
+    value: candidate.value,
+    label: candidate.name,
+    ...(typeof candidate.description === 'string' &&
+    candidate.description.length > 0
+      ? { description: candidate.description }
+      : {}),
+  };
+}
+
+function mapSelectOptions(raw: unknown): SessionOptionChoice[] {
+  if (!Array.isArray(raw)) return [];
+  const choices: SessionOptionChoice[] = [];
+  for (const entry of raw) {
+    if (
+      entry &&
+      typeof entry === 'object' &&
+      'options' in entry &&
+      Array.isArray((entry as Partial<acp.SessionConfigSelectGroup>).options)
+    ) {
+      for (const grouped of (entry as acp.SessionConfigSelectGroup).options) {
+        const mapped = mapSelectOption(grouped);
+        if (mapped) choices.push(mapped);
+      }
+    } else {
+      const mapped = mapSelectOption(entry);
+      if (mapped) choices.push(mapped);
+    }
+  }
+  return choices;
+}
+
+function mapConfigOptions(
+  raw: readonly acp.SessionConfigOption[] | null | undefined,
+): SessionConfigOption[] {
+  if (!Array.isArray(raw)) return [];
+  const mapped: SessionConfigOption[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || item.type !== 'select') continue;
+    if (
+      typeof item.id !== 'string' ||
+      item.id.length === 0 ||
+      typeof item.name !== 'string' ||
+      item.name.length === 0 ||
+      typeof item.currentValue !== 'string' ||
+      item.currentValue.length === 0
+    ) {
+      continue;
+    }
+    const category = mapConfigCategory(item.id, item.name, item.category);
+    if (!category) continue;
+    const options = mapSelectOptions(item.options);
+    if (options.length === 0) continue;
+    mapped.push({
+      id: item.id,
+      category,
+      label: item.name,
+      currentValue: item.currentValue,
+      options,
+    });
+  }
+  return mapped;
+}
+
+function cloneConfigOptions(
+  options: readonly SessionConfigOption[],
+): SessionConfigOption[] {
+  return options.map((option) => ({
+    ...option,
+    options: option.options.map((choice) => ({ ...choice })),
+  }));
+}
 
 class Turn {
   readonly permissions = new Permissions();
@@ -98,6 +219,10 @@ export async function openCopilotSession(
 class CopilotSession implements AgentSession {
   binding: SessionBinding;
   readonly capabilities: SessionCapabilities;
+  private configOptions: SessionConfigOption[];
+  private readonly configListeners = new Set<
+    (options: SessionConfigOption[]) => void
+  >();
   private turn?: Turn;
   private closed = false;
   constructor(
@@ -111,11 +236,74 @@ class CopilotSession implements AgentSession {
     this.binding = connection.resumable
       ? { branch, tip, resumeToken: connection.id }
       : { branch, tip };
+    this.configOptions = mapConfigOptions(connection.configOptions);
+  }
+  private applyConfigOptions(
+    raw: readonly acp.SessionConfigOption[] | null | undefined,
+  ) {
+    this.configOptions = mapConfigOptions(raw);
+    for (const listener of [...this.configListeners]) {
+      listener(cloneConfigOptions(this.configOptions));
+    }
+  }
+  getConfigOptions(): SessionConfigOption[] {
+    return cloneConfigOptions(this.configOptions);
+  }
+  onConfigOptionsChanged(
+    listener: (options: SessionConfigOption[]) => void,
+  ): () => void {
+    if (!this.closed) this.configListeners.add(listener);
+    return () => {
+      this.configListeners.delete(listener);
+    };
+  }
+  async setConfigOption(
+    request: SetSessionConfigRequest,
+  ): Promise<SessionConfigOption[]> {
+    if (this.closed || this.connection.rpc.signal.aborted)
+      throw new ProviderError('invalid_request', 'Copilot session closed');
+    const parsed = parse(schemas.setSessionConfig, request);
+    const option = this.configOptions.find((o) => o.id === parsed.optionId);
+    if (!option)
+      throw new ProviderError(
+        'invalid_request',
+        `Unknown config option: ${parsed.optionId}`,
+      );
+    if (!option.options.some((choice) => choice.value === parsed.value))
+      throw new ProviderError(
+        'invalid_request',
+        `Invalid value for config option ${parsed.optionId}`,
+      );
+    try {
+      const response = await bounded(
+        this.connection.rpc.agent.request('session/set_config_option', {
+          sessionId: this.connection.id,
+          configId: parsed.optionId,
+          value: parsed.value,
+        }),
+        15000,
+        'Timed out updating Copilot session config option',
+      );
+      if (!Array.isArray(response?.configOptions))
+        throw new ProviderError(
+          'protocol_error',
+          'Invalid ACP config options response',
+        );
+      if (!this.closed) this.applyConfigOptions(response.configOptions);
+      return cloneConfigOptions(this.configOptions);
+    } catch (e) {
+      throw safeError(e);
+    }
   }
   update(p: acp.SessionNotification) {
-    const turn = this.turn;
-    if (p.sessionId !== this.connection.id || !turn || turn.terminal) return;
+    if (p.sessionId !== this.connection.id) return;
     const u = p.update;
+    if (u.sessionUpdate === 'config_option_update') {
+      if (!this.closed) this.applyConfigOptions(u.configOptions);
+      return;
+    }
+    const turn = this.turn;
+    if (!turn || turn.terminal) return;
     if (u.sessionUpdate === 'agent_message_chunk') {
       if (u.content.type !== 'text') {
         turn.finish({
@@ -292,6 +480,7 @@ class CopilotSession implements AgentSession {
   }
   async close() {
     this.closed = true;
+    this.configListeners.clear();
     this.turn?.finish({
       type: 'failed',
       error: { code: 'outcome_unknown', message: 'Session closed during turn' },

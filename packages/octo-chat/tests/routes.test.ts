@@ -1,13 +1,16 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  AgentProvider,
-  AgentSession,
-  OpenSessionRequest,
-  PromptRequest,
-  ProviderCapabilities,
-  TurnEvent,
+import {
+  ProviderError,
+  type AgentProvider,
+  type AgentSession,
+  type OpenSessionRequest,
+  type PromptRequest,
+  type ProviderCapabilities,
+  type SessionConfigOption,
+  type SetSessionConfigRequest,
+  type TurnEvent,
 } from '@warmsea/octo-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import type {
@@ -205,6 +208,438 @@ describe('createChatPlugin routes', () => {
       expect(replayed.length).toBeGreaterThanOrEqual(3);
       expect(Number(replayed[0].id)).toBe(2);
       expect(replayed.some((e) => e.event === 'turn.completed')).toBe(true);
+    } finally {
+      await plugin.stop?.();
+    }
+  });
+
+  it('eagerly opens session with configOptions and handles PATCH /conversations/:id/config (including mid-turn and errors)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'octo-chat-config-routes-'));
+    tempDirs.push(dir);
+
+    let openCount = 0;
+    let releaseTurn: (() => void) | undefined;
+    let configOptions: SessionConfigOption[] = [
+      {
+        id: 'model',
+        category: 'model',
+        label: 'Model',
+        currentValue: 'fast',
+        options: [
+          { value: 'fast', label: 'Fast' },
+          { value: 'deep', label: 'Deep' },
+        ],
+      },
+      {
+        id: 'effort',
+        category: 'effort',
+        label: 'Effort',
+        currentValue: 'low',
+        options: [
+          { value: 'low', label: 'Low' },
+          { value: 'high', label: 'High' },
+        ],
+      },
+    ];
+
+    const configurableProvider: AgentProvider = {
+      async describe() {
+        return caps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCount += 1;
+        return {
+          binding: { branch: req.branch, tip: null, resumeToken: 'tok-cfg' },
+          capabilities: caps,
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'text.delta', text: 'working...' };
+            await new Promise<void>((resolve) => {
+              releaseTurn = resolve;
+            });
+            yield { type: 'completed', resumeToken: 'tok-cfg' };
+          },
+          async cancel() {},
+          getConfigOptions() {
+            return configOptions;
+          },
+          async setConfigOption(request: SetSessionConfigRequest) {
+            const target = configOptions.find(
+              (opt) => opt.id === request.optionId,
+            );
+            if (!target) {
+              throw new ProviderError(
+                'invalid_request',
+                `Unknown option "${request.optionId}".`,
+              );
+            }
+            if (!target.options.some((o) => o.value === request.value)) {
+              throw new ProviderError(
+                'invalid_request',
+                `Unsupported value "${request.value}".`,
+              );
+            }
+            if (request.optionId === 'model' && request.value === 'deep') {
+              configOptions = [
+                { ...configOptions[0], currentValue: 'deep' },
+                {
+                  id: 'effort',
+                  category: 'effort',
+                  label: 'Effort',
+                  currentValue: 'high',
+                  options: [
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'high', label: 'High' },
+                  ],
+                },
+              ];
+            } else {
+              configOptions = configOptions.map((opt) =>
+                opt.id === request.optionId
+                  ? { ...opt, currentValue: request.value }
+                  : opt,
+              );
+            }
+            return configOptions;
+          },
+          async close() {},
+        };
+      },
+    };
+
+    const basicProvider = makeFakeProvider();
+    const plugin = createChatPlugin({
+      dataDir: dir,
+      logger: { info() {}, warn() {}, error() {} },
+      providers: {
+        async list() {
+          return [
+            { id: 'cfg', label: 'Cfg', capabilities: caps, available: true },
+            {
+              id: 'basic',
+              label: 'Basic',
+              capabilities: caps,
+              available: true,
+            },
+          ];
+        },
+        get(id) {
+          if (id === 'cfg') return configurableProvider;
+          if (id === 'basic') return basicProvider;
+          return undefined;
+        },
+        async getDescriptor(id) {
+          if (id === 'cfg') {
+            return {
+              id: 'cfg',
+              label: 'Cfg',
+              capabilities: caps,
+              available: true,
+            };
+          }
+          if (id === 'basic') {
+            return {
+              id: 'basic',
+              label: 'Basic',
+              capabilities: caps,
+              available: true,
+            };
+          }
+          return undefined;
+        },
+      },
+    });
+    await plugin.start?.();
+
+    try {
+      const findRoute = (method: string, pattern: string) => {
+        const route = plugin.routes.find(
+          (r) => r.method === method && r.pattern === pattern,
+        );
+        if (!route) throw new Error(`Missing route ${method} ${pattern}`);
+        return route;
+      };
+
+      // POST /conversations eagerly opens session and returns configOptions
+      const createRes = (await findRoute('POST', '/conversations').handle(
+        makeReq({
+          method: 'POST',
+          path: '/conversations',
+          body: { providerId: 'cfg' },
+        }),
+      )) as HostJsonResponse;
+      expect(createRes.status).toBe(201);
+      const createdBody = createRes.body as {
+        conversation: { id: string; sessionState: string };
+        configOptions: SessionConfigOption[];
+      };
+      expect(createdBody.conversation.sessionState).toBe('ready');
+      expect(createdBody.configOptions).toHaveLength(2);
+      expect(openCount).toBe(1);
+      const convId = createdBody.conversation.id;
+
+      // GET /conversations/:id returns configOptions without reopening
+      const getRes = (await findRoute('GET', '/conversations/:id').handle(
+        makeReq({
+          method: 'GET',
+          path: `/conversations/${convId}`,
+          params: { id: convId },
+        }),
+      )) as HostJsonResponse;
+      expect(getRes.status).toBe(200);
+      expect(
+        (getRes.body as { configOptions: SessionConfigOption[] }).configOptions,
+      ).toHaveLength(2);
+      expect(openCount).toBe(1);
+
+      // Start SSE stream before PATCH
+      const sseRes = (await findRoute(
+        'GET',
+        '/conversations/:id/events',
+      ).handle(
+        makeReq({
+          method: 'GET',
+          path: `/conversations/${convId}/events`,
+          params: { id: convId },
+          query: { afterSeq: '0' },
+        }),
+      )) as HostSseResponse;
+      const streamed: HostSseEvent[] = [];
+      let closeSse: (() => void) | undefined;
+      await sseRes.stream({
+        send(ev) {
+          streamed.push(ev);
+        },
+        comment() {},
+        close() {},
+        onClose(cb) {
+          closeSse = cb;
+        },
+      });
+
+      // PATCH /conversations/:id/config updates model and dependent effort option
+      const patchRes = (await findRoute(
+        'PATCH',
+        '/conversations/:id/config',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: `/conversations/${convId}/config`,
+          params: { id: convId },
+          body: { optionId: 'model', value: 'deep' },
+        }),
+      )) as HostJsonResponse;
+      expect(patchRes.status).toBe(200);
+      const patched = patchRes.body as { configOptions: SessionConfigOption[] };
+      expect(patched.configOptions[0].currentValue).toBe('deep');
+      expect(patched.configOptions[1].currentValue).toBe('high');
+      expect(streamed.some((e) => e.event === 'session.config')).toBe(true);
+
+      // Mid-turn PATCH succeeds while a turn is streaming
+      const turnRes = (await findRoute(
+        'POST',
+        '/conversations/:id/turns',
+      ).handle(
+        makeReq({
+          method: 'POST',
+          path: `/conversations/${convId}/turns`,
+          params: { id: convId },
+          body: { text: 'Stream now', clientRequestId: 'req-stream' },
+        }),
+      )) as HostJsonResponse;
+      expect(turnRes.status).toBe(202);
+      await new Promise((r) => setTimeout(r, 30));
+
+      const midTurnPatch = (await findRoute(
+        'PATCH',
+        '/conversations/:id/config',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: `/conversations/${convId}/config`,
+          params: { id: convId },
+          body: { optionId: 'effort', value: 'medium' },
+        }),
+      )) as HostJsonResponse;
+      expect(midTurnPatch.status).toBe(200);
+      expect(
+        (midTurnPatch.body as { configOptions: SessionConfigOption[] })
+          .configOptions[1].currentValue,
+      ).toBe('medium');
+
+      releaseTurn?.();
+      await new Promise((r) => setTimeout(r, 30));
+      closeSse?.();
+
+      // Error handling: 400 invalid body
+      const badBodyRes = (await findRoute(
+        'PATCH',
+        '/conversations/:id/config',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: `/conversations/${convId}/config`,
+          params: { id: convId },
+          body: { optionId: '', value: 'deep' },
+        }),
+      )) as HostJsonResponse;
+      expect(badBodyRes.status).toBe(400);
+
+      // Error handling: 400 invalid option value
+      const badOptRes = (await findRoute(
+        'PATCH',
+        '/conversations/:id/config',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: `/conversations/${convId}/config`,
+          params: { id: convId },
+          body: { optionId: 'model', value: 'unknown' },
+        }),
+      )) as HostJsonResponse;
+      expect(badOptRes.status).toBe(400);
+
+      // Error handling: 404 missing conversation
+      const missingRes = (await findRoute(
+        'PATCH',
+        '/conversations/:id/config',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: '/conversations/missing-id/config',
+          params: { id: 'missing-id' },
+          body: { optionId: 'model', value: 'fast' },
+        }),
+      )) as HostJsonResponse;
+      expect(missingRes.status).toBe(404);
+
+      // Error handling: 400 unsupported provider
+      const basicConvRes = (await findRoute('POST', '/conversations').handle(
+        makeReq({
+          method: 'POST',
+          path: '/conversations',
+          body: { providerId: 'basic' },
+        }),
+      )) as HostJsonResponse;
+      const basicConvId = (
+        basicConvRes.body as { conversation: { id: string } }
+      ).conversation.id;
+      const unsupportedRes = (await findRoute(
+        'PATCH',
+        '/conversations/:id/config',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: `/conversations/${basicConvId}/config`,
+          params: { id: basicConvId },
+          body: { optionId: 'model', value: 'fast' },
+        }),
+      )) as HostJsonResponse;
+      expect(unsupportedRes.status).toBe(400);
+
+      // Error handling: 409 session_lost when resume fails
+      const lostDir = mkdtempSync(join(tmpdir(), 'octo-chat-config-lost-'));
+      tempDirs.push(lostDir);
+      let failResume = false;
+      const resumableProvider: AgentProvider = {
+        async describe() {
+          return caps;
+        },
+        async open(req: OpenSessionRequest): Promise<AgentSession> {
+          if (req.start === 'resume' && failResume) {
+            throw new ProviderError('context_unavailable', 'Session missing');
+          }
+          return {
+            binding: { branch: req.branch, tip: null, resumeToken: 'tok-lost' },
+            capabilities: caps,
+            async *prompt(): AsyncIterable<TurnEvent> {
+              yield { type: 'completed', resumeToken: 'tok-lost' };
+            },
+            async cancel() {},
+            getConfigOptions() {
+              return configOptions;
+            },
+            async setConfigOption() {
+              return configOptions;
+            },
+            async close() {},
+          };
+        },
+      };
+      const lostPlugin1 = createChatPlugin({
+        dataDir: lostDir,
+        logger: { info() {}, warn() {}, error() {} },
+        providers: {
+          async list() {
+            return [
+              { id: 'res', label: 'Res', capabilities: caps, available: true },
+            ];
+          },
+          get(id) {
+            return id === 'res' ? resumableProvider : undefined;
+          },
+          async getDescriptor(id) {
+            return id === 'res'
+              ? { id: 'res', label: 'Res', capabilities: caps, available: true }
+              : undefined;
+          },
+        },
+      });
+      await lostPlugin1.start?.();
+      const lostCreate = (await lostPlugin1.routes
+        .find((r) => r.method === 'POST' && r.pattern === '/conversations')!
+        .handle(
+          makeReq({
+            method: 'POST',
+            path: '/conversations',
+            body: { providerId: 'res' },
+          }),
+        )) as HostJsonResponse;
+      const lostConvId = (lostCreate.body as { conversation: { id: string } })
+        .conversation.id;
+      await lostPlugin1.stop?.();
+
+      failResume = true;
+      const lostPlugin2 = createChatPlugin({
+        dataDir: lostDir,
+        logger: { info() {}, warn() {}, error() {} },
+        providers: {
+          async list() {
+            return [
+              { id: 'res', label: 'Res', capabilities: caps, available: true },
+            ];
+          },
+          get(id) {
+            return id === 'res' ? resumableProvider : undefined;
+          },
+          async getDescriptor(id) {
+            return id === 'res'
+              ? { id: 'res', label: 'Res', capabilities: caps, available: true }
+              : undefined;
+          },
+        },
+      });
+      await lostPlugin2.start?.();
+      try {
+        const lostPatch = (await lostPlugin2.routes
+          .find(
+            (r) =>
+              r.method === 'PATCH' && r.pattern === '/conversations/:id/config',
+          )!
+          .handle(
+            makeReq({
+              method: 'PATCH',
+              path: `/conversations/${lostConvId}/config`,
+              params: { id: lostConvId },
+              body: { optionId: 'model', value: 'fast' },
+            }),
+          )) as HostJsonResponse;
+        expect(lostPatch.status).toBe(409);
+        expect((lostPatch.body as { error: string }).error).toBe(
+          'session_lost',
+        );
+      } finally {
+        await lostPlugin2.stop?.();
+      }
     } finally {
       await plugin.stop?.();
     }

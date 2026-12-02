@@ -1,5 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createChatApiClient } from '../src/api/client.js';
+import {
+  createChatApiClient,
+  type ChatEventEnvelope,
+  type SessionConfigOption,
+} from '../src/api/client.js';
+
+const SAMPLE_CONFIG_OPTIONS: SessionConfigOption[] = [
+  {
+    id: 'model',
+    category: 'model',
+    label: 'Model',
+    currentValue: 'gpt-5',
+    options: [
+      { value: 'gpt-5', label: 'GPT-5' },
+      { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+    ],
+  },
+];
 
 describe('ChatApiClient', () => {
   it('calls /api/chat endpoints with JSON payloads', async () => {
@@ -36,15 +53,40 @@ describe('ChatApiClient', () => {
                 id: 'conv-1',
                 providerId: 'copilot',
                 title: 'New chat',
-                sessionState: 'unbound',
+                sessionState: 'ready',
                 tipTurnId: null,
                 resumeToken: null,
                 latestSeq: 0,
                 createdAt: '2026-01-01T00:00:00Z',
                 updatedAt: '2026-01-01T00:00:00Z',
               },
+              configOptions: SAMPLE_CONFIG_OPTIONS,
             }),
             { status: 201, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (
+          url.endsWith('/api/chat/conversations/conv-1/config') &&
+          init?.method === 'PATCH'
+        ) {
+          const body = JSON.parse(String(init.body)) as {
+            optionId: string;
+            value: string;
+          };
+          expect(body).toEqual({
+            optionId: 'model',
+            value: 'claude-sonnet-4',
+          });
+          return new Response(
+            JSON.stringify({
+              configOptions: [
+                {
+                  ...SAMPLE_CONFIG_OPTIONS[0],
+                  currentValue: 'claude-sonnet-4',
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
           );
         }
         return new Response('{}', { status: 200 });
@@ -58,7 +100,65 @@ describe('ChatApiClient', () => {
     expect(providers).toHaveLength(1);
     expect(providers[0].id).toBe('copilot');
 
-    const conv = await client.createConversation('copilot');
-    expect(conv.id).toBe('conv-1');
+    const created = await client.createConversation('copilot');
+    expect(created.conversation.id).toBe('conv-1');
+    expect(created.configOptions).toEqual(SAMPLE_CONFIG_OPTIONS);
+
+    const updated = await client.updateConfigOption(
+      'conv-1',
+      'model',
+      'claude-sonnet-4',
+    );
+    expect(updated.configOptions[0].currentValue).toBe('claude-sonnet-4');
+  });
+
+  it('subscribes to session.config SSE events', () => {
+    const listeners = new Map<string, Set<EventListener>>();
+    const close = vi.fn();
+    const fakeEventSource = {
+      addEventListener: vi.fn((type: string, listener: EventListener) => {
+        let set = listeners.get(type);
+        if (!set) {
+          set = new Set();
+          listeners.set(type, set);
+        }
+        set.add(listener);
+      }),
+      removeEventListener: vi.fn((type: string, listener: EventListener) => {
+        listeners.get(type)?.delete(listener);
+      }),
+      close,
+    } as unknown as EventSource;
+
+    const client = createChatApiClient({
+      eventSourceFactory: () => fakeEventSource,
+    });
+
+    const received: ChatEventEnvelope[] = [];
+    const unsubscribe = client.subscribeEvents('conv-1', 0, (ev) => {
+      received.push(ev);
+    });
+
+    const eventPayload: ChatEventEnvelope = {
+      conversationId: 'conv-1',
+      seq: 1,
+      type: 'session.config',
+      payload: { configOptions: SAMPLE_CONFIG_OPTIONS },
+      createdAt: '2026-01-01T00:00:00Z',
+    };
+
+    const configListeners = listeners.get('session.config');
+    expect(configListeners?.size).toBe(1);
+    for (const listener of configListeners ?? []) {
+      listener(
+        new MessageEvent('session.config', {
+          data: JSON.stringify(eventPayload),
+        }),
+      );
+    }
+
+    expect(received).toEqual([eventPayload]);
+    unsubscribe();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

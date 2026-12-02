@@ -74,6 +74,21 @@ const history = z.object({
   output: z.string(),
   providerContext: z.json().optional(),
 });
+const sessionConfigCategory = z.enum(['model', 'effort', 'context_window']);
+const sessionOptionChoice = z.object({
+  value: id,
+  label: id,
+  description: z.string().optional(),
+});
+const sessionConfigOption = z.object({
+  id,
+  category: sessionConfigCategory,
+  label: id,
+  currentValue: id,
+  options: z.array(sessionOptionChoice).min(1),
+});
+const sessionConfigOptions = z.array(sessionConfigOption);
+const setSessionConfig = z.object({ optionId: id, value: id });
 export const schemas = {
   capabilities,
   binding,
@@ -84,6 +99,11 @@ export const schemas = {
   decision,
   event,
   history,
+  sessionConfigCategory,
+  sessionOptionChoice,
+  sessionConfigOption,
+  sessionConfigOptions,
+  setSessionConfig,
 };
 export type ProviderCapabilities = z.infer<typeof capabilities>;
 export type SessionCapabilities = ProviderCapabilities;
@@ -94,6 +114,10 @@ export type PromptRequest = z.infer<typeof prompt>;
 export type ApprovalDecision = z.infer<typeof decision>;
 export type TurnEvent = z.infer<typeof event>;
 export type ContextRecord = z.infer<typeof history>;
+export type SessionConfigCategory = z.infer<typeof sessionConfigCategory>;
+export type SessionOptionChoice = z.infer<typeof sessionOptionChoice>;
+export type SessionConfigOption = z.infer<typeof sessionConfigOption>;
+export type SetSessionConfigRequest = z.infer<typeof setSessionConfig>;
 export type TurnId = string;
 export type FailureCode = z.infer<typeof errorCode>;
 

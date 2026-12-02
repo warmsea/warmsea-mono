@@ -283,3 +283,205 @@ test('connection loss clears a pending permission without authorizing or resubmi
     await s.close();
   }
 });
+
+test('maps initial configOptions from session/new and session/resume, flattening groups and filtering unrelated options', async () => {
+  const expectedInitial = [
+    {
+      id: 'model',
+      category: 'model',
+      label: 'Model',
+      currentValue: 'gpt-5',
+      options: [
+        { value: 'gpt-5', label: 'GPT-5', description: 'Deep reasoning' },
+        { value: 'o4-mini', label: 'o4-mini' },
+        { value: 'gpt-4.1', label: 'GPT-4.1' },
+      ],
+    },
+    {
+      id: 'reasoning_effort',
+      category: 'effort',
+      label: 'Reasoning effort',
+      currentValue: 'medium',
+      options: [
+        { value: 'low', label: 'Low' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' },
+      ],
+    },
+    {
+      id: 'context_window',
+      category: 'context_window',
+      label: 'Context window',
+      currentValue: '200k',
+      options: [
+        { value: '200k', label: '200K', description: 'Standard context' },
+        { value: '1m', label: '1M', description: 'Extended context' },
+      ],
+    },
+  ];
+  const fresh = await open('config');
+  try {
+    const options = fresh.getConfigOptions!();
+    expect(options).toEqual(expectedInitial);
+    // Verify defensive copy
+    options[0].currentValue = 'mutated';
+    options[0].options[0].label = 'mutated';
+    expect(fresh.getConfigOptions!()).toEqual(expectedInitial);
+  } finally {
+    await fresh.close();
+  }
+
+  const resumed = await open('config', {
+    start: 'resume',
+    branch: 'branch',
+    tip: '1',
+    resumeToken: 'local-agent',
+  });
+  try {
+    expect(resumed.getConfigOptions!()).toEqual(expectedInitial);
+  } finally {
+    await resumed.close();
+  }
+
+  const fallback = await open('config-fallback');
+  try {
+    expect(fallback.getConfigOptions!().map((o) => [o.id, o.category])).toEqual(
+      [
+        ['model', 'model'],
+        ['effort', 'effort'],
+        ['context_tier', 'context_window'],
+      ],
+    );
+  } finally {
+    await fallback.close();
+  }
+});
+
+test('setConfigOption updates dependent options, notifies listeners, and works mid-turn', async () => {
+  const s = await open('config');
+  try {
+    const snapshots: Array<ReturnType<NonNullable<typeof s.getConfigOptions>>> =
+      [];
+    const unsub = s.onConfigOptionsChanged!((opts) => snapshots.push(opts));
+
+    const afterFast = await s.setConfigOption!({
+      optionId: 'model',
+      value: 'gpt-4.1',
+    });
+    expect(afterFast.map((o) => [o.id, o.currentValue])).toEqual([
+      ['model', 'gpt-4.1'],
+    ]);
+    expect(s.getConfigOptions!()).toEqual(afterFast);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]).toEqual(afterFast);
+
+    const afterRestored = await s.setConfigOption!({
+      optionId: 'model',
+      value: 'gpt-5',
+    });
+    expect(afterRestored.map((o) => o.id)).toEqual([
+      'model',
+      'reasoning_effort',
+      'context_window',
+    ]);
+
+    // Allowed mid-turn while prompt is streaming
+    let updatedMidTurn = false;
+    for await (const e of s.prompt({
+      turnId: '1',
+      parentTurnId: null,
+      input: 'wait',
+    })) {
+      if (e.type === 'text.delta') {
+        const mid = await s.setConfigOption!({
+          optionId: 'reasoning_effort',
+          value: 'high',
+        });
+        expect(mid.find((o) => o.id === 'reasoning_effort')?.currentValue).toBe(
+          'high',
+        );
+        updatedMidTurn = true;
+        await s.cancel('1');
+      }
+    }
+    expect(updatedMidTurn).toBe(true);
+
+    unsub();
+    unsub(); // idempotent
+  } finally {
+    await s.close();
+  }
+});
+
+test('handles in-turn and out-of-turn config_option_update notifications', async () => {
+  const s = await open('config');
+  try {
+    const received: Array<ReturnType<NonNullable<typeof s.getConfigOptions>>> =
+      [];
+    let resolveOutOfTurn: (() => void) | undefined;
+    const outOfTurnReceived = new Promise<void>((resolve) => {
+      resolveOutOfTurn = resolve;
+    });
+    const unsub = s.onConfigOptionsChanged!((opts) => {
+      received.push(opts);
+      if (opts.find((o) => o.id === 'context_window')?.currentValue === '1m') {
+        resolveOutOfTurn?.();
+      }
+    });
+
+    const events: TurnEvent[] = [];
+    for await (const e of s.prompt({
+      turnId: '1',
+      parentTurnId: null,
+      input: 'config-push',
+    })) {
+      events.push(e);
+    }
+    expect(events.at(-1)?.type).toBe('completed');
+    // In-turn update arrived; other-session update was ignored
+    expect(received.length).toBeGreaterThanOrEqual(1);
+    expect(
+      received[0].find((o) => o.id === 'reasoning_effort')?.currentValue,
+    ).toBe('high');
+
+    await outOfTurnReceived;
+    expect(
+      s.getConfigOptions!().find((o) => o.id === 'context_window')
+        ?.currentValue,
+    ).toBe('1m');
+    unsub();
+  } finally {
+    await s.close();
+  }
+});
+
+test('setConfigOption validates requests and maps ACP errors safely', async () => {
+  const s = await open('config-error');
+  try {
+    await expect(
+      s.setConfigOption!({ optionId: 'unknown', value: 'x' }),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
+
+    await expect(
+      s.setConfigOption!({ optionId: 'model', value: 'not-a-choice' }),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
+
+    await expect(
+      s.setConfigOption!({ optionId: 'model', value: 'gpt-4.1' }),
+    ).rejects.toMatchObject({ code: 'unsupported' });
+
+    const authErr = await s.setConfigOption!({
+      optionId: 'model',
+      value: 'o4-mini',
+    }).catch((error: unknown) => error);
+    expect(authErr).toBeInstanceOf(ProviderError);
+    expect(authErr).toMatchObject({ code: 'auth_required' });
+    expect(String(authErr)).not.toContain('placeholder');
+  } finally {
+    await s.close();
+  }
+
+  await expect(
+    s.setConfigOption!({ optionId: 'model', value: 'gpt-5' }),
+  ).rejects.toMatchObject({ code: 'invalid_request' });
+});

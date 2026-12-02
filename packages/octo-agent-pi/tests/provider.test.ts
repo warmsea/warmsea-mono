@@ -1,10 +1,13 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
+  InMemoryCredentialStore,
   contentText,
   fauxAssistantMessage,
+  fauxProvider,
   type FauxResponseFactory,
 } from '@earendil-works/pi-ai';
+import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { AgentSession } from '@warmsea/octo-agent-sdk';
 import { expect, test, vi } from 'vitest';
 import { PiAgentProvider } from '../src/index.js';
@@ -336,5 +339,89 @@ test('real Pi session ignores workspace resources and activates no tools', async
   } finally {
     vi.unstubAllEnvs();
     await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test('real Pi session supports switching offline models and thinking effort via config options', async () => {
+  const backend = fauxProvider({
+    provider: 'faux-config',
+    tokenSize: { min: 4, max: 4 },
+    models: [
+      { id: 'fast', name: 'Fast Model', reasoning: false },
+      { id: 'deep', name: 'Deep Model', reasoning: true },
+    ],
+  });
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(backend.provider);
+
+  const observed: Array<{ model: string; reasoning: string | undefined }> = [];
+  const capture: FauxResponseFactory = (_ctx, streamOptions, _state, model) => {
+    observed.push({ model: model.id, reasoning: streamOptions?.reasoning });
+    return fauxAssistantMessage(
+      `${model.id}:${streamOptions?.reasoning ?? 'off'}`,
+    );
+  };
+  backend.setResponses([capture, capture, capture]);
+
+  const provider = new PiAgentProvider({
+    cwd: process.cwd(),
+    model: backend.getModel('fast')!,
+    modelRuntime,
+  });
+  const session = await provider.open({ start: 'fresh', branch: 'config' });
+  try {
+    // Non-reasoning model omits effort and context_window.
+    const initial = session.getConfigOptions?.() ?? [];
+    expect(initial.map((o) => o.id)).toEqual(['model']);
+    expect(initial[0]).toEqual({
+      id: 'model',
+      category: 'model',
+      label: 'Model',
+      currentValue: 'faux-config/fast',
+      options: [
+        { value: 'faux-config/fast', label: 'Fast Model' },
+        { value: 'faux-config/deep', label: 'Deep Model' },
+      ],
+    });
+    expect(await reply(session, '1', null, 'first')).toBe('fast:off');
+
+    // Switch to reasoning model: effort appears.
+    const updates: ReturnType<NonNullable<AgentSession['getConfigOptions']>>[] =
+      [];
+    const unsub = session.onConfigOptionsChanged?.((opts) =>
+      updates.push(opts),
+    );
+    const afterModel = await session.setConfigOption?.({
+      optionId: 'model',
+      value: 'faux-config/deep',
+    });
+    expect(afterModel?.map((o) => o.id)).toEqual(['model', 'effort']);
+    expect(afterModel?.[0]?.currentValue).toBe('faux-config/deep');
+    expect(afterModel?.[1]?.currentValue).toBe('off');
+    expect(await reply(session, '2', '1', 'second')).toBe('deep:off');
+
+    // Change effort to high and verify Pi forwards reasoning: 'high'.
+    const afterEffort = await session.setConfigOption?.({
+      optionId: 'effort',
+      value: 'high',
+    });
+    expect(afterEffort?.find((o) => o.id === 'effort')?.currentValue).toBe(
+      'high',
+    );
+    expect(await reply(session, '3', '2', 'third')).toBe('deep:high');
+
+    expect(observed).toEqual([
+      { model: 'fast', reasoning: undefined },
+      { model: 'deep', reasoning: undefined },
+      { model: 'deep', reasoning: 'high' },
+    ]);
+    expect(updates).toHaveLength(2);
+    unsub?.();
+  } finally {
+    await session.close();
   }
 });
