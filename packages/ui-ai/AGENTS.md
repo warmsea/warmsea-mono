@@ -4,10 +4,12 @@
   ([AgentTurn](src/components/agent-turn/AgentTurn.mdx),
   [ChatInput](src/components/chat-input/ChatInput.mdx),
   [ChatTranscript](src/components/chat-transcript/ChatTranscript.mdx),
+  [ReasoningBlock](src/components/reasoning-block/ReasoningBlock.mdx),
   [UserMessage](src/components/user-message/UserMessage.mdx)) before editing.
   This guide is source-only; README's source-hosted links also serve extracted packages.
 - Own reusable AI conversation and prompt UI components (`AgentTurn`,
-  `ChatInput`, `ChatTranscript`, `UserMessage`), not chat sessions, models,
+  `ChatInput`, `ChatTranscript`, `ReasoningBlock`, `UserMessage`), not chat
+  sessions, models,
   attachments, request admission, retry, or draft persistence. `AgentTurn`
   provides a full-width, unboxed vertical stack (`<article>`, optional
   `header`/`footer` slots, controlled `streaming` / `label` props) for
@@ -16,6 +18,10 @@
   effort, and context-window selection while remaining session- and
   transport-free. `ChatTranscript` owns scrollable conversation layout and
   smart auto-scroll without owning message stores or streaming transports.
+  `ReasoningBlock` renders a muted, low-emphasis collapsible thinking/reasoning
+  summary (`summary`, `thinking`, `content`, controlled `open` / `update:open`
+  or uncontrolled `defaultOpen`, default slot) that falls back to a static
+  status row when no details are present.
   `UserMessage` renders a controlled, right-aligned (inline-end) compact bubble
   with optional `content`, `label`, `attachments`, and `footer` slots.
 - Use public ui-vue and ui-tokens exports. Vue is a peer and all three packages

@@ -11,5 +11,7 @@ export type {
 } from './components/chat-input/ChatInput.vue';
 export { default as ChatTranscript } from './components/chat-transcript/ChatTranscript.vue';
 export type { ChatTranscriptProps } from './components/chat-transcript/ChatTranscript.vue';
+export { default as ReasoningBlock } from './components/reasoning-block/ReasoningBlock.vue';
+export type { ReasoningBlockProps } from './components/reasoning-block/ReasoningBlock.vue';
 export { default as UserMessage } from './components/user-message/UserMessage.vue';
 export type { UserMessageProps } from './components/user-message/UserMessage.vue';
