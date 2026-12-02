@@ -3,6 +3,7 @@
 Reusable Vue 3 AI conversation and prompt UI components, separate from
 application execution and persistence. Exported components:
 
+- `AgentTurn` — full-width, unboxed vertical stack container for interleaving heterogeneous agent blocks ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/agent-turn/AgentTurn.mdx)).
 - `ChatInput` — controlled prompt input surface ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx)).
 - `ChatTranscript` — scrollable conversation container with smart auto-scroll and empty state ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-transcript/ChatTranscript.mdx)).
 - `UserMessage` — controlled user message bubble ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/user-message/UserMessage.mdx)).
@@ -97,6 +98,8 @@ The build prepares the public dependencies and this package. Vite uses the
 installed tool, refuses an occupied port, and does not install an example app.
 If the active Node differs, use the root's combined Node/Bun prefix.
 Open `http://127.0.0.1:4175/` for the `ChatInput` demo,
+`http://127.0.0.1:4175/?agent-turn` for the `AgentTurn` demo (supports
+`&streaming` and `&rtl`),
 `http://127.0.0.1:4175/?user-message` for the `UserMessage` demo,
 `http://127.0.0.1:4175/?transcript` for `ChatTranscript` checks (supports
 `&empty`, `&rtl`, `&maxWidth`, `&label`, and `&jumpLabel`), or

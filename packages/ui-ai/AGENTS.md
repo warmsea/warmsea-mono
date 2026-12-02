@@ -1,19 +1,23 @@
 # AI UI package guide
 
 - Read [README.md](README.md) and the colocated component MDX contracts
-  ([ChatInput](src/components/chat-input/ChatInput.mdx),
+  ([AgentTurn](src/components/agent-turn/AgentTurn.mdx),
+  [ChatInput](src/components/chat-input/ChatInput.mdx),
   [ChatTranscript](src/components/chat-transcript/ChatTranscript.mdx),
   [UserMessage](src/components/user-message/UserMessage.mdx)) before editing.
   This guide is source-only; README's source-hosted links also serve extracted packages.
-- Own reusable AI conversation and prompt UI components (`ChatInput`,
-  `ChatTranscript`, `UserMessage`), not chat sessions, models, attachments,
-  request admission, retry, or draft persistence. `ChatInput` supports optional
-  controlled `configOptions` / `select-config` for model, effort, and
-  context-window selection while remaining session- and transport-free.
-  `ChatTranscript` owns scrollable conversation layout and smart auto-scroll
-  without owning message stores or streaming transports. `UserMessage` renders
-  a controlled, right-aligned (inline-end) compact bubble with optional
-  `content`, `label`, `attachments`, and `footer` slots.
+- Own reusable AI conversation and prompt UI components (`AgentTurn`,
+  `ChatInput`, `ChatTranscript`, `UserMessage`), not chat sessions, models,
+  attachments, request admission, retry, or draft persistence. `AgentTurn`
+  provides a full-width, unboxed vertical stack (`<article>`, optional
+  `header`/`footer` slots, controlled `streaming` / `label` props) for
+  interleaving heterogeneous agent blocks without a bubble. `ChatInput`
+  supports optional controlled `configOptions` / `select-config` for model,
+  effort, and context-window selection while remaining session- and
+  transport-free. `ChatTranscript` owns scrollable conversation layout and
+  smart auto-scroll without owning message stores or streaming transports.
+  `UserMessage` renders a controlled, right-aligned (inline-end) compact bubble
+  with optional `content`, `label`, `attachments`, and `footer` slots.
 - Use public ui-vue and ui-tokens exports. Vue is a peer and all three packages
   remain external to the JavaScript build. Never import backend runtimes or app code.
 - ui-vue and ui-tokens must never depend on ui-ai, including transitively or

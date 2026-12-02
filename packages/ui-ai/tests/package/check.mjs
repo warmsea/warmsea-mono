@@ -163,6 +163,7 @@ async function main() {
     const css = files.get(
       target(files, manifest.exports['./style.css'], 'CSS'),
     );
+    assert.ok(css?.includes('.wui-agent-turn'));
     assert.ok(css?.includes('.wui-chat-input'));
     assert.ok(css?.includes('.wui-chat-transcript'));
     assert.ok(css?.includes('.wui-user-message'));
@@ -191,7 +192,8 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['ChatInput', 'ChatTranscript', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ChatInput', 'ChatTranscript', 'UserMessage']);
+assert.equal(typeof library.AgentTurn, 'object');
 assert.equal(typeof library.ChatInput, 'object');
 assert.equal(typeof library.ChatTranscript, 'object');
 assert.equal(typeof library.UserMessage, 'object');
@@ -211,9 +213,11 @@ console.log('Packed consumer Node=' + process.versions.node);`,
     await writeFile(
       fixture,
       `import {
+  AgentTurn,
   ChatInput,
   ChatTranscript,
   UserMessage,
+  type AgentTurnProps,
   type ChatInputConfigChange,
   type ChatInputConfigOption,
   type ChatInputOptionCategory,
@@ -223,6 +227,19 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   type ChatTranscriptProps,
   type UserMessageProps,
 } from '@warmsea/ui-ai';
+const agentTurnComponent: import('vue').Component = AgentTurn;
+const agentTurnProps: AgentTurnProps = {
+  streaming: true,
+  label: 'Assistant response',
+};
+const agentTurnDefaults: AgentTurnProps = {};
+declare const agentTurnInstance: InstanceType<typeof AgentTurn>;
+const agentTurnHeaderSlot: typeof agentTurnInstance.$slots.header = () => [];
+const agentTurnFooterSlot: typeof agentTurnInstance.$slots.footer = () => [];
+// @ts-expect-error streaming is boolean
+agentTurnProps.streaming = 'yes';
+// @ts-expect-error label is string
+agentTurnProps.label = 123;
 const component: import('vue').Component = ChatInput;
 const transcriptComponent: import('vue').Component = ChatTranscript;
 const transcriptProps: ChatTranscriptProps = {
@@ -305,6 +322,10 @@ instance.$emit('send', '');
 // @ts-expect-error slot state uses boolean flags
 attachmentSlot({ disabled: 'yes', canSubmit: true, isComposing: false });
 void [
+  agentTurnComponent,
+  agentTurnDefaults,
+  agentTurnHeaderSlot,
+  agentTurnFooterSlot,
   component,
   transcriptComponent,
   transcriptProps,

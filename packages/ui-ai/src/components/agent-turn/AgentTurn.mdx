@@ -1,0 +1,55 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './AgentTurn.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# AgentTurn
+
+A full-width, unboxed vertical stack container for rendering an assistant or
+agent turn. Unlike a chat bubble, `AgentTurn` intentionally has no card border,
+background fill, or rounded box so heterogeneous blocks — prose, reasoning
+disclosures, tool activity rows, approval cards, diffs, and future widgets —
+can interleave cleanly in chronological order.
+
+## Public contract
+
+Optional props (`AgentTurnProps`):
+
+- `streaming?: boolean` (default `false`) — when `true`, sets
+  `aria-busy="true"`, `data-streaming="true"`, and the
+  `wui-agent-turn--streaming` state class on the root `<article>`.
+- `label?: string` (default `'Assistant response'`) — sets `aria-label` on the
+  semantic `<article>` root.
+
+Slots:
+
+- `default` — main vertical stack (`.wui-agent-turn__body`) for ordered turn
+  blocks.
+- `header` — optional `<header class="wui-agent-turn__header">` rendered only
+  when provided (e.g., author metadata or status).
+- `footer` — optional `<footer class="wui-agent-turn__footer">` rendered only
+  when provided (e.g., copy, retry, or feedback actions).
+
+Native HTML attributes (`id`, `class`, `style`, `dir`, `data-*`, etc.) are
+forwarded to the root `<article>` with `class` and `style` merged.
+
+## Sizing and styles
+
+`AgentTurn` uses logical CSS properties (`inline-size`, `min-inline-size`) for
+RTL compatibility and spaces sections and blocks using `@warmsea/ui-tokens`
+(`--wui-space-2`, `--wui-space-3`, `--wui-color-text`, `--wui-font-family`,
+`--wui-font-size`, `--wui-line-height`, `--wui-font-size-control`,
+`--wui-line-height-control`). It carries no border, border-radius, padding, or
+background fill.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Application integration
+
+`AgentTurn` is strictly presentational, SSR-safe, and free of session, model,
+or transport state. Consumers own streaming lifecycle, block ordering, and
+action handlers inside `header` and `footer` slots.
+
+</main>
