@@ -1,0 +1,65 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ApprovalCard.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# ApprovalCard
+
+A clean, bordered inline confirmation card designed to live inside an
+`AgentTurn` (or below it) when an agent requests user approval for a tool call,
+command, or edit.
+
+## Public contract
+
+Props (`ApprovalCardProps`):
+
+- `title?: string` (default `'Approval required'`) — heading text shown in the
+  card header and used as `aria-label` on the root region.
+- `action: string` (required) — concise description of the action awaiting
+  approval.
+- `choices: readonly ApprovalChoice[]` (required) — decision options where each
+  item is either a `string` or `{ value: string; label: string; variant?: 'primary' | 'secondary' | 'subtle' }`.
+  Rendered using `@warmsea/ui-vue` `<Button size="small">`. When `variant` is
+  omitted, the first choice defaults to `'primary'` and subsequent choices
+  default to `'outlined'` (secondary).
+- `status?: 'pending' | 'approved' | 'rejected'` (default `'pending'`) —
+  controlled approval state. Pending cards render decision buttons; resolved
+  cards display a status badge and optional resolved choice summary instead.
+- `decidedChoice?: string` — optional settled choice value or label displayed
+  when `status` is `'approved'` or `'rejected'`. When it matches a choice's
+  `value`, that choice's `label` is rendered.
+- `disabled?: boolean` (default `false`) — disables all decision buttons and
+  suppresses `decide` emissions while submitting or read-only.
+
+Events:
+
+- `decide(choice: string)` — emitted with the selected choice's `value` when a
+  decision button is activated in the `'pending'` state while enabled.
+
+Slots:
+
+- `default` (or `details`) — optional bordered details container for extra
+  context such as commands, arguments, or diff previews.
+
+Native HTML attributes (`id`, `class`, `style`, `dir`, `data-*`, etc.) are
+forwarded to the root `<section role="region">` with `class` and `style` merged.
+
+## Accessibility and styles
+
+`ApprovalCard` renders `<section role="region" :aria-label="title">` with
+native `<Button>` controls for full keyboard navigation (Tab, Enter, Space) and
+visible focus rings. It uses `@warmsea/ui-tokens` and logical CSS properties
+(`inline-size`, `padding-block`, `padding-inline`, `margin-block-start`) for
+RTL compatibility, plus `@media (forced-colors: active)` border and text rules.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Application integration
+
+`ApprovalCard` is strictly controlled, SSR-safe, and free of session,
+transport, or permission-execution state. Consumers handle `decide`, update
+`disabled` / `status` / `decidedChoice`, and perform the underlying action.
+
+</main>
