@@ -5,13 +5,14 @@
   [ApprovalCard](src/components/approval-card/ApprovalCard.mdx),
   [ChatInput](src/components/chat-input/ChatInput.mdx),
   [ChatTranscript](src/components/chat-transcript/ChatTranscript.mdx),
+  [MarkdownContent](src/components/markdown-content/MarkdownContent.mdx),
   [ReasoningBlock](src/components/reasoning-block/ReasoningBlock.mdx),
   [ToolActivity](src/components/tool-activity/ToolActivity.mdx),
   [UserMessage](src/components/user-message/UserMessage.mdx)) before editing.
   This guide is source-only; README's source-hosted links also serve extracted packages.
 - Own reusable AI conversation and prompt UI components (`AgentTurn`,
-  `ApprovalCard`, `ChatInput`, `ChatTranscript`, `ReasoningBlock`,
-  `ToolActivity`, `UserMessage`), not chat sessions, models,
+  `ApprovalCard`, `ChatInput`, `ChatTranscript`, `MarkdownContent`,
+  `ReasoningBlock`, `ToolActivity`, `UserMessage`), not chat sessions, models,
   attachments, request admission, retry, or draft persistence. `AgentTurn`
   provides a full-width, unboxed vertical stack (`<article>`, optional
   `header`/`footer` slots, controlled `streaming` / `label` props) for
@@ -24,6 +25,10 @@
   effort, and context-window selection while remaining session- and
   transport-free. `ChatTranscript` owns scrollable conversation layout and
   smart auto-scroll without owning message stores or streaming transports.
+  `MarkdownContent` renders controlled `content: string` Markdown through a
+  zero-dependency AST-to-Vue (`h()`) renderer without `v-html`, keeping raw HTML
+  escaped, allowing only `http:`, `https:`, and `mailto:` links with
+  `rel="noopener noreferrer"`, and handling partial streaming Markdown safely.
   `ReasoningBlock` renders a muted, low-emphasis collapsible thinking/reasoning
   summary (`summary`, `thinking`, `content`, controlled `open` / `update:open`
   or uncontrolled `defaultOpen`, default slot) that falls back to a static
