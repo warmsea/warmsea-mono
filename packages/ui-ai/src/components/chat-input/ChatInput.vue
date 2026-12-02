@@ -805,6 +805,7 @@ defineExpose({ focus: () => field.value?.focus() });
       </div>
       <Button
         type="submit"
+        size="small"
         class="wui-chat-input__submit"
         :aria-label="submitLabel"
         :disabled="!ready"
@@ -854,29 +855,26 @@ defineExpose({ focus: () => field.value?.focus() });
   flex: 1;
   justify-content: flex-end;
 }
-.wui-chat-input__actions button {
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
-}
 .wui-chat-input__config {
   display: inline-flex;
   align-items: center;
   min-inline-size: 0;
 }
 .wui-chat-input__actions .wui-chat-input__config-trigger {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: var(--wui-space-1);
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: var(--wui-control-padding-block) var(--wui-space-3);
+  margin: 0;
+  padding: var(--wui-control-padding-block-small) var(--wui-space-2);
   border: var(--wui-border-width) solid transparent;
-  border-radius: calc(var(--wui-radius-control) * 2);
+  border-radius: var(--wui-radius-control-small);
   background: transparent;
   color: var(--wui-color-text);
   font-family: var(--wui-font-family);
-  font-size: var(--wui-font-size-control);
+  font-size: var(--wui-font-size-control-small);
   font-weight: var(--wui-font-weight-regular);
   line-height: var(--wui-line-height-control);
   cursor: pointer;

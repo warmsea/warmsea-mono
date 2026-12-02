@@ -94,7 +94,7 @@ installed tool, refuses an occupied port, and does not install an example app.
 If the active Node differs, use the root's combined Node/Bun prefix.
 Open `http://127.0.0.1:4175/` for the demo or
 `http://127.0.0.1:4175/?native` for native interaction checks. Native mode supports
-`&clear`, `&required`, `&fieldset` (with optional `&legend`), and `&teleport`.
+`&clear`, `&config`, `&required`, `&fieldset` (with optional `&legend`), and `&teleport`.
 The Teleport example moves the same ChatInput between enabled, disabled and
 first-legend destinations. Stop the preview with Ctrl+C; restart it after
 rebuilding public dependencies.

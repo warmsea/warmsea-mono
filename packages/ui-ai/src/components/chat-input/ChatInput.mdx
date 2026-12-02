@@ -92,8 +92,13 @@ Input uses embedded Textarea with body-sized text; UI-vue retains control states
 The textarea grows and shrinks with the model, composition, width and font changes.
 It scrolls above the default 10rem cap; override
 `--wui-chat-input-max-block-size` in a consumer scope. The minimum is 3.5rem.
-Controls retain 44px minimum targets and may grow. All ordinary token overrides
-remain inherited, including nested primary, error, surface and typography roles.
+Action bar controls use the small control size (`size="small"` on the built-in
+submit `Button` and matching small-control tokens on the config trigger:
+`--wui-font-size-control-small`, `--wui-line-height-control`,
+`--wui-control-padding-block-small`, and `--wui-radius-control-small` for a
+nominal 24px height at a 16px root) and may grow. Slotted controls in
+`ChatInput` should also use `size="small"`. All ordinary token overrides remain
+inherited, including nested primary, error, surface and typography roles.
 
 Load token CSS, ui-vue CSS, ui-ai CSS, then consumer overrides.
 

@@ -401,6 +401,9 @@ describe('ChatInput', () => {
     expect(wrapper.get('button[type="submit"]').attributes('aria-label')).toBe(
       'Send',
     );
+    expect(wrapper.get('button[type="submit"]').classes()).toContain(
+      'wui-button--small',
+    );
     expect(
       wrapper.get('button[type="submit"]').attributes('disabled'),
     ).toBeDefined();

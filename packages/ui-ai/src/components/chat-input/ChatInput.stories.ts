@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { useArgs } from 'storybook/preview-api';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { Button } from '@warmsea/ui-vue';
 import ChatInput, {
   type ChatInputConfigChange,
   type ChatInputConfigOption,
@@ -79,7 +80,7 @@ export const WithConfigSelector: Story = {
     interactions: { disable: true },
   },
   render: () => ({
-    components: { ChatInput },
+    components: { Button, ChatInput },
     setup() {
       const draft = ref('');
       const fullOptions = ref<ChatInputConfigOption[]>(
@@ -117,7 +118,11 @@ export const WithConfigSelector: Story = {
           :can-submit="Boolean(draft.trim())"
           :config-options="fullOptions"
           @select-config="onFullSelect"
-        />
+        >
+          <template #actions-start="{ disabled }">
+            <Button size="small" variant="subtle" :disabled="disabled">Attach</Button>
+          </template>
+        </ChatInput>
         <ChatInput
           v-model="draft"
           label="Message with model only"
