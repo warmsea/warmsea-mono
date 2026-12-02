@@ -118,3 +118,54 @@ test(
     }
   },
 );
+test('textarea suppresses outer focus outline on pointer click while keeping keyboard focus ring', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-shared--forms-and-modal&viewMode=story',
+  );
+  const notes = page.getByRole('textbox', {
+    name: 'Multiline notes',
+    exact: true,
+  });
+  const notesLabel = page.locator('label', { hasText: /^Multiline notes$/ });
+  const embedded = page.getByRole('textbox', {
+    name: 'Embedded notes',
+    exact: true,
+  });
+
+  // Standalone textarea: pointer click suppresses outer outline
+  await notes.click();
+  await expect(notes).toBeFocused();
+  await expect(notes).toHaveCSS('outline-style', 'none');
+  await page.keyboard.type('Hello');
+  await expect(notes).toHaveCSS('outline-style', 'none');
+
+  // Standalone textarea: keyboard Tab shows outer outline
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(notes).toBeFocused();
+  await expect(notes).toHaveCSS('outline-style', 'solid');
+
+  // Clicking already keyboard-focused textarea suppresses outer outline
+  await notes.click();
+  await expect(notes).toHaveCSS('outline-style', 'none');
+
+  // Clicking label suppresses outer outline
+  await page.keyboard.press('Tab');
+  await notesLabel.click();
+  await expect(notes).toBeFocused();
+  await expect(notes).toHaveCSS('outline-style', 'none');
+
+  // Embedded textarea: pointer click shows no outer outline and no border
+  await embedded.click();
+  await expect(embedded).toBeFocused();
+  await expect(embedded).toHaveCSS('outline-style', 'none');
+  await expect(embedded).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+
+  // Embedded textarea: keyboard Tab shows outer outline
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(embedded).toBeFocused();
+  await expect(embedded).toHaveCSS('outline-style', 'solid');
+});

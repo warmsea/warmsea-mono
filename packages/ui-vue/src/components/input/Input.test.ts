@@ -181,4 +181,51 @@ describe('Input', () => {
     expect(wrapper.classes()).not.toContain('wui-input--small');
     expect(wrapper.get('button').classes()).not.toContain('wui-button--small');
   });
+
+  it('suppresses outer focus box on pointer focus while keeping keyboard focus', async () => {
+    const wrapper = render({ modelValue: 'Ocean', label: 'Destination' });
+    const control = wrapper.get('.wui-input__control');
+    const input = wrapper.get('input');
+    const label = wrapper.get('label');
+
+    // Pointer focus on input
+    await input.trigger('pointerdown');
+    input.element.focus();
+    await nextTick();
+    expect(control.classes()).toContain('wui-input__control--pointer-focus');
+
+    // Typing while pointer-focused keeps outer focus box suppressed
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }));
+    await nextTick();
+    expect(control.classes()).toContain('wui-input__control--pointer-focus');
+
+    // Blur clears pointer-focus modifier
+    input.element.blur();
+    await nextTick();
+    expect(control.classes()).not.toContain(
+      'wui-input__control--pointer-focus',
+    );
+
+    // Keyboard focus keeps outer focus ring
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    input.element.focus();
+    await nextTick();
+    expect(control.classes()).not.toContain(
+      'wui-input__control--pointer-focus',
+    );
+
+    // Clicking an already keyboard-focused input suppresses outer focus box
+    await input.trigger('pointerdown');
+    await nextTick();
+    expect(control.classes()).toContain('wui-input__control--pointer-focus');
+
+    // Pointer click on label focuses with pointer-focus modifier
+    input.element.blur();
+    await nextTick();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    label.element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    input.element.focus();
+    await nextTick();
+    expect(control.classes()).toContain('wui-input__control--pointer-focus');
+  });
 });
