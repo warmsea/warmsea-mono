@@ -17,6 +17,7 @@ import '@warmsea/ui-tokens/style.css';
 import '@warmsea/ui-vue/style.css';
 import '@warmsea/ui-ai/style.css';
 import AgentTurnDemo from '../src/components/agent-turn/AgentTurn.demo.vue';
+import ApprovalCardDemo from '../src/components/approval-card/ApprovalCard.demo.vue';
 import Demo from '../src/components/chat-input/ChatInput.demo.vue';
 import ReasoningBlockDemo from '../src/components/reasoning-block/ReasoningBlock.demo.vue';
 import UserMessageDemo from '../src/components/user-message/UserMessage.demo.vue';
@@ -183,13 +184,15 @@ const params = new URLSearchParams(location.search);
 createApp(
   params.has('agent-turn')
     ? AgentTurnDemo
-    : params.has('reasoning-block')
-      ? ReasoningBlockDemo
-      : params.has('transcript')
-        ? TranscriptExample
-        : params.has('native')
-          ? NativeExample
-          : params.has('user-message')
-            ? UserMessageDemo
-            : Demo,
+    : params.has('approval-card')
+      ? ApprovalCardDemo
+      : params.has('reasoning-block')
+        ? ReasoningBlockDemo
+        : params.has('transcript')
+          ? TranscriptExample
+          : params.has('native')
+            ? NativeExample
+            : params.has('user-message')
+              ? UserMessageDemo
+              : Demo,
 ).mount('#app');

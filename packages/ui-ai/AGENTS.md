@@ -2,18 +2,23 @@
 
 - Read [README.md](README.md) and the colocated component MDX contracts
   ([AgentTurn](src/components/agent-turn/AgentTurn.mdx),
+  [ApprovalCard](src/components/approval-card/ApprovalCard.mdx),
   [ChatInput](src/components/chat-input/ChatInput.mdx),
   [ChatTranscript](src/components/chat-transcript/ChatTranscript.mdx),
   [ReasoningBlock](src/components/reasoning-block/ReasoningBlock.mdx),
   [UserMessage](src/components/user-message/UserMessage.mdx)) before editing.
   This guide is source-only; README's source-hosted links also serve extracted packages.
 - Own reusable AI conversation and prompt UI components (`AgentTurn`,
-  `ChatInput`, `ChatTranscript`, `ReasoningBlock`, `UserMessage`), not chat
-  sessions, models,
+  `ApprovalCard`, `ChatInput`, `ChatTranscript`, `ReasoningBlock`,
+  `UserMessage`), not chat sessions, models,
   attachments, request admission, retry, or draft persistence. `AgentTurn`
   provides a full-width, unboxed vertical stack (`<article>`, optional
   `header`/`footer` slots, controlled `streaming` / `label` props) for
-  interleaving heterogeneous agent blocks without a bubble. `ChatInput`
+  interleaving heterogeneous agent blocks without a bubble. `ApprovalCard`
+  renders a controlled, bordered inline confirmation region (`role="region"`,
+  `title`, `action`, `choices`, `status`, `decidedChoice`, `disabled`, `decide`
+  event, and optional `default`/`details` slot) using `@warmsea/ui-vue` `Button`.
+  `ChatInput`
   supports optional controlled `configOptions` / `select-config` for model,
   effort, and context-window selection while remaining session- and
   transport-free. `ChatTranscript` owns scrollable conversation layout and

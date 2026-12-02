@@ -164,6 +164,7 @@ async function main() {
       target(files, manifest.exports['./style.css'], 'CSS'),
     );
     assert.ok(css?.includes('.wui-agent-turn'));
+    assert.ok(css?.includes('.wui-approval-card'));
     assert.ok(css?.includes('.wui-chat-input'));
     assert.ok(css?.includes('.wui-chat-transcript'));
     assert.ok(css?.includes('.wui-reasoning-block'));
@@ -193,8 +194,9 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ChatInput', 'ChatTranscript', 'ReasoningBlock', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'ReasoningBlock', 'UserMessage']);
 assert.equal(typeof library.AgentTurn, 'object');
+assert.equal(typeof library.ApprovalCard, 'object');
 assert.equal(typeof library.ChatInput, 'object');
 assert.equal(typeof library.ChatTranscript, 'object');
 assert.equal(typeof library.ReasoningBlock, 'object');
@@ -216,11 +218,14 @@ console.log('Packed consumer Node=' + process.versions.node);`,
       fixture,
       `import {
   AgentTurn,
+  ApprovalCard,
   ChatInput,
   ChatTranscript,
   ReasoningBlock,
   UserMessage,
   type AgentTurnProps,
+  type ApprovalCardProps,
+  type ApprovalChoice,
   type ChatInputConfigChange,
   type ChatInputConfigOption,
   type ChatInputOptionCategory,
@@ -244,6 +249,28 @@ const agentTurnFooterSlot: typeof agentTurnInstance.$slots.footer = () => [];
 agentTurnProps.streaming = 'yes';
 // @ts-expect-error label is string
 agentTurnProps.label = 123;
+const approvalCardComponent: import('vue').Component = ApprovalCard;
+const approvalChoice: ApprovalChoice = {
+  value: 'allow',
+  label: 'Approve',
+  variant: 'primary',
+};
+const approvalCardProps: ApprovalCardProps = {
+  title: 'Command approval',
+  action: 'Run tests',
+  choices: [approvalChoice, 'Deny'],
+  status: 'pending',
+  decidedChoice: 'allow',
+  disabled: false,
+};
+declare const approvalCardInstance: InstanceType<typeof ApprovalCard>;
+approvalCardInstance.$emit('decide', 'allow');
+const approvalCardDefaultSlot: typeof approvalCardInstance.$slots.default = () => [];
+const approvalCardDetailsSlot: typeof approvalCardInstance.$slots.details = () => [];
+// @ts-expect-error action is required
+const missingApprovalAction: ApprovalCardProps = { choices: ['Approve'] };
+// @ts-expect-error decide emits string
+approvalCardInstance.$emit('decide', 123);
 const component: import('vue').Component = ChatInput;
 const transcriptComponent: import('vue').Component = ChatTranscript;
 const transcriptProps: ChatTranscriptProps = {
@@ -348,6 +375,11 @@ void [
   agentTurnDefaults,
   agentTurnHeaderSlot,
   agentTurnFooterSlot,
+  approvalCardComponent,
+  approvalCardProps,
+  approvalCardDefaultSlot,
+  approvalCardDetailsSlot,
+  missingApprovalAction,
   component,
   transcriptComponent,
   transcriptProps,

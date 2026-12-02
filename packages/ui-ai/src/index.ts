@@ -1,5 +1,10 @@
 export { default as AgentTurn } from './components/agent-turn/AgentTurn.vue';
 export type { AgentTurnProps } from './components/agent-turn/AgentTurn.vue';
+export { default as ApprovalCard } from './components/approval-card/ApprovalCard.vue';
+export type {
+  ApprovalCardProps,
+  ApprovalChoice,
+} from './components/approval-card/ApprovalCard.vue';
 export { default as ChatInput } from './components/chat-input/ChatInput.vue';
 export type {
   ChatInputConfigChange,
