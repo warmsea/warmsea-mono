@@ -1,6 +1,6 @@
 # `@warmsea/octo-web`
 
-Vue 3 web client for Octo. Uses `@warmsea/ui-vue`'s `AppBar` as the top-level navigation shell with a **Chat** item hosting `ChatView`, which connects to `@warmsea/octo-server` over `/api/chat/*` (HTTP + SSE) and mounts `@warmsea/ui-ai`'s `ChatInput`.
+Vue 3 web client for Octo. Uses `@warmsea/ui-vue`'s `AppBar` as the top-level navigation shell with a **Chat** item hosting `ChatView`, which connects to `@warmsea/octo-server` over `/api/chat/*` (HTTP + SSE) and renders conversations with `@warmsea/ui-ai`'s `ChatTranscript`, `UserMessage`, `AgentTurn`, `ToolActivity`, `ApprovalCard`, `MarkdownContent`, and `ChatInput`.
 
 ## Development
 

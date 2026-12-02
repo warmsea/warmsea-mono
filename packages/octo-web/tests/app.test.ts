@@ -254,10 +254,23 @@ describe('App.vue', () => {
     });
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Streaming hello');
-    expect(wrapper.text()).toContain('Run tests');
+    expect(wrapper.find('.wui-chat-transcript__empty').exists()).toBe(false);
+    const streamingTurn = wrapper.find(
+      '.wui-agent-turn[data-streaming="true"]',
+    );
+    expect(streamingTurn.exists()).toBe(true);
+    expect(streamingTurn.attributes('aria-busy')).toBe('true');
+    expect(streamingTurn.find('.wui-markdown-content').text()).toContain(
+      'Streaming hello',
+    );
 
-    const allowBtn = wrapper
+    const approvalCard = wrapper.find(
+      '.wui-approval-card[data-status="pending"]',
+    );
+    expect(approvalCard.exists()).toBe(true);
+    expect(approvalCard.text()).toContain('Run tests');
+
+    const allowBtn = approvalCard
       .findAll('button')
       .find((b) => b.text().trim() === 'allow_once');
     expect(allowBtn).toBeDefined();
@@ -266,6 +279,109 @@ describe('App.vue', () => {
       'apr-1',
       'allow_once',
     );
+  });
+
+  it('renders empty state, UserMessage, AgentTurn with MarkdownContent, and single/grouped ToolActivity', async () => {
+    const stub = makeStubClient();
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    // Empty state before any messages
+    expect(wrapper.find('.wui-chat-transcript').exists()).toBe(true);
+    expect(wrapper.find('.wui-chat-transcript__empty').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Start a conversation');
+
+    // User message renders in UserMessage bubble
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 1,
+      type: 'message.created',
+      payload: {
+        message: {
+          id: 'm-user',
+          role: 'user',
+          text: 'Explain **markdown**',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    await flushPromises();
+    expect(wrapper.find('.wui-chat-transcript__empty').exists()).toBe(false);
+    const userMsg = wrapper.find('.wui-user-message');
+    expect(userMsg.exists()).toBe(true);
+    expect(userMsg.text()).toContain('Explain **markdown**');
+
+    // Active turn with single tool, then grouped tools
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 2,
+      type: 'turn.started',
+      payload: { turn: { id: 't-1', status: 'running' } },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 3,
+      type: 'turn.tool',
+      payload: { turnId: 't-1', toolId: 'tool-1', description: 'Reading file' },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    await flushPromises();
+
+    const singleTool = wrapper.find(
+      '.wui-tool-activity[data-status="running"]',
+    );
+    expect(singleTool.exists()).toBe(true);
+    expect(singleTool.text()).toContain('Reading file');
+    expect(singleTool.find('.wui-tool-activity__items').exists()).toBe(false);
+
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 4,
+      type: 'turn.tool',
+      payload: {
+        turnId: 't-1',
+        toolId: 'tool-2',
+        description: 'Running tests',
+      },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    await flushPromises();
+
+    const groupedTool = wrapper.find(
+      '.wui-tool-activity[data-status="running"]',
+    );
+    expect(groupedTool.find('.wui-tool-activity__summary').text()).toBe(
+      'Running 2 tools',
+    );
+    const items = groupedTool.findAll('.wui-tool-activity__item');
+    expect(items).toHaveLength(2);
+    expect(items[0].text()).toContain('Reading file');
+    expect(items[1].text()).toContain('Running tests');
+
+    // Completed assistant message renders in unboxed AgentTurn with MarkdownContent
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 5,
+      type: 'turn.completed',
+      payload: {
+        turn: { id: 't-1', status: 'completed' },
+        assistantMessage: {
+          id: 'm-assistant',
+          role: 'assistant',
+          text: 'Here is **bold** text.',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
+      },
+      createdAt: '2026-01-01T00:00:01Z',
+    });
+    await flushPromises();
+
+    const agentTurn = wrapper.find('.wui-agent-turn');
+    expect(agentTurn.exists()).toBe(true);
+    expect(agentTurn.attributes('data-streaming')).toBeUndefined();
+    expect(agentTurn.find('.wui-markdown-content strong').text()).toBe('bold');
   });
 
   it('renders turn.tool description, turn.failed failureMessage, and ignores stale queued turn after SSE completion', async () => {
