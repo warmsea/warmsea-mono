@@ -1,0 +1,64 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ToolActivity.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# ToolActivity
+
+A compact, subtle collapsible disclosure row for rendering tool calls and
+grouped tool activities inside an unboxed `AgentTurn`.
+
+## Public contract
+
+Props (`ToolActivityProps`):
+
+- `summary: string` (required) — primary single-line label, truncated cleanly
+  with ellipsis on narrow viewports.
+- `status?: 'running' | 'completed' | 'error'` — optional subtle status
+  indicator with screen-reader status text and `data-status` attribute.
+- `meta?: string` — optional trailing metadata (e.g., `+289`, duration, or
+  count).
+- `open?: boolean` — controlled disclosure state paired with `update:open`
+  (`v-model:open`). When omitted (`undefined`), the component manages its own
+  open state starting from `defaultOpen`.
+- `defaultOpen?: boolean` (default `false`) — initial open state when `open` is
+  uncontrolled.
+- `items?: ToolActivityItem[]` — optional grouped tool items
+  (`{ id?: string; summary: string; status?: 'running' | 'completed' | 'error'; meta?: string }`)
+  rendered as a compact list inside the expanded disclosure panel.
+
+Events:
+
+- `update:open` (`boolean`) — emitted whenever the user toggles an expandable
+  row.
+
+Slots:
+
+- `default` — optional custom detail content (logs, diffs, parameters, etc.)
+  rendered inside the expanded disclosure panel. When neither `items` nor
+  default slot content is provided, `ToolActivity` renders as a clean,
+  non-expandable row without a disclosure button.
+
+Native HTML attributes (`id`, `class`, `style`, `dir`, `data-*`, etc.) are
+forwarded to the root element with `class` and `style` merged.
+
+## Accessibility and styling
+
+Expandable rows use a native `<button type="button">` with `aria-expanded` and
+an SSR-safe `aria-controls` panel ID (`useId()`), supporting `Enter` and `Space`
+activation and a visible `:focus-visible` ring. Status indicators include
+screen-reader text, respect `prefers-reduced-motion: reduce`, and adapt to
+`forced-colors: active`. Layout uses logical CSS properties and
+`@warmsea/ui-tokens` variables only.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Application integration
+
+`ToolActivity` is strictly presentational, SSR-safe, and free of tool-execution,
+session, or transport state. Consumers own tool lifecycle, grouping, and
+controlled disclosure state.
+
+</main>

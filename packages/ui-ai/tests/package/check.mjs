@@ -168,6 +168,7 @@ async function main() {
     assert.ok(css?.includes('.wui-chat-input'));
     assert.ok(css?.includes('.wui-chat-transcript'));
     assert.ok(css?.includes('.wui-reasoning-block'));
+    assert.ok(css?.includes('.wui-tool-activity'));
     assert.ok(css?.includes('.wui-user-message'));
     const tokenCSS = await readFile(
       fileURLToPath(import.meta.resolve('@warmsea/ui-tokens/style.css')),
@@ -194,12 +195,13 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'ReasoningBlock', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'ReasoningBlock', 'ToolActivity', 'UserMessage']);
 assert.equal(typeof library.AgentTurn, 'object');
 assert.equal(typeof library.ApprovalCard, 'object');
 assert.equal(typeof library.ChatInput, 'object');
 assert.equal(typeof library.ChatTranscript, 'object');
 assert.equal(typeof library.ReasoningBlock, 'object');
+assert.equal(typeof library.ToolActivity, 'object');
 assert.equal(typeof library.UserMessage, 'object');
 const stylesheet = import.meta.resolve('@warmsea/ui-ai/style.css');
 assert.equal(stylesheet, ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['./style.css'])).href)});
@@ -222,6 +224,7 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   ChatInput,
   ChatTranscript,
   ReasoningBlock,
+  ToolActivity,
   UserMessage,
   type AgentTurnProps,
   type ApprovalCardProps,
@@ -234,6 +237,8 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   type ChatInputSlotState,
   type ChatTranscriptProps,
   type ReasoningBlockProps,
+  type ToolActivityItem,
+  type ToolActivityProps,
   type UserMessageProps,
 } from '@warmsea/ui-ai';
 const agentTurnComponent: import('vue').Component = AgentTurn;
@@ -306,6 +311,28 @@ reasoningBlockProps.open = 'open';
 // @ts-expect-error update:open payload is boolean
 reasoningBlockInstance.$emit('update:open', 'yes');
 const userMessageComponent: import('vue').Component = UserMessage;
+const toolActivityComponent: import('vue').Component = ToolActivity;
+const toolActivityItem: ToolActivityItem = {
+  id: 'tool-1',
+  summary: 'Read README.md',
+  status: 'completed',
+  meta: '+12',
+};
+const toolActivityProps: ToolActivityProps = {
+  summary: 'Read README.md',
+  status: 'running',
+  meta: '12ms',
+  open: false,
+  defaultOpen: false,
+  items: [toolActivityItem],
+};
+declare const toolActivityInstance: InstanceType<typeof ToolActivity>;
+toolActivityInstance.$emit('update:open', true);
+const toolActivityDefaultSlot: typeof toolActivityInstance.$slots.default = () => [];
+// @ts-expect-error summary is required
+const missingToolActivitySummary: ToolActivityProps = { status: 'completed' };
+// @ts-expect-error update:open emits boolean
+toolActivityInstance.$emit('update:open', 'yes');
 const userMessageProps: UserMessageProps = {
   content: 'Hello',
   label: 'User message',
@@ -389,6 +416,10 @@ void [
   reasoningBlockProps,
   reasoningBlockDefaults,
   reasoningBlockDefaultSlot,
+  toolActivityComponent,
+  toolActivityProps,
+  toolActivityDefaultSlot,
+  missingToolActivitySummary,
   userMessageComponent,
   userMessageProps,
   userMessageDefaultSlot,
