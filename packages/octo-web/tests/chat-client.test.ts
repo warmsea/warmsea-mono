@@ -161,4 +161,99 @@ describe('ChatApiClient', () => {
     unsubscribe();
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  it('forwards AbortSignal to getConversation and wires conversation.updated, onError, and onOpen', async () => {
+    const controller = new AbortController();
+    let capturedSignal: AbortSignal | null | undefined;
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        capturedSignal = init?.signal;
+        return new Response(
+          JSON.stringify({
+            conversation: {
+              id: 'conv-1',
+              providerId: 'copilot',
+              title: 'New chat',
+              sessionState: 'ready',
+              tipTurnId: null,
+              resumeToken: null,
+              latestSeq: 0,
+              createdAt: '2026-01-01T00:00:00Z',
+              updatedAt: '2026-01-01T00:00:00Z',
+            },
+            messages: [],
+            activeTurn: null,
+            pendingApprovals: [],
+            latestSeq: 0,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      },
+    );
+
+    const listeners = new Map<string, Set<EventListener>>();
+    const fakeEventSource = {
+      onerror: null as (() => void) | null,
+      onopen: null as (() => void) | null,
+      addEventListener: vi.fn((type: string, listener: EventListener) => {
+        let set = listeners.get(type);
+        if (!set) {
+          set = new Set();
+          listeners.set(type, set);
+        }
+        set.add(listener);
+      }),
+      removeEventListener: vi.fn((type: string, listener: EventListener) => {
+        listeners.get(type)?.delete(listener);
+      }),
+      close: vi.fn(),
+    };
+
+    const client = createChatApiClient({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      eventSourceFactory: () => fakeEventSource as unknown as EventSource,
+    });
+
+    await client.getConversation('conv-1', { signal: controller.signal });
+    expect(capturedSignal).toBe(controller.signal);
+
+    const received: ChatEventEnvelope[] = [];
+    const onError = vi.fn();
+    const onOpen = vi.fn();
+    const unsubscribe = client.subscribeEvents(
+      'conv-1',
+      0,
+      (ev) => received.push(ev),
+      onError,
+      onOpen,
+    );
+
+    const titleEvent: ChatEventEnvelope = {
+      conversationId: 'conv-1',
+      seq: 2,
+      type: 'conversation.updated',
+      payload: { title: 'Updated title' },
+      createdAt: '2026-01-01T00:00:01Z',
+    };
+    const updatedListeners = listeners.get('conversation.updated');
+    expect(updatedListeners?.size).toBe(1);
+    for (const listener of updatedListeners ?? []) {
+      listener(
+        new MessageEvent('conversation.updated', {
+          data: JSON.stringify(titleEvent),
+        }),
+      );
+    }
+    expect(received).toEqual([titleEvent]);
+
+    fakeEventSource.onerror?.();
+    fakeEventSource.onopen?.();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    expect(fakeEventSource.onerror).toBeNull();
+    expect(fakeEventSource.onopen).toBeNull();
+    expect(fakeEventSource.close).toHaveBeenCalledTimes(1);
+  });
 });

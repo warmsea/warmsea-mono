@@ -134,7 +134,10 @@ export interface ChatApiClient {
     providerId: string,
     title?: string,
   ): Promise<CreateConversationResponse>;
-  getConversation(id: string): Promise<ConversationSnapshot>;
+  getConversation(
+    id: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<ConversationSnapshot>;
   deleteConversation(id: string): Promise<void>;
   updateConfigOption(
     conversationId: string,
@@ -153,6 +156,7 @@ export interface ChatApiClient {
     afterSeq: number,
     onEvent: (event: ChatEventEnvelope) => void,
     onError?: () => void,
+    onOpen?: () => void,
   ): () => void;
 }
 
@@ -175,6 +179,7 @@ const KNOWN_EVENTS = [
   'approval.resolved',
   'session.state',
   'session.config',
+  'conversation.updated',
 ] as const;
 
 export function createChatApiClient(
@@ -240,9 +245,10 @@ export function createChatApiClient(
       };
     },
 
-    async getConversation(id: string) {
+    async getConversation(id: string, options?: { signal?: AbortSignal }) {
       return requestJson<ConversationSnapshot>(
         `/api/chat/conversations/${encodeURIComponent(id)}`,
+        options?.signal ? { signal: options.signal } : undefined,
       );
     },
 
@@ -299,7 +305,7 @@ export function createChatApiClient(
       return data.approval;
     },
 
-    subscribeEvents(conversationId, afterSeq, onEvent, onError) {
+    subscribeEvents(conversationId, afterSeq, onEvent, onError, onOpen) {
       const url = `${baseUrl}/api/chat/conversations/${encodeURIComponent(conversationId)}/events?afterSeq=${encodeURIComponent(String(afterSeq))}`;
       const es = makeEventSource(url);
       const handleMessage = (raw: Event) => {
@@ -321,11 +327,18 @@ export function createChatApiClient(
           onError();
         };
       }
+      if (onOpen) {
+        es.onopen = () => {
+          onOpen();
+        };
+      }
 
       return () => {
         for (const eventName of KNOWN_EVENTS) {
           es.removeEventListener(eventName, handleMessage);
         }
+        es.onerror = null;
+        es.onopen = null;
         es.close();
       };
     },
