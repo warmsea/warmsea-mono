@@ -9,7 +9,8 @@ import {
   useId,
   watch,
 } from 'vue';
-import { Button, Text, Textarea } from '@warmsea/ui-vue';
+import { SendHorizontal } from '@lucide/vue';
+import { IconButton, Text, Textarea } from '@warmsea/ui-vue';
 
 export type ChatInputOptionCategory = 'model' | 'effort' | 'context_window';
 export interface ChatInputOptionChoice {
@@ -803,15 +804,16 @@ defineExpose({ focus: () => field.value?.focus() });
       <div class="wui-chat-input__extra-actions">
         <slot name="actions-end" v-bind="slotState" />
       </div>
-      <Button
+      <IconButton
         type="submit"
+        variant="primary"
         size="small"
         class="wui-chat-input__submit"
-        :aria-label="submitLabel"
+        :label="submitLabel"
         :disabled="!ready"
       >
-        <slot name="submit-content" v-bind="slotState">{{ submitLabel }}</slot>
-      </Button>
+        <slot name="submit-content" v-bind="slotState"><SendHorizontal /></slot>
+      </IconButton>
     </div>
     <span
       v-if="keyboardHint"

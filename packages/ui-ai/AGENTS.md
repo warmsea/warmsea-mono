@@ -39,15 +39,16 @@
   `AgentTurn`.
   `UserMessage` renders a controlled, right-aligned (inline-end) compact bubble
   with optional `content`, `label`, `attachments`, and `footer` slots.
-- Use public ui-vue and ui-tokens exports. Vue is a peer and all three packages
-  remain external to the JavaScript build. Never import backend runtimes or app code.
+- Use public ui-vue, ui-tokens, and `@lucide/vue` exports. Vue is a peer and
+  all four packages remain external to the JavaScript build. Never import
+  backend runtimes or app code.
 - ui-vue and ui-tokens must never depend on ui-ai, including transitively or
   through development tools, examples and documentation.
 - Keep string models controlled. Never trim, submit to a network, or clear them.
   Consumers own eligibility, attachment processing and conditional clearing.
 - Share submission guards across button, form and Enter; preserve IME,
   Shift+Enter, readonly and disabled-fieldset behavior.
-- Use embedded Textarea and native Button. Preserve their editing/control states,
+- Use embedded Textarea and native IconButton. Preserve their editing/control states,
   description merging and visible focus. Slot owners must honor exposed state.
 - Keep public props/types, implementation, unit tests, MDX and stories colocated.
   Use wui-* classes and existing tokens; no new global theme or UI runtime.

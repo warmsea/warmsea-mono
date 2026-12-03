@@ -6,14 +6,14 @@ import * as Stories from './ChatInput.stories';
 
 # ChatInput
 
-A controlled string-only prompt surface, composed from public Textarea and Button.
+A controlled string-only prompt surface, composed from public Textarea and IconButton.
 It never chooses a model, encodes attachments, performs a request or clears a draft.
 
 ## Public contract
 
 Required props: `modelValue: string`, `label: string`, `submitLabel: string` and
 `canSubmit: boolean`. `label` names the textarea without a permanent visible label;
-`submitLabel` names the native submit button and supplies its default content.
+`submitLabel` names the native submit icon button via `aria-label`.
 
 Optional props: `disabled`, `readonly`, `placeholder`, `helpText`, `errorText`,
 `keyboardHint`, `configOptions`, `configDisabled` and `configLabel`. Help/error
@@ -69,7 +69,8 @@ to Textarea, and descendant reset events do not produce another notification.
 
 Slots: `attachments` above the field, `actions-start` before the flexible action
 area, `actions-end` before Submit and `submit-content` inside the native Submit
-button. Slots receive `disabled`, `canSubmit` and `isComposing` state. `disabled`
+`IconButton` (defaults to `SendHorizontal` from `@lucide/vue`). Slots receive
+`disabled`, `canSubmit` and `isComposing` state. `disabled`
 includes readonly and a disabled ancestor fieldset; `canSubmit` includes all
 submission guards. Slot owners must honor these states. Replacing button content
 does not replace its type, accessible name or submission guards.
@@ -95,8 +96,9 @@ error text use `--wui-font-size-control-small` (0.75rem / 12px at a 16px root).
 The textarea grows and shrinks with the model, composition, width and font changes.
 It scrolls above the default 10rem cap; override
 `--wui-chat-input-max-block-size` in a consumer scope. The minimum is 3.5rem.
-Action bar controls use the small control size (`size="small"` on the built-in
-submit `Button` and matching small-control tokens on the config trigger:
+Action bar controls use the small control size (`variant="primary"` and
+`size="small"` on the built-in circular submit `IconButton`, 24px × 24px, and
+matching small-control tokens on the config trigger:
 `--wui-font-size-control-small`, `--wui-line-height-control`,
 `--wui-control-padding-block-small`, and `--wui-radius-control-small` for a
 nominal 24px height at a 16px root) and may grow. Slotted controls in

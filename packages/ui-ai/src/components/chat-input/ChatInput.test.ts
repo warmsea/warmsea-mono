@@ -381,7 +381,17 @@ describe('ChatInput', () => {
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1);
     await nextTick();
   });
-  it('exposes state to application actions and keeps the native submit button', () => {
+  it('renders a primary small IconButton with SendHorizontal by default', () => {
+    const wrapper = render();
+    const submit = wrapper.get('button[type="submit"]');
+    expect(submit.classes()).toContain('wui-icon-button');
+    expect(submit.classes()).toContain('wui-icon-button--primary');
+    expect(submit.classes()).toContain('wui-icon-button--small');
+    expect(submit.attributes('aria-label')).toBe('Send');
+    expect(submit.find('.wui-icon-button__icon svg').exists()).toBe(true);
+    expect(submit.text()).toBe('');
+  });
+  it('exposes state to application actions and keeps the native submit icon button', () => {
     const wrapper = mount(ChatInput, {
       props: { ...props, disabled: true },
       slots: {
@@ -398,15 +408,14 @@ describe('ChatInput', () => {
     wrappers.push(wrapper);
     expect(wrapper.text()).toContain('Application attachment');
     expect(wrapper.text()).toContain('false/false');
-    expect(wrapper.get('button[type="submit"]').attributes('aria-label')).toBe(
-      'Send',
-    );
-    expect(wrapper.get('button[type="submit"]').classes()).toContain(
-      'wui-button--small',
-    );
-    expect(
-      wrapper.get('button[type="submit"]').attributes('disabled'),
-    ).toBeDefined();
+    const submit = wrapper.get('button[type="submit"]');
+    expect(submit.attributes('aria-label')).toBe('Send');
+    expect(submit.classes()).toContain('wui-icon-button');
+    expect(submit.classes()).toContain('wui-icon-button--primary');
+    expect(submit.classes()).toContain('wui-icon-button--small');
+    expect(submit.text()).toContain('Send icon');
+    expect(submit.find('svg').exists()).toBe(false);
+    expect(submit.attributes('disabled')).toBeDefined();
   });
 
   describe('configOptions selector', () => {
