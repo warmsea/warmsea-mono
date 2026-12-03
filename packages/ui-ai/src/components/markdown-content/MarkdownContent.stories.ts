@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { Button } from '@warmsea/ui-vue';
 import AgentTurn from '../agent-turn/AgentTurn.vue';
@@ -73,6 +73,7 @@ export const Demos: Story = {
         'Checking **workspace** exports and `packages/ui-ai`.\n\n```ts\nexport { default as MarkdownContent } from "./components/markdown-content/MarkdownContent.vue";\n```',
       ];
       const index = ref(0);
+      const currentStage = computed(() => stages[index.value] ?? '');
       const next = () => {
         index.value = (index.value + 1) % stages.length;
       };
@@ -82,6 +83,7 @@ export const Demos: Story = {
         securityMarkdown,
         stages,
         index,
+        currentStage,
         next,
       };
     },
@@ -109,7 +111,7 @@ export const Demos: Story = {
             </Button>
           </div>
           <AgentTurn :streaming="index < stages.length - 1">
-            <MarkdownContent :content="stages[index]!" />
+            <MarkdownContent :content="currentStage" />
           </AgentTurn>
         </section>
 

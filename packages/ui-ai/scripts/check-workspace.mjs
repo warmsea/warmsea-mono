@@ -119,7 +119,7 @@ if (process.argv[1] && resolve(process.argv[1]) === file) {
       const unit = ['test:implementation'];
       const focused = ['test:implementation', ...selected];
       const code = [...preflight, unit, ['test:package'], ['build:storybook']];
-      const full = [...code, ['test:browser']];
+      const full = [...code, ['test:browser'], ['test:storybook']];
       return {
         'build-self': [['build:implementation']],
         'artifact-build': [['build:storybook:implementation']],
@@ -128,7 +128,11 @@ if (process.argv[1] && resolve(process.argv[1]) === file) {
         full,
         ci: full,
         local: [...preflight, focused],
-        integration: [...code, ['test:browser', '--project=chromium']],
+        integration: [
+          ...code,
+          ['test:browser', '--project=chromium'],
+          ['test:storybook'],
+        ],
         test: [unit],
         focused: [focused],
         typecheck: [['typecheck:implementation']],
