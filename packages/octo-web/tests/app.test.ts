@@ -435,6 +435,9 @@ describe('App.vue', () => {
   });
 
   it('renders config selector from snapshot and updates option via PATCH even mid-turn', async () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(100, 100, 120, 24));
     const stub = makeStubClient({ configOptions: DEFAULT_CONFIG_OPTIONS });
     const wrapper = mount(App, {
       props: { apiClient: stub.client },
@@ -443,7 +446,7 @@ describe('App.vue', () => {
     try {
       await flushPromises();
 
-      const trigger = wrapper.find('.wui-chat-input__config-trigger');
+      const trigger = wrapper.find('.wui-chat-input__config > button');
       expect(trigger.exists()).toBe(true);
       expect(trigger.text()).toContain('GPT-5 · Medium');
       expect((trigger.element as HTMLButtonElement).disabled).toBe(false);
@@ -463,11 +466,13 @@ describe('App.vue', () => {
       // Open menu -> open Model submenu -> select Claude Sonnet 4
       await trigger.trigger('click');
       await flushPromises();
-      const modelItem = wrapper.find('[data-option-id="model"]');
+      const modelItem = wrapper.find('[data-wui-menu-item-id="model"]');
       expect(modelItem.exists()).toBe(true);
       await modelItem.trigger('click');
       await flushPromises();
-      const choiceBtn = wrapper.find('[data-choice-value="claude-sonnet-4"]');
+      const choiceBtn = wrapper.find(
+        '[data-wui-menu-item-id="model:claude-sonnet-4"]',
+      );
       expect(choiceBtn.exists()).toBe(true);
       await choiceBtn.trigger('click');
       await flushPromises();
@@ -479,6 +484,7 @@ describe('App.vue', () => {
       );
       expect(trigger.text()).toContain('Claude Sonnet 4 · Medium');
     } finally {
+      rectSpy.mockRestore();
       wrapper.unmount();
     }
   });
@@ -508,7 +514,7 @@ describe('App.vue', () => {
     });
     await flushPromises();
 
-    const trigger = wrapper.find('.wui-chat-input__config-trigger');
+    const trigger = wrapper.find('.wui-chat-input__config > button');
     expect(trigger.text()).toContain('Claude Sonnet 4 · High');
 
     stub.emitEvent({
@@ -520,12 +526,15 @@ describe('App.vue', () => {
     });
     await flushPromises();
 
-    expect(wrapper.find('.wui-chat-input__config-trigger').exists()).toBe(
+    expect(wrapper.find('.wui-chat-input__config > button').exists()).toBe(
       false,
     );
   });
 
   it('surfaces config update error without clearing the draft', async () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(100, 100, 120, 24));
     const stub = makeStubClient({ configOptions: DEFAULT_CONFIG_OPTIONS });
     vi.mocked(stub.client.updateConfigOption).mockRejectedValueOnce(
       new Error('Model not available'),
@@ -540,12 +549,12 @@ describe('App.vue', () => {
       const textarea = wrapper.find('textarea');
       await textarea.setValue('Keep my draft intact');
 
-      await wrapper.find('.wui-chat-input__config-trigger').trigger('click');
+      await wrapper.find('.wui-chat-input__config > button').trigger('click');
       await flushPromises();
-      await wrapper.find('[data-option-id="model"]').trigger('click');
+      await wrapper.find('[data-wui-menu-item-id="model"]').trigger('click');
       await flushPromises();
       await wrapper
-        .find('[data-choice-value="claude-sonnet-4"]')
+        .find('[data-wui-menu-item-id="model:claude-sonnet-4"]')
         .trigger('click');
       await flushPromises();
 
@@ -554,6 +563,7 @@ describe('App.vue', () => {
         'Keep my draft intact',
       );
     } finally {
+      rectSpy.mockRestore();
       wrapper.unmount();
     }
   });

@@ -1,11 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { h, nextTick, ref, Teleport, withModifiers } from 'vue';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as library from '../../index';
 import ChatInput from './ChatInput.vue';
 
 const wrappers: { unmount(): void }[] = [];
-afterEach(() => wrappers.splice(0).forEach((wrapper) => wrapper.unmount()));
+afterEach(() => {
+  wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
+  vi.restoreAllMocks();
+});
 const props = {
   modelValue: '  Draft  ',
   label: 'Message',
@@ -460,6 +463,15 @@ describe('ChatInput', () => {
     };
 
     function renderConfig(extra: Partial<library.ChatInputProps> = {}) {
+      vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(
+        1100,
+      );
+      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(
+        900,
+      );
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(100, 100, 120, 24),
+      );
       const wrapper = mount(ChatInput, {
         props: { ...props, ...extra },
         attachTo: document.body,
@@ -468,28 +480,28 @@ describe('ChatInput', () => {
       return wrapper;
     }
 
+    function configTrigger(wrapper: ReturnType<typeof mount>) {
+      return wrapper.get('.wui-chat-input__config > button');
+    }
+
     it('renders no config trigger when configOptions is omitted or has no populated choices', () => {
       const omitted = renderConfig();
-      expect(omitted.find('.wui-chat-input__config-trigger').exists()).toBe(
-        false,
-      );
+      expect(omitted.find('.wui-chat-input__config').exists()).toBe(false);
       const empty = renderConfig({ configOptions: [] });
-      expect(empty.find('.wui-chat-input__config-trigger').exists()).toBe(
-        false,
-      );
+      expect(empty.find('.wui-chat-input__config').exists()).toBe(false);
       const unpopulated = renderConfig({
         configOptions: [{ ...modelOption, options: [] }],
       });
-      expect(unpopulated.find('.wui-chat-input__config-trigger').exists()).toBe(
-        false,
-      );
+      expect(unpopulated.find('.wui-chat-input__config').exists()).toBe(false);
     });
 
     it('formats trigger label for Model + Effort, Model only, fallback value, and non-model first option', () => {
       const full = renderConfig({
         configOptions: [modelOption, effortOption, contextOption],
       });
-      const fullTrigger = full.get('.wui-chat-input__config-trigger');
+      const fullTrigger = configTrigger(full);
+      expect(fullTrigger.classes()).toContain('wui-button--subtle');
+      expect(fullTrigger.classes()).toContain('wui-button--small');
       expect(fullTrigger.text()).toBe('Gemini 4 Neon · Medium');
       expect(fullTrigger.attributes('aria-label')).toBe(
         'Model and session options: Gemini 4 Neon · Medium',
@@ -499,7 +511,7 @@ describe('ChatInput', () => {
         configOptions: [modelOption, contextOption],
         configLabel: 'Session settings',
       });
-      const modelOnlyTrigger = modelOnly.get('.wui-chat-input__config-trigger');
+      const modelOnlyTrigger = configTrigger(modelOnly);
       expect(modelOnlyTrigger.text()).toBe('Gemini 4 Neon');
       expect(modelOnlyTrigger.attributes('aria-label')).toBe(
         'Session settings: Gemini 4 Neon',
@@ -508,14 +520,38 @@ describe('ChatInput', () => {
       const unknownCurrent = renderConfig({
         configOptions: [{ ...modelOption, currentValue: 'custom-id' }],
       });
-      expect(unknownCurrent.get('.wui-chat-input__config-trigger').text()).toBe(
-        'custom-id',
-      );
+      expect(configTrigger(unknownCurrent).text()).toBe('custom-id');
 
       const effortOnly = renderConfig({ configOptions: [effortOption] });
-      expect(effortOnly.get('.wui-chat-input__config-trigger').text()).toBe(
-        'Medium',
-      );
+      expect(configTrigger(effortOnly).text()).toBe('Medium');
+    });
+
+    it('renders choices directly in the root menu when only a single option is available', async () => {
+      const wrapper = renderConfig({
+        configOptions: [modelOption, { ...effortOption, options: [] }],
+      });
+      const trigger = configTrigger(wrapper);
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+      await trigger.trigger('click');
+      await nextTick();
+      expect(trigger.attributes('aria-expanded')).toBe('true');
+
+      expect(wrapper.findAll('[role="menuitem"]')).toHaveLength(0);
+      const choices = wrapper.findAll('[role="menuitemradio"]');
+      expect(choices).toHaveLength(2);
+      expect(choices[0]!.attributes('aria-checked')).toBe('true');
+      expect(choices[0]!.text()).toContain('Gemini 4 Neon');
+      expect(choices[0]!.text()).toContain('Balanced speed and reasoning');
+      expect(choices[1]!.attributes('aria-checked')).toBe('false');
+
+      await choices[1]!.trigger('click');
+      await nextTick();
+
+      expect(wrapper.emitted('select-config')).toEqual([
+        [{ optionId: 'model', value: 'gpt-5.3-codex' }],
+      ]);
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(trigger.element);
     });
 
     it('shows only available categories with populated options in the popover', async () => {
@@ -526,7 +562,7 @@ describe('ChatInput', () => {
           contextOption,
         ],
       });
-      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      const trigger = configTrigger(wrapper);
       expect(trigger.attributes('aria-expanded')).toBe('false');
       await trigger.trigger('click');
       await nextTick();
@@ -544,11 +580,11 @@ describe('ChatInput', () => {
       const wrapper = renderConfig({
         configOptions: [modelOption, effortOption, contextOption],
       });
-      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      const trigger = configTrigger(wrapper);
       await trigger.trigger('click');
       await nextTick();
 
-      const modelRow = wrapper.get('[data-option-id="model"]');
+      const modelRow = wrapper.get('[data-wui-menu-item-id="model"]');
       await modelRow.trigger('click');
       await nextTick();
 
@@ -572,11 +608,11 @@ describe('ChatInput', () => {
       const wrapper = renderConfig({
         configOptions: [modelOption, effortOption, contextOption],
       });
-      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      const trigger = configTrigger(wrapper);
       await trigger.trigger('click');
       await nextTick();
 
-      const menu = wrapper.get('.wui-chat-input__config-menu');
+      const menu = wrapper.get('[role="menu"]');
       const rows = wrapper.findAll('[role="menuitem"]');
       expect(document.activeElement).toBe(rows[0]!.element);
 
@@ -589,15 +625,17 @@ describe('ChatInput', () => {
       await menu.trigger('keydown', { key: 'ArrowDown' });
       expect(document.activeElement).toBe(rows[1]!.element);
 
-      // Open Effort submenu via ArrowRight; currentValue ('medium') should be focused
+      // Open Effort submenu via ArrowRight; first choice ('low') should be focused
       await menu.trigger('keydown', { key: 'ArrowRight' });
       await nextTick();
-      const submenu = wrapper.get('.wui-chat-input__config-submenu');
+      const submenu = wrapper.get('.wui-menu__submenu');
       const choices = wrapper.findAll('[role="menuitemradio"]');
       expect(choices).toHaveLength(3);
-      expect(document.activeElement).toBe(choices[1]!.element);
+      expect(document.activeElement).toBe(choices[0]!.element);
 
-      // Navigate down in submenu to 'high'
+      // Navigate down in submenu to 'medium' then 'high'
+      await submenu.trigger('keydown', { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(choices[1]!.element);
       await submenu.trigger('keydown', { key: 'ArrowDown' });
       expect(document.activeElement).toBe(choices[2]!.element);
 
@@ -607,11 +645,13 @@ describe('ChatInput', () => {
       expect(rows[1]!.attributes('aria-expanded')).toBe('false');
       expect(document.activeElement).toBe(rows[1]!.element);
 
-      // Re-open with Enter, then Escape closes submenu only
-      await menu.trigger('keydown', { key: 'Enter' });
+      // Re-open with ArrowRight, then Escape closes submenu only
+      await menu.trigger('keydown', { key: 'ArrowRight' });
       await nextTick();
       expect(rows[1]!.attributes('aria-expanded')).toBe('true');
-      await submenu.trigger('keydown', { key: 'Escape' });
+      await wrapper.get('.wui-menu__submenu').trigger('keydown', {
+        key: 'Escape',
+      });
       await nextTick();
       expect(rows[1]!.attributes('aria-expanded')).toBe('false');
       expect(trigger.attributes('aria-expanded')).toBe('true');
@@ -624,37 +664,13 @@ describe('ChatInput', () => {
       expect(document.activeElement).toBe(trigger.element);
     });
 
-    it('emits select-config when confirming a choice via Enter in submenu', async () => {
-      const wrapper = renderConfig({
-        configOptions: [modelOption, effortOption],
-      });
-      const trigger = wrapper.get('.wui-chat-input__config-trigger');
-      await trigger.trigger('click');
-      await nextTick();
-
-      const menu = wrapper.get('.wui-chat-input__config-menu');
-      await menu.trigger('keydown', { key: 'ArrowDown' });
-      await menu.trigger('keydown', { key: 'ArrowRight' });
-      await nextTick();
-
-      const submenu = wrapper.get('.wui-chat-input__config-submenu');
-      await submenu.trigger('keydown', { key: 'ArrowDown' });
-      await submenu.trigger('keydown', { key: 'Enter' });
-      await nextTick();
-
-      expect(wrapper.emitted('select-config')).toEqual([
-        [{ optionId: 'effort', value: 'high' }],
-      ]);
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-    });
-
     it('disables trigger via configDisabled independently of canSubmit and closes on outside pointerdown', async () => {
       const wrapper = renderConfig({
         canSubmit: false,
         configOptions: [modelOption],
         configDisabled: false,
       });
-      const trigger = wrapper.get('.wui-chat-input__config-trigger');
+      const trigger = configTrigger(wrapper);
       expect(trigger.attributes('disabled')).toBeUndefined();
       expect(
         wrapper.get('button[type="submit"]').attributes('disabled'),

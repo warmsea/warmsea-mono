@@ -394,10 +394,12 @@ test('action bar controls render at 24px small control height and align across t
   page,
 }) => {
   await page.goto('/?native&config');
-  const trigger = page.locator('.wui-chat-input__config-trigger');
+  const trigger = page.locator('.wui-chat-input__config > button');
   const reset = page.getByRole('button', { name: 'Reset draft', exact: true });
   const send = page.getByRole('button', { name: 'Native send', exact: true });
 
+  await expect(trigger).toHaveClass(/wui-button--subtle/);
+  await expect(trigger).toHaveClass(/wui-button--small/);
   await expect(send).toHaveClass(/wui-icon-button--primary/);
   await expect(send).toHaveClass(/wui-icon-button--small/);
   await expect(send.locator('.wui-icon-button__icon svg')).toBeVisible();
