@@ -294,12 +294,10 @@ defineExpose({ focus: () => control.value?.focus(), element: control });
   background: var(--wui-color-disabled-surface);
   cursor: not-allowed;
 }
-.wui-textarea--embedded .wui-textarea__native {
+.wui-textarea--embedded .wui-textarea__native,
+.wui-textarea--embedded .wui-textarea__native[aria-invalid='true'] {
   border-color: transparent;
   background: transparent;
-}
-.wui-textarea--embedded .wui-textarea__native[aria-invalid='true'] {
-  border-color: var(--wui-color-error);
 }
 .wui-textarea--auto-resize .wui-textarea__native {
   resize: none;

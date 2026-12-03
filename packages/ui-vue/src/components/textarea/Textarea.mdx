@@ -56,12 +56,13 @@ scrolls above the height cap, and consumers can bound height with
 `--wui-textarea-max-block-size` (default `none`).
 
 `appearance` defaults to `default`, the bordered field. Opt into `embedded`
-inside a consumer-owned surface to remove the ordinary border and background.
-Keyboard focus outlines remain visible while pointer focus suppresses the outer
-focus outline; invalid borders, disabled text and forced-color boundaries remain
-visible. The consumer owns the outer surface and layout, not replacement
-control-state styles. An omitted label requires a native accessible name such as
-`aria-label`; a placeholder alone is not a label.
+inside a consumer-owned surface to keep the field borderless and transparent in
+all states, including hover, focus, disabled, and invalid. Keyboard focus
+outlines remain visible while pointer focus suppresses the outer focus outline;
+`aria-invalid`, error text, disabled text, and forced-color boundaries remain
+active. The consumer owns the outer surface, layout, and any container-level
+error border, not replacement control-state styles. An omitted label requires a
+native accessible name such as `aria-label`; a placeholder alone is not a label.
 
 Disabled fieldsets and readonly fields reject edits, including synthetic input.
 Parents own validation and form reset; cancel native reset and restore the model.

@@ -382,6 +382,9 @@ describe('ChatInput', () => {
       expect(ids).toContain(description!.attributes('id'));
     }
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1);
+    expect(wrapper.classes()).toContain('wui-chat-input--invalid');
+    await wrapper.setProps({ errorText: '' });
+    expect(wrapper.classes()).not.toContain('wui-chat-input--invalid');
     await nextTick();
   });
   it('renders a primary small IconButton with SendHorizontal by default', () => {

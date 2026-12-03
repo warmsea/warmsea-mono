@@ -239,9 +239,15 @@ test('error descriptions, keyboard focus, nested tokens and narrow RTL layout re
     'font-size',
     '12px',
   );
+  const surface = page.locator('form.wui-chat-input');
+  await expect(surface).not.toHaveClass(/wui-chat-input--invalid/);
   await page.getByRole('button', { name: 'Toggle error' }).click();
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
   await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(surface).toHaveClass(/wui-chat-input--invalid/);
+  await expect(surface).toHaveCSS('border-top-color', 'rgb(159, 18, 57)');
+  await expect(input).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  await expect(input).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const error = page.getByRole('alert');
   await expect(error).toHaveText('Attachment is too large.');
   await expect(error).toHaveCSS('font-size', '12px');
