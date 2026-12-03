@@ -8,7 +8,11 @@ import type {
   PluginRoute,
 } from './host.js';
 import { ChatRuntime, type ChatRuntimeOptions } from './runtime.js';
-import { ChatStorage, type ChatEventRecord } from './storage.js';
+import {
+  ChatStorage,
+  DEFAULT_LIST_EVENTS_LIMIT,
+  type ChatEventRecord,
+} from './storage.js';
 
 const createConversationSchema = z.object({
   providerId: z.string().min(1),
@@ -42,7 +46,7 @@ function parseAfterSeq(
 
 function toSseEvent(event: ChatEventRecord) {
   return {
-    id: String(event.seq),
+    ...(event.type === 'turn.delta' ? {} : { id: String(event.seq) }),
     event: event.type,
     data: event,
   };
@@ -51,6 +55,7 @@ function toSseEvent(event: ChatEventRecord) {
 export interface ChatPluginOptions extends ChatRuntimeOptions {
   dbPath?: string;
   heartbeatMs?: number;
+  maxReplayEvents?: number;
 }
 
 export function createChatPlugin(
@@ -59,6 +64,10 @@ export function createChatPlugin(
 ): HostPlugin {
   const dbPath = options?.dbPath ?? join(ctx.dataDir, 'chat.db');
   const heartbeatMs = options?.heartbeatMs ?? 15_000;
+  const maxReplayEvents = Math.max(
+    1,
+    Math.floor(options?.maxReplayEvents ?? DEFAULT_LIST_EVENTS_LIMIT),
+  );
   const storage = new ChatStorage(dbPath);
   const runtime = new ChatRuntime(storage, ctx.providers, ctx.logger, options);
 
@@ -372,35 +381,69 @@ export function createChatPlugin(
             },
           };
         }
-        const result = await runtime.decideApproval(
-          req.params.approvalId,
-          parsed.data.choice,
-        );
-        if (result.kind === 'not_found') {
+        try {
+          const result = await runtime.decideApproval(
+            req.params.approvalId,
+            parsed.data.choice,
+          );
+          if (result.kind === 'not_found') {
+            return {
+              status: 404,
+              body: { error: 'not_found', message: 'Approval not found.' },
+            };
+          }
+          if (result.kind === 'invalid_option') {
+            return {
+              status: 400,
+              body: {
+                error: 'invalid_choice',
+                message: 'Choice is not one of the allowed options.',
+              },
+            };
+          }
+          if (result.kind === 'already_resolved') {
+            return {
+              status: 409,
+              body: {
+                error: 'already_resolved',
+                approval: result.approval,
+              },
+            };
+          }
+          return { status: 200, body: { approval: result.approval } };
+        } catch (error) {
+          if (error instanceof ProviderError) {
+            if (
+              error.code === 'invalid_request' ||
+              error.code === 'unsupported'
+            ) {
+              return {
+                status: 400,
+                body: { error: error.code, message: error.message },
+              };
+            }
+            if (error.code === 'conflict') {
+              return {
+                status: 409,
+                body: { error: error.code, message: error.message },
+              };
+            }
+            return {
+              status: 502,
+              body: { error: error.code, message: error.message },
+            };
+          }
           return {
-            status: 404,
-            body: { error: 'not_found', message: 'Approval not found.' },
-          };
-        }
-        if (result.kind === 'invalid_option') {
-          return {
-            status: 400,
+            status: 502,
             body: {
-              error: 'invalid_choice',
-              message: 'Choice is not one of the allowed options.',
+              error: 'upstream_failure',
+              message:
+                error instanceof Error
+                  ? error.message
+                  : 'Failed to submit approval decision.',
             },
           };
         }
-        if (result.kind === 'already_resolved') {
-          return {
-            status: 409,
-            body: {
-              error: 'already_resolved',
-              approval: result.approval,
-            },
-          };
-        }
-        return { status: 200, body: { approval: result.approval } };
       },
     },
     {
@@ -438,11 +481,30 @@ export function createChatPlugin(
               }
             });
 
-            const missed = storage.listEventsAfter(conversationId, afterSeq);
-            for (const ev of missed) {
-              if (ev.seq > lastSentSeq) {
-                lastSentSeq = ev.seq;
-                writer.send(toSseEvent(ev));
+            const missed = storage.listEventsAfter(
+              conversationId,
+              afterSeq,
+              maxReplayEvents + 1,
+            );
+            if (missed.length > maxReplayEvents) {
+              const snapshot = runtime.getConversationSnapshot(conversationId);
+              if (snapshot) {
+                const snapshotEvent: ChatEventRecord = {
+                  conversationId,
+                  seq: snapshot.latestSeq,
+                  type: 'conversation.snapshot',
+                  payload: { snapshot },
+                  createdAt: new Date().toISOString(),
+                };
+                lastSentSeq = snapshot.latestSeq;
+                writer.send(toSseEvent(snapshotEvent));
+              }
+            } else {
+              for (const ev of missed) {
+                if (ev.seq > lastSentSeq) {
+                  lastSentSeq = ev.seq;
+                  writer.send(toSseEvent(ev));
+                }
               }
             }
             replaying = false;

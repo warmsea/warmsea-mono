@@ -21,6 +21,9 @@ export type ChatEventListener = (event: ChatEventRecord) => void;
 
 export interface ChatRuntimeOptions {
   cancelGraceMs?: number;
+  maxIdleSessions?: number;
+  idleSessionTtlMs?: number;
+  idleEvictionIntervalMs?: number;
 }
 
 export interface ConversationSnapshot {
@@ -56,14 +59,23 @@ function deriveTitle(text: string): string {
   return `${cleaned.slice(0, 57)}...`;
 }
 
+const DEFAULT_MAX_IDLE_SESSIONS = 8;
+const DEFAULT_IDLE_SESSION_TTL_MS = 10 * 60_000;
+
 export class ChatRuntime {
   private readonly sessions = new Map<string, AgentSession>();
+  private readonly sessionLastUsedAt = new Map<string, number>();
   private readonly openingSessions = new Map<string, Promise<AgentSession>>();
   private readonly configUnsubscribers = new Map<string, () => void>();
   private readonly lastEmittedConfig = new Map<string, string>();
   private readonly activeRuns = new Map<string, ActiveRun>();
+  private readonly inFlightApprovals = new Set<string>();
   private readonly listeners = new Map<string, Set<ChatEventListener>>();
   private readonly cancelGraceMs: number;
+  private readonly maxIdleSessions: number;
+  private readonly idleSessionTtlMs: number;
+  private readonly idleEvictionIntervalMs: number;
+  private idleEvictionTimer?: ReturnType<typeof setInterval>;
   private stopped = false;
 
   constructor(
@@ -73,6 +85,15 @@ export class ChatRuntime {
     options?: ChatRuntimeOptions,
   ) {
     this.cancelGraceMs = options?.cancelGraceMs ?? 10_000;
+    this.maxIdleSessions = Math.max(
+      0,
+      Math.floor(options?.maxIdleSessions ?? DEFAULT_MAX_IDLE_SESSIONS),
+    );
+    this.idleSessionTtlMs =
+      options?.idleSessionTtlMs ?? DEFAULT_IDLE_SESSION_TTL_MS;
+    this.idleEvictionIntervalMs =
+      options?.idleEvictionIntervalMs ??
+      Math.min(60_000, Math.max(10, Math.floor(this.idleSessionTtlMs / 2)));
   }
 
   start(): void {
@@ -127,6 +148,83 @@ export class ChatRuntime {
     return event;
   }
 
+  private emitEphemeral(
+    conversationId: string,
+    type: string,
+    payload: Record<string, unknown>,
+  ): ChatEventRecord {
+    const event: ChatEventRecord = {
+      conversationId,
+      seq: this.storage.allocateEphemeralSeq(conversationId),
+      type,
+      payload,
+      createdAt: new Date().toISOString(),
+    };
+    this.publish(event);
+    return event;
+  }
+
+  private touchSession(conversationId: string): void {
+    if (!this.sessions.has(conversationId)) return;
+    this.sessionLastUsedAt.delete(conversationId);
+    this.sessionLastUsedAt.set(conversationId, Date.now());
+  }
+
+  private startIdleEvictionTimer(): void {
+    if (
+      this.idleEvictionTimer ||
+      this.stopped ||
+      !Number.isFinite(this.idleSessionTtlMs) ||
+      this.idleSessionTtlMs <= 0
+    ) {
+      return;
+    }
+    this.idleEvictionTimer = setInterval(() => {
+      if (this.stopped) return;
+      this.evictIdleSessions();
+    }, this.idleEvictionIntervalMs);
+    this.idleEvictionTimer.unref?.();
+  }
+
+  private evictIdleSessions(excludeConversationId?: string): void {
+    const now = Date.now();
+    const evictable: Array<{ id: string; lastUsedAt: number }> = [];
+
+    for (const [id, lastUsedAt] of this.sessionLastUsedAt.entries()) {
+      if (id === excludeConversationId) continue;
+      if (!this.sessions.has(id)) {
+        this.sessionLastUsedAt.delete(id);
+        continue;
+      }
+      if (this.activeRuns.has(id)) continue;
+      const conv = this.storage.getConversation(id);
+      if (conv && !conv.resumeToken && conv.tipTurnId !== null) {
+        continue;
+      }
+      if (
+        Number.isFinite(this.idleSessionTtlMs) &&
+        this.idleSessionTtlMs > 0 &&
+        now - lastUsedAt >= this.idleSessionTtlMs
+      ) {
+        void this.evictSession(id);
+        continue;
+      }
+      evictable.push({ id, lastUsedAt });
+    }
+
+    const excludeCountsAsIdle =
+      excludeConversationId !== undefined &&
+      this.sessions.has(excludeConversationId) &&
+      !this.activeRuns.has(excludeConversationId);
+    const totalIdle = evictable.length + (excludeCountsAsIdle ? 1 : 0);
+    const excess = totalIdle - this.maxIdleSessions;
+    if (excess > 0) {
+      for (let i = 0; i < Math.min(excess, evictable.length); i++) {
+        void this.evictSession(evictable[i].id);
+      }
+    }
+  }
+
   private emitConfigOptionsIfChanged(
     conversationId: string,
     configOptions: SessionConfigOption[],
@@ -165,7 +263,10 @@ export class ChatRuntime {
       messages: this.storage.listMessages(conversationId),
       activeTurn: this.storage.getActiveTurn(conversationId) ?? null,
       pendingApprovals: this.storage.listPendingApprovals(conversationId),
-      latestSeq: conversation.latestSeq,
+      latestSeq: Math.max(
+        conversation.latestSeq,
+        this.storage.getEffectiveLatestSeq(conversationId),
+      ),
       streamingText: activeRun?.accumulatedText ?? '',
       toolStatuses: activeRun ? [...activeRun.toolStatuses] : [],
       configOptions,
@@ -177,10 +278,9 @@ export class ChatRuntime {
   ): Promise<ConversationSnapshot | undefined> {
     const conv = this.storage.getConversation(conversationId);
     if (!conv) return undefined;
-    if (
-      conv.sessionState !== 'session_lost' &&
-      !this.sessions.has(conversationId)
-    ) {
+    if (this.sessions.has(conversationId)) {
+      this.touchSession(conversationId);
+    } else if (conv.sessionState !== 'session_lost') {
       try {
         await this.ensureSession(conv);
       } catch (error) {
@@ -268,12 +368,24 @@ export class ChatRuntime {
       return admitted;
     }
 
-    if (conv.title === 'New chat') {
-      this.storage.updateConversationTitle(conv.id, deriveTitle(input.text));
-    }
-
     this.publish(admitted.messageEvent);
     this.publish(admitted.turnEvent);
+
+    if (conv.title === 'New chat') {
+      const nextTitle = deriveTitle(input.text);
+      if (nextTitle !== conv.title) {
+        const updated = this.storage.updateConversationTitle(
+          conv.id,
+          nextTitle,
+        );
+        if (updated) {
+          this.emitAndPersist(conv.id, 'conversation.updated', {
+            conversation: updated,
+            title: updated.title,
+          });
+        }
+      }
+    }
 
     void this.executeTurn(conv.id, admitted.turn.id, input.text).catch(
       (error) => {
@@ -291,7 +403,10 @@ export class ChatRuntime {
     conversation: ConversationRecord,
   ): Promise<AgentSession> {
     const cached = this.sessions.get(conversation.id);
-    if (cached) return cached;
+    if (cached) {
+      this.touchSession(conversation.id);
+      return cached;
+    }
 
     const inflight = this.openingSessions.get(conversation.id);
     if (inflight) return inflight;
@@ -362,6 +477,9 @@ export class ChatRuntime {
       }
 
       this.sessions.set(current.id, session);
+      this.touchSession(current.id);
+      this.startIdleEvictionTimer();
+      this.evictIdleSessions(current.id);
       const initialConfig = session.getConfigOptions?.() ?? [];
       this.lastEmittedConfig.set(current.id, JSON.stringify(initialConfig));
 
@@ -394,8 +512,12 @@ export class ChatRuntime {
       });
       return session;
     } catch (error) {
+      const isPermanentSessionLoss =
+        error instanceof ProviderError &&
+        (error.code === 'context_unavailable' || error.code === 'unsupported');
       if (
         request.start === 'resume' &&
+        isPermanentSessionLoss &&
         this.storage.getConversation(current.id)
       ) {
         this.storage.updateSessionBinding(current.id, {
@@ -420,6 +542,7 @@ export class ChatRuntime {
       }
     }
     this.lastEmittedConfig.delete(conversationId);
+    this.sessionLastUsedAt.delete(conversationId);
     const session = this.sessions.get(conversationId);
     if (!session) return;
     this.sessions.delete(conversationId);
@@ -471,6 +594,8 @@ export class ChatRuntime {
           ? { resumeToken: outcome.resumeToken }
           : {}),
       });
+      this.touchSession(run.conversationId);
+      this.evictIdleSessions(run.conversationId);
     } else {
       const conv = this.storage.getConversation(run.conversationId);
       if (
@@ -534,7 +659,7 @@ export class ChatRuntime {
         switch (event.type) {
           case 'text.delta': {
             run.accumulatedText += event.text;
-            this.emitAndPersist(conversationId, 'turn.delta', {
+            this.emitEphemeral(conversationId, 'turn.delta', {
               turnId,
               text: event.text,
             });
@@ -681,37 +806,62 @@ export class ChatRuntime {
     approvalId: string,
     choice: string,
   ): Promise<DecideApprovalResult> {
-    const result = this.storage.decideApproval(approvalId, choice);
-    if (result.kind !== 'decided') {
-      return result;
+    const existing = this.storage.getApproval(approvalId);
+    if (!existing) return { kind: 'not_found' };
+    if (existing.status !== 'pending') {
+      return { kind: 'already_resolved', approval: existing };
     }
-    this.publish(result.event);
-    const session = this.sessions.get(result.approval.conversationId);
-    if (session?.decide) {
-      try {
-        await session.decide({
-          turnId: result.approval.turnId,
-          requestId: result.approval.requestId,
-          choice,
-        });
-      } catch (error) {
-        this.logger.warn('Provider decide threw', {
-          approvalId,
-          error: error instanceof Error ? error.message : String(error),
-        });
+    if (!existing.choices.includes(choice)) {
+      return { kind: 'invalid_option', approval: existing };
+    }
+    if (this.inFlightApprovals.has(approvalId)) {
+      throw new ProviderError(
+        'conflict',
+        'Approval decision is already in progress.',
+      );
+    }
+
+    this.inFlightApprovals.add(approvalId);
+    try {
+      const session = this.sessions.get(existing.conversationId);
+      if (session?.decide) {
+        try {
+          await session.decide({
+            turnId: existing.turnId,
+            requestId: existing.requestId,
+            choice,
+          });
+        } catch (error) {
+          this.logger.warn('Provider decide threw', {
+            approvalId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        }
       }
+      const result = this.storage.decideApproval(approvalId, choice);
+      if (result.kind === 'decided') {
+        this.publish(result.event);
+      }
+      return result;
+    } finally {
+      this.inFlightApprovals.delete(approvalId);
     }
-    return result;
   }
 
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    if (this.idleEvictionTimer) {
+      clearInterval(this.idleEvictionTimer);
+      this.idleEvictionTimer = undefined;
+    }
     for (const run of this.activeRuns.values()) {
       if (run.cancelTimer) clearTimeout(run.cancelTimer);
       run.abortController.abort();
     }
     this.activeRuns.clear();
+    this.inFlightApprovals.clear();
     for (const unsub of this.configUnsubscribers.values()) {
       try {
         unsub();
@@ -721,6 +871,7 @@ export class ChatRuntime {
     }
     this.configUnsubscribers.clear();
     this.lastEmittedConfig.clear();
+    this.sessionLastUsedAt.clear();
     this.openingSessions.clear();
     const closeAll = Array.from(this.sessions.values()).map((session) =>
       session.close().catch(() => {}),

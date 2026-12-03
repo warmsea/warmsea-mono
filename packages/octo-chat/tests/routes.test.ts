@@ -644,4 +644,190 @@ describe('createChatPlugin routes', () => {
       await plugin.stop?.();
     }
   });
+
+  it('falls back to conversation.snapshot on SSE replay when missed events exceed maxReplayEvents and surfaces approval errors', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'octo-chat-snapshot-apr-'));
+    tempDirs.push(dir);
+    let releaseApproval: (() => void) | undefined;
+
+    const approvalProvider: AgentProvider = {
+      async describe() {
+        return { ...caps, approvals: true };
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        return {
+          binding: { branch: req.branch, tip: null, resumeToken: 'tok-sa' },
+          capabilities: { ...caps, approvals: true },
+          async *prompt(request: PromptRequest): AsyncIterable<TurnEvent> {
+            if (request.input === 'ask') {
+              yield {
+                type: 'approval.requested',
+                requestId: 'apr-http-1',
+                action: 'Run rm',
+                choices: ['allow', 'deny'],
+              };
+              await new Promise<void>((r) => {
+                releaseApproval = r;
+              });
+            }
+            yield { type: 'text.delta', text: 'done' };
+            yield { type: 'completed', resumeToken: 'tok-sa' };
+          },
+          async decide() {
+            throw new ProviderError('upstream_failure', 'Bridge disconnected');
+          },
+          async cancel() {
+            releaseApproval?.();
+          },
+          async close() {
+            releaseApproval?.();
+          },
+        };
+      },
+    };
+
+    const plugin = createChatPlugin(
+      {
+        dataDir: dir,
+        logger: { info() {}, warn() {}, error() {} },
+        providers: {
+          async list() {
+            return [
+              {
+                id: 'apr',
+                label: 'Apr',
+                capabilities: { ...caps, approvals: true },
+                available: true,
+              },
+            ];
+          },
+          get(id) {
+            return id === 'apr' ? approvalProvider : undefined;
+          },
+          async getDescriptor(id) {
+            return id === 'apr'
+              ? {
+                  id: 'apr',
+                  label: 'Apr',
+                  capabilities: { ...caps, approvals: true },
+                  available: true,
+                }
+              : undefined;
+          },
+        },
+      },
+      { maxReplayEvents: 2 },
+    );
+    await plugin.start?.();
+    try {
+      const findRoute = (method: string, pattern: string) => {
+        const route = plugin.routes.find(
+          (r) => r.method === method && r.pattern === pattern,
+        );
+        if (!route) throw new Error(`Missing route ${method} ${pattern}`);
+        return route;
+      };
+
+      const createRes = (await findRoute('POST', '/conversations').handle(
+        makeReq({
+          method: 'POST',
+          path: '/conversations',
+          body: { providerId: 'apr' },
+        }),
+      )) as HostJsonResponse;
+      const convId = (createRes.body as { conversation: { id: string } })
+        .conversation.id;
+
+      // Submit a turn that requests approval
+      await findRoute('POST', '/conversations/:id/turns').handle(
+        makeReq({
+          method: 'POST',
+          path: `/conversations/${convId}/turns`,
+          params: { id: convId },
+          body: { text: 'ask', clientRequestId: 'req-ask' },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 40));
+
+      const detailRes = (await findRoute('GET', '/conversations/:id').handle(
+        makeReq({
+          method: 'GET',
+          path: `/conversations/${convId}`,
+          params: { id: convId },
+        }),
+      )) as HostJsonResponse;
+      const approvals = (
+        detailRes.body as { pendingApprovals: Array<{ id: string }> }
+      ).pendingApprovals;
+      expect(approvals).toHaveLength(1);
+
+      // POST /approvals/:approvalId/decision returns 502 on provider error, not 200
+      const decideRes = (await findRoute(
+        'POST',
+        '/approvals/:approvalId/decision',
+      ).handle(
+        makeReq({
+          method: 'POST',
+          path: `/approvals/${approvals[0].id}/decision`,
+          params: { approvalId: approvals[0].id },
+          body: { choice: 'allow' },
+        }),
+      )) as HostJsonResponse;
+      expect(decideRes.status).toBe(502);
+      expect((decideRes.body as { error: string }).error).toBe(
+        'upstream_failure',
+      );
+
+      // Approval remains pending
+      const afterFail = (await findRoute('GET', '/conversations/:id').handle(
+        makeReq({
+          method: 'GET',
+          path: `/conversations/${convId}`,
+          params: { id: convId },
+        }),
+      )) as HostJsonResponse;
+      expect(
+        (afterFail.body as { pendingApprovals: Array<{ id: string }> })
+          .pendingApprovals,
+      ).toHaveLength(1);
+
+      // SSE replay with afterSeq=0 exceeds maxReplayEvents=2 -> emits conversation.snapshot
+      const sseRes = (await findRoute(
+        'GET',
+        '/conversations/:id/events',
+      ).handle(
+        makeReq({
+          method: 'GET',
+          path: `/conversations/${convId}/events`,
+          params: { id: convId },
+          query: { afterSeq: '0' },
+        }),
+      )) as HostSseResponse;
+      const replayed: HostSseEvent[] = [];
+      let closeSse: (() => void) | undefined;
+      await sseRes.stream({
+        send(ev) {
+          replayed.push(ev);
+        },
+        comment() {},
+        close() {},
+        onClose(cb) {
+          closeSse = cb;
+        },
+      });
+      closeSse?.();
+
+      expect(replayed).toHaveLength(1);
+      expect(replayed[0].event).toBe('conversation.snapshot');
+      expect(
+        (
+          replayed[0].data as {
+            payload: { snapshot: { conversation: { id: string } } };
+          }
+        ).payload.snapshot.conversation.id,
+      ).toBe(convId);
+    } finally {
+      await plugin.stop?.();
+    }
+  });
 });
