@@ -47,6 +47,7 @@
     "check:local": "node scripts/check-workspace.mjs local",
     "check:integration": "node scripts/check-workspace.mjs integration",
     "test:browser": "playwright test",
+    "test:storybook": "playwright test --config playwright.storybook.config.ts",
     "test:package": "bun tests/package/check.mjs",
     "storybook": "storybook dev --host 127.0.0.1 --no-open --ci",
     "build:storybook": "node scripts/check-workspace.mjs artifact-build",

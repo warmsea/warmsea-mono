@@ -1,0 +1,115 @@
+import { expect, test } from '@playwright/test';
+
+interface StorybookIndexEntry {
+  id: string;
+  title: string;
+  name: string;
+  type: 'story' | 'docs';
+}
+
+interface StorybookIndex {
+  entries: Record<string, StorybookIndexEntry>;
+}
+
+test('every Storybook entry renders without console, Vue, page, or Storybook errors', async ({
+  page,
+  request,
+}) => {
+  const response = await request.get('/index.json');
+  expect(response.ok()).toBe(true);
+  const index = (await response.json()) as StorybookIndex;
+  const entries = Object.values(index.entries);
+  expect(entries.length).toBeGreaterThan(0);
+
+  const failures: string[] = [];
+
+  for (const entry of entries) {
+    const errors: string[] = [];
+    const onConsole = (message: { type: () => string; text: () => string }) => {
+      const type = message.type();
+      const text = message.text();
+      if (type === 'error') {
+        errors.push(`console.error: ${text}`);
+      } else if (type === 'warning' && text.includes('[Vue warn]')) {
+        errors.push(`vue-warning: ${text}`);
+      }
+    };
+    const onPageError = (error: Error) => {
+      errors.push(`pageerror: ${error.message}`);
+    };
+
+    page.on('console', onConsole);
+    page.on('pageerror', onPageError);
+
+    try {
+      const url = `/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=${encodeURIComponent(entry.type)}`;
+      await page.goto(url, { waitUntil: 'load' });
+
+      const rootSelector =
+        entry.type === 'docs' ? '#storybook-docs' : '#storybook-root';
+
+      await page.waitForFunction(
+        (selector) => {
+          const body = document.body;
+          if (body.classList.contains('sb-show-errordisplay')) return true;
+          const root = document.querySelector(selector);
+          if (!root) return false;
+          return (
+            root.children.length > 0 &&
+            (root.textContent?.trim().length ?? 0) > 0
+          );
+        },
+        rootSelector,
+        { timeout: 10_000 },
+      );
+
+      const errorBanner = await page.evaluate(() => {
+        if (!document.body.classList.contains('sb-show-errordisplay')) {
+          return null;
+        }
+        const message =
+          document.querySelector('#error-message')?.textContent?.trim() ?? '';
+        const stack =
+          document.querySelector('#error-stack')?.textContent?.trim() ?? '';
+        return (
+          [message, stack].filter(Boolean).join('\n') ||
+          'Storybook error display visible'
+        );
+      });
+
+      if (errorBanner) {
+        errors.push(`storybook-error: ${errorBanner}`);
+      }
+
+      const hasContent = await page.evaluate((selector) => {
+        const root = document.querySelector(selector);
+        return Boolean(
+          root &&
+          root.children.length > 0 &&
+          (root.textContent?.trim().length ?? 0) > 0,
+        );
+      }, rootSelector);
+
+      if (!hasContent) {
+        errors.push(`empty-render: ${rootSelector} had no rendered content`);
+      }
+    } catch (error) {
+      errors.push(
+        `navigation-or-render-error: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      page.off('console', onConsole);
+      page.off('pageerror', onPageError);
+    }
+
+    if (errors.length > 0) {
+      failures.push(
+        `${entry.id} (${entry.title} / ${entry.name}):\n  - ${errors.join('\n  - ')}`,
+      );
+    }
+  }
+
+  expect(failures, `Storybook smoke failures:\n${failures.join('\n')}`).toEqual(
+    [],
+  );
+});

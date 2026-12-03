@@ -75,9 +75,10 @@ Vitest uses jsdom except Node-annotated tooling
 tests; controlled state/events/descriptions are unit assertions, not layout,
 native focus/keyboard/IME, token resolution or visual evidence.
 Then use root `bun run check:affected --base <trusted-ref> --explain` under the
-layered policy. Owner `check:integration` adds Chromium to `check:code`, which covers
-all units, packed exports/declarations/CSS and static Storybook.
-`check` and `check:ci` add Chromium, Firefox and WebKit browser checks.
+layered policy. Owner `check:integration` adds Chromium browser and Storybook smoke checks to
+`check:code`, which covers all units, packed exports/declarations/CSS and static
+Storybook. `check` and `check:ci` add Chromium, Firefox and WebKit browser
+checks plus the Storybook smoke check (`test:storybook`).
 `ci:setup` prepares browser assets; routine checks need no credentials.
 Root policy defines when complete acceptance is required and prohibits duplicate
 full-test/full-check runs. Prepared types/tests require fresh invocation evidence;
@@ -128,7 +129,8 @@ preview. Automated tests bind OS-assigned loopback ports and never reuse existin
 services. Reports, results, Vite cache and static Storybook stay in `.artifacts`.
 These retained artifacts have no automatic expiry; they remain until manual
 cleanup. Browser runs isolate `report`, `results` and `vite-cache` in
-`.artifacts\browser\<run-id>`. To clean one completed run, confirm the exact
+`.artifacts\browser\<run-id>`, and Storybook smoke runs isolate `report` and
+`results` in `.artifacts\storybook\<run-id>`. To clean one completed run, confirm the exact
 `RUN_ID` and server `PID` from your own test-server output, confirm that run and
 its server/writers have stopped, then manually remove only that exact run directory.
 Never remove another user's run directory or lock. The manual `.artifacts\vite-cache`
