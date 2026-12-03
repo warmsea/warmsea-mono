@@ -239,7 +239,7 @@ function handleDecide(choiceValue: string) {
 .wui-approval-card__resolution {
   margin: 0;
   font-size: var(--wui-font-size-control-small);
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
   overflow-wrap: anywhere;
 }
 

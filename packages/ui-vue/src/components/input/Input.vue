@@ -284,7 +284,7 @@ onUnmounted(() => observer?.disconnect());
 }
 
 .wui-input__native::placeholder {
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
   opacity: 1;
 }
 

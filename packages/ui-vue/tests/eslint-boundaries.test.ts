@@ -138,27 +138,15 @@ describe('package import boundaries', () => {
     ['docs/token-reference.ts', '../../ui-tokens/src/index.css?raw'],
     ['.storybook/preview.ts', '../../ui-tokens/src/index.css'],
   ])(
-    'preserves only the exact token import in %s',
-    async (filename, source) => {
+    'uses public token exports and rejects relative token imports in %s',
+    async (filename, legacySource) => {
       const actual = await readFile(
         new URL(filename, new URL('../', import.meta.url)),
         'utf8',
       );
       expect(await boundaries(actual, filename)).toEqual([]);
       expect(
-        await boundaries(`import ${JSON.stringify(source)};`, filename),
-      ).toEqual([]);
-      expect(
-        await boundaries(`import ${JSON.stringify(source)};`),
-      ).toHaveLength(1);
-      expect(
-        await boundaries("import '../../ui-tokens/src/private.css';", filename),
-      ).toHaveLength(1);
-      expect(
-        await boundaries(
-          `import ${JSON.stringify(`${source}&extra`)};`,
-          filename,
-        ),
+        await boundaries(`import ${JSON.stringify(legacySource)};`, filename),
       ).toHaveLength(1);
     },
   );

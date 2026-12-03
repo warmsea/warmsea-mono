@@ -8,12 +8,17 @@
 - Keep tokens framework-independent, CSS-only and prefixed `--wui-`.
 - Never depend on ui-ai, directly or transitively, including tools, demos,
   documentation and development dependencies.
-- Prefer installed Roboto, then Segoe UI, system-ui and sans-serif.
+- Prefer installed Roboto, then Segoe UI, system-ui and sans-serif for
+  `--wui-font-family`, and `ui-monospace`, Cascadia Mono, Segoe UI Mono, Menlo,
+  Consolas and monospace for `--wui-font-family-mono`.
   Specify names only: no font assets, font loading, CDN imports or @font-face.
 - Keep the ocean primary default `#007fa3`, warm persimmon accent `#c9481a`,
   and preserve deliberate consumer overrides. Use M3 as a design reference where
   applicable.
-- Keep default text, disabled text and disabled surfaces neutral, not brand-tinted.
+- Keep default text, muted text, disabled text and disabled surfaces neutral,
+  not brand-tinted. Muted text (`--wui-color-text-muted`) is for active readable
+  secondary text/icons and must meet WCAG 2.1 AA (≥4.5:1) on default and subtle
+  surfaces; keep `--wui-color-disabled-text` for actual disabled states.
 - Use `--wui-color-error` for error text and invalid boundaries; retain scoped
   overrides and check contrast against the local surface.
 - Do not style body, native elements or consumer classes here.

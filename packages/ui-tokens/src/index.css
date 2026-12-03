@@ -6,6 +6,7 @@
   --wui-color-surface: #ffffff;
   --wui-color-surface-subtle: #f3fbfd;
   --wui-color-text: #262626;
+  --wui-color-text-muted: #595959;
   --wui-color-border: #5a7f8c;
   --wui-color-focus: #005f7a;
   --wui-color-error: #b91c1c;
@@ -91,12 +92,29 @@
     var(--wui-color-text) 8%,
     transparent
   );
+  --wui-color-border-subtle: color-mix(
+    in srgb,
+    var(--wui-color-border) 25%,
+    var(--wui-color-surface)
+  );
+  --wui-color-backdrop: color-mix(
+    in srgb,
+    var(--wui-color-text) 35%,
+    transparent
+  );
+  --wui-color-shadow: color-mix(
+    in srgb,
+    var(--wui-color-text) 12%,
+    transparent
+  );
   --wui-space-1: 0.25rem;
   --wui-space-2: 0.5rem;
   --wui-space-3: 0.75rem;
   --wui-space-4: 1rem;
   --wui-space-5: 1.25rem;
   --wui-font-family: 'Roboto', 'Segoe UI', system-ui, sans-serif;
+  --wui-font-family-mono:
+    ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
   --wui-font-size: 1rem;
   --wui-font-size-control: 0.875rem;
   --wui-font-size-control-small: 0.75rem;

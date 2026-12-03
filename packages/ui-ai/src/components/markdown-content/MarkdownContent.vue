@@ -241,8 +241,7 @@ const MarkdownTree = defineComponent({
   border-radius: var(--wui-radius-control-small);
   background: var(--wui-color-surface-active);
   color: var(--wui-color-text);
-  font-family:
-    ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+  font-family: var(--wui-font-family-mono);
   font-size: var(--wui-font-size-control);
   overflow-wrap: break-word;
 }
@@ -269,8 +268,7 @@ const MarkdownTree = defineComponent({
 
 .wui-markdown-content__code-language {
   color: var(--wui-color-text);
-  font-family:
-    ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+  font-family: var(--wui-font-family-mono);
   font-size: var(--wui-font-size-control-small);
   font-weight: var(--wui-font-weight-semibold);
   line-height: var(--wui-line-height-control);
@@ -285,8 +283,7 @@ const MarkdownTree = defineComponent({
   max-inline-size: 100%;
   overflow-x: auto;
   color: var(--wui-color-text);
-  font-family:
-    ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+  font-family: var(--wui-font-family-mono);
   font-size: var(--wui-font-size-control);
   line-height: var(--wui-line-height-control);
   overflow-wrap: normal;

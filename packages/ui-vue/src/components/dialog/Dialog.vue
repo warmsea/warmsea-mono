@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 .wui-dialog::backdrop {
-  background: color-mix(in srgb, var(--wui-color-text) 35%, transparent);
+  background: var(--wui-color-backdrop);
 }
 .wui-dialog__body {
   margin-block-start: var(--wui-space-4);

@@ -59,7 +59,7 @@
 
 .wui-story-demo-label {
   margin: 0;
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
   font-size: var(--wui-font-size-control-small);
   font-weight: var(--wui-font-weight-semibold);
   line-height: var(--wui-line-height-control);
@@ -68,7 +68,7 @@
 }
 
 .wui-story-demo-status {
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
   font-size: var(--wui-font-size-control);
   line-height: var(--wui-line-height-control);
 }
@@ -81,8 +81,7 @@
   border-radius: var(--wui-radius-control);
   background: var(--wui-color-surface-subtle);
   color: var(--wui-color-text);
-  font-family:
-    ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+  font-family: var(--wui-font-family-mono);
   font-size: var(--wui-font-size-control-small);
   line-height: var(--wui-line-height-control);
   overflow-x: auto;

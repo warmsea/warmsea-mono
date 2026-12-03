@@ -427,7 +427,7 @@ test(
       'rgb(159, 18, 57)',
     );
     expect(await renderedRgb(outer.getByRole('link').first(), 'color')).toEqual(
-      [99, 99, 99],
+      [89, 89, 89],
     );
   },
 );
