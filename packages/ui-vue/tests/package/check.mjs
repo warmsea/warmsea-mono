@@ -38,7 +38,8 @@ export function checkArchive(files, name, tokenVersion) {
       'package/dist/style.css',
       'package/package.json',
     ]);
-    assert.match(content('dist/style.css'), /--wui-color-primary:\s*#0f766e/);
+    assert.match(content('dist/style.css'), /--wui-color-primary:\s*#007fa3/);
+    assert.match(content('dist/style.css'), /--wui-color-accent:\s*#c9481a/);
   } else {
     assert.equal(name, '@warmsea/ui-vue');
     assert.deepEqual(manifest.exports, {

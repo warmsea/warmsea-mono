@@ -47,9 +47,9 @@ test(
     await expect(button).toHaveCSS('background-color', 'rgb(17, 34, 51)');
     const sibling = page.getByTestId('counter');
     await sibling.hover();
-    expect(await backgroundRgb(sibling)).toEqual([13, 104, 97]);
+    expect(await backgroundRgb(sibling)).toEqual([0, 112, 143]);
     await page.mouse.down();
-    expect(await backgroundRgb(sibling)).toEqual([11, 90, 84]);
+    expect(await backgroundRgb(sibling)).toEqual([0, 97, 124]);
     await page.mouse.up();
   },
 );
@@ -63,9 +63,9 @@ test(
     );
     const button = page.locator('#matrix .wui-button--outlined:enabled');
     await button.hover();
-    expect(await backgroundRgb(button)).toEqual([240, 253, 250]);
+    expect(await backgroundRgb(button)).toEqual([243, 251, 253]);
     await page.mouse.down();
-    expect(await backgroundRgb(button)).toEqual([221, 233, 230]);
+    expect(await backgroundRgb(button)).toEqual([224, 231, 233]);
     await page.mouse.up();
     await button.evaluate((element) => {
       element.style.setProperty('--wui-color-surface-subtle-active', '#ddeeff');
@@ -168,7 +168,7 @@ test(
     ]);
     await page.getByLabel('Palette', { exact: true }).selectOption('ocean');
     await button.hover();
-    expect(await backgroundRgb(button)).toEqual([13, 104, 97]);
+    expect(await backgroundRgb(button)).toEqual([0, 112, 143]);
   },
 );
 
@@ -181,11 +181,11 @@ test(
     );
     const button = page.getByTestId('brand-default');
     await expect(button).toHaveCSS('color', 'rgb(38, 38, 38)');
-    expect(await backgroundRgb(button)).toEqual([226, 239, 238]);
+    expect(await backgroundRgb(button)).toEqual([224, 240, 244]);
     await button.focus();
     await expect(button).toHaveCSS('outline-style', 'solid');
     await button.hover();
-    expect(await backgroundRgb(button)).toEqual([207, 228, 226]);
+    expect(await backgroundRgb(button)).toEqual([204, 229, 237]);
     expect(
       (
         await new AxeBuilder({ page })
@@ -194,7 +194,7 @@ test(
       ).violations,
     ).toEqual([]);
     await page.mouse.down();
-    expect(await backgroundRgb(button)).toEqual([188, 217, 214]);
+    expect(await backgroundRgb(button)).toEqual([184, 219, 229]);
     expect(
       (
         await new AxeBuilder({ page })

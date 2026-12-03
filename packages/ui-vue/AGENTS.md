@@ -10,8 +10,9 @@
   own generic runtime and gate policy; this guide retains implementation/authoring restrictions.
 - Keep package-specific tools, dependencies, test environments, fixture servers
   and documentation here; root policy must not know this package's contents.
-- Public classes use `wui-`; CSS variables use `--wui-*`. Preserve warm ocean teal
-  `#0f766e` as the default and deliberate consumer overrides. Use M3 as reference.
+- Public classes use `wui-`; CSS variables use `--wui-*`. Preserve ocean blue
+  `#007fa3` as the default primary, warm persimmon `#c9481a` as the default
+  accent, and deliberate consumer overrides. Use M3 as reference.
 - Menu, AppBar, Button, Dialog, Heading, Input, Select, Text, Textarea and Tooltip are approved components. Do not add a theme/configuration
   workspace, UI runtime dependency, breaking API or publishing automation.
 - Use native elements and `<script setup lang="ts">`; keep public props exported.

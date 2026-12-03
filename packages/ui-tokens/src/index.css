@@ -1,11 +1,13 @@
 :root {
-  --wui-color-primary: #0f766e;
+  --wui-color-primary: #007fa3;
   --wui-color-on-primary: #ffffff;
+  --wui-color-accent: #c9481a;
+  --wui-color-on-accent: #ffffff;
   --wui-color-surface: #ffffff;
-  --wui-color-surface-subtle: #f0fdfa;
+  --wui-color-surface-subtle: #f3fbfd;
   --wui-color-text: #262626;
-  --wui-color-border: #5f827e;
-  --wui-color-focus: #115e59;
+  --wui-color-border: #5a7f8c;
+  --wui-color-focus: #005f7a;
   --wui-color-error: #b91c1c;
   --wui-color-disabled-surface: #e5e5e5;
   --wui-color-disabled-text: #666666;
@@ -32,6 +34,31 @@
   --wui-color-primary-container-active: color-mix(
     in srgb,
     var(--wui-color-primary) 28%,
+    var(--wui-color-surface)
+  );
+  --wui-color-accent-hover: color-mix(
+    in srgb,
+    var(--wui-color-accent),
+    black 12%
+  );
+  --wui-color-accent-active: color-mix(
+    in srgb,
+    var(--wui-color-accent),
+    black 24%
+  );
+  --wui-color-accent-container: color-mix(
+    in srgb,
+    var(--wui-color-accent) 12%,
+    var(--wui-color-surface)
+  );
+  --wui-color-accent-container-hover: color-mix(
+    in srgb,
+    var(--wui-color-accent) 20%,
+    var(--wui-color-surface)
+  );
+  --wui-color-accent-container-active: color-mix(
+    in srgb,
+    var(--wui-color-accent) 28%,
     var(--wui-color-surface)
   );
   --wui-color-surface-subtle-active: color-mix(
