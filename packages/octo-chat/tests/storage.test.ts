@@ -201,4 +201,52 @@ describe('ChatStorage', () => {
       reopened.close();
     }
   });
+
+  it('bounds listEventsAfter with LIMIT, keeps persisted seq above ephemeral seq, and prunes turn.delta on turn completion', () => {
+    const { storage } = createTempStorage();
+    try {
+      const conv = storage.createConversation({ providerId: 'copilot' });
+      const admitted = storage.admitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'req-prune',
+        text: 'Prune deltas',
+      });
+      if (admitted.kind !== 'created') throw new Error('expected created');
+
+      // Simulate legacy/persisted turn.delta rows
+      storage.appendEvent(conv.id, 'turn.delta', { text: 'a' });
+      storage.appendEvent(conv.id, 'turn.delta', { text: 'b' });
+      storage.appendEvent(conv.id, 'turn.delta', { text: 'c' });
+
+      // Ephemeral seq advances above persisted seq without writing to SQLite
+      const eph1 = storage.allocateEphemeralSeq(conv.id);
+      const eph2 = storage.allocateEphemeralSeq(conv.id);
+      expect(eph1).toBe(6);
+      expect(eph2).toBe(7);
+
+      // listEventsAfter respects limit
+      const limited = storage.listEventsAfter(conv.id, 0, 2);
+      expect(limited).toHaveLength(2);
+      expect(limited.map((e) => e.seq)).toEqual([1, 2]);
+
+      // Completing the turn persists events strictly above ephemeral seq and prunes turn.delta rows
+      const completed = storage.completeTurn(admitted.turn.id, {
+        status: 'completed',
+        assistantText: 'abc',
+      });
+      expect(completed.messageEvent?.seq).toBe(8);
+      expect(completed.turnEvent.seq).toBe(9);
+
+      const remaining = storage.listEventsAfter(conv.id, 0, 100);
+      expect(remaining.some((e) => e.type === 'turn.delta')).toBe(false);
+      expect(remaining.map((e) => e.type)).toEqual([
+        'message.created',
+        'turn.started',
+        'message.created',
+        'turn.completed',
+      ]);
+    } finally {
+      storage.close();
+    }
+  });
 });

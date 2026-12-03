@@ -13,7 +13,7 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 - `POST /api/chat/conversations/:id/turns` — admit an idempotent turn.
 - `POST /api/chat/conversations/:id/turns/:turnId/cancel` — cancel an active turn.
 - `POST /api/chat/approvals/:approvalId/decision` — record a verbatim approval decision.
-- `GET /api/chat/conversations/:id/events` — SSE event stream with `Last-Event-ID` / `afterSeq` replay (including `session.state` and `session.config` events).
+- `GET /api/chat/conversations/:id/events` — SSE event stream with bounded `Last-Event-ID` / `afterSeq` replay (falling back to `conversation.snapshot` when missed events exceed the replay limit), ephemeral `turn.delta` streaming, and persisted lifecycle events (`session.state`, `session.config`, `conversation.updated`, etc.).
 
 ## Boundary
 

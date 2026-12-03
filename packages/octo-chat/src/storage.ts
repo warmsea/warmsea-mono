@@ -224,8 +224,11 @@ function mapEvent(row: EventRow): ChatEventRecord {
   };
 }
 
+export const DEFAULT_LIST_EVENTS_LIMIT = 500;
+
 export class ChatStorage {
   private readonly db: DatabaseSync;
+  private readonly ephemeralSeq = new Map<string, number>();
 
   constructor(dbPath: string) {
     if (dbPath !== ':memory:') {
@@ -333,14 +336,16 @@ export class ChatStorage {
     payload: Record<string, unknown>,
     createdAt: string,
   ): ChatEventRecord {
+    const floor = this.ephemeralSeq.get(conversationId) ?? 0;
     const row = this.db
       .prepare(
         `UPDATE conversations
-         SET latest_seq = latest_seq + 1, updated_at = ?
+         SET latest_seq = MAX(latest_seq, ?) + 1, updated_at = ?
          WHERE id = ?
          RETURNING latest_seq`,
       )
-      .get(createdAt, conversationId) as { latest_seq: number } | undefined;
+      .get(floor, createdAt, conversationId) as
+      { latest_seq: number } | undefined;
     if (!row) {
       throw new Error(`Conversation not found: ${conversationId}`);
     }
@@ -351,6 +356,7 @@ export class ChatStorage {
          VALUES (?, ?, ?, ?, ?)`,
       )
       .run(conversationId, seq, type, JSON.stringify(payload), createdAt);
+    this.ephemeralSeq.set(conversationId, seq);
     return {
       conversationId,
       seq,
@@ -358,6 +364,22 @@ export class ChatStorage {
       payload,
       createdAt,
     };
+  }
+
+  allocateEphemeralSeq(conversationId: string): number {
+    let current = this.ephemeralSeq.get(conversationId);
+    if (current === undefined) {
+      current = this.getConversation(conversationId)?.latestSeq ?? 0;
+    }
+    const next = current + 1;
+    this.ephemeralSeq.set(conversationId, next);
+    return next;
+  }
+
+  getEffectiveLatestSeq(conversationId: string): number {
+    const persisted = this.getConversation(conversationId)?.latestSeq ?? 0;
+    const ephemeral = this.ephemeralSeq.get(conversationId) ?? 0;
+    return Math.max(persisted, ephemeral);
   }
 
   journalMode(): string {
@@ -400,6 +422,7 @@ export class ChatStorage {
   }
 
   deleteConversation(id: string): boolean {
+    this.ephemeralSeq.delete(id);
     const result = this.db
       .prepare(`DELETE FROM conversations WHERE id = ?`)
       .run(id);
@@ -467,15 +490,30 @@ export class ChatStorage {
     );
   }
 
-  listEventsAfter(conversationId: string, afterSeq: number): ChatEventRecord[] {
+  listEventsAfter(
+    conversationId: string,
+    afterSeq: number,
+    limit: number = DEFAULT_LIST_EVENTS_LIMIT,
+  ): ChatEventRecord[] {
+    const safeLimit = Math.max(1, Math.floor(limit));
     const rows = this.db
       .prepare(
         `SELECT * FROM events
          WHERE conversation_id = ? AND seq > ?
-         ORDER BY seq ASC`,
+         ORDER BY seq ASC
+         LIMIT ?`,
       )
-      .all(conversationId, afterSeq) as unknown as EventRow[];
+      .all(conversationId, afterSeq, safeLimit) as unknown as EventRow[];
     return rows.map(mapEvent);
+  }
+
+  pruneDeltaEvents(conversationId: string): number {
+    const result = this.db
+      .prepare(
+        `DELETE FROM events WHERE conversation_id = ? AND type = 'turn.delta'`,
+      )
+      .run(conversationId);
+    return Number(result.changes);
   }
 
   listMessages(conversationId: string): MessageRecord[] {
@@ -712,6 +750,12 @@ export class ChatStorage {
         },
         now,
       );
+
+      this.db
+        .prepare(
+          `DELETE FROM events WHERE conversation_id = ? AND type = 'turn.delta'`,
+        )
+        .run(existing.conversationId);
 
       return {
         turn,

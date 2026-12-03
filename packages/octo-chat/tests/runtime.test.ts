@@ -16,7 +16,7 @@ import {
 } from '@warmsea/octo-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { HostLogger, HostProviderRegistry } from '../src/host.js';
-import { ChatRuntime } from '../src/runtime.js';
+import { ChatRuntime, type ChatRuntimeOptions } from '../src/runtime.js';
 import { ChatStorage } from '../src/storage.js';
 
 const tempDirs: string[] = [];
@@ -29,7 +29,7 @@ const silentLogger: HostLogger = {
 
 function createTestEnv(
   providersMap: Record<string, AgentProvider>,
-  options?: { cancelGraceMs?: number },
+  options?: ChatRuntimeOptions,
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'octo-chat-runtime-'));
   tempDirs.push(dir);
@@ -266,10 +266,10 @@ describe('ChatRuntime', () => {
       });
       if (admitted.kind !== 'created') throw new Error('expected created');
 
-      await waitFor(() =>
-        storage
-          .listEventsAfter(conv.id, 0)
-          .some((e) => e.type === 'turn.delta'),
+      await waitFor(
+        () =>
+          (runtime.getConversationSnapshot(conv.id)?.streamingText.length ??
+            0) > 0,
       );
 
       await runtime.cancelTurn(conv.id, admitted.turn.id);
@@ -331,10 +331,10 @@ describe('ChatRuntime', () => {
       });
       if (admitted.kind !== 'created') throw new Error('expected created');
 
-      await waitFor(() =>
-        storage
-          .listEventsAfter(conv.id, 0)
-          .some((e) => e.type === 'turn.delta'),
+      await waitFor(
+        () =>
+          (runtime.getConversationSnapshot(conv.id)?.streamingText.length ??
+            0) > 0,
       );
 
       await runtime.cancelTurn(conv.id, admitted.turn.id);
@@ -352,10 +352,10 @@ describe('ChatRuntime', () => {
         text: 'Delete while active',
       });
       if (admitted2.kind !== 'created') throw new Error('expected created');
-      await waitFor(() =>
-        storage
-          .listEventsAfter(conv2.id, 0)
-          .some((e) => e.type === 'turn.delta'),
+      await waitFor(
+        () =>
+          (runtime.getConversationSnapshot(conv2.id)?.streamingText.length ??
+            0) > 0,
       );
       await expect(runtime.deleteConversation(conv2.id)).resolves.toBe(true);
     } finally {
@@ -554,6 +554,375 @@ describe('ChatRuntime', () => {
       unsub();
       await runtime.deleteConversation(conv.id);
       expect(unsubCalls).toBe(1);
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('keeps turn.delta ephemeral in memory without writing delta rows to SQLite and preserves monotonic seqs', async () => {
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: baseCaps,
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'text.delta', text: 'chunk-1 ' };
+            yield { type: 'text.delta', text: 'chunk-2 ' };
+            yield { type: 'text.delta', text: 'chunk-3' };
+            yield { type: 'completed', resumeToken: 'tok-eph' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime, storage } = createTestEnv({ fake: provider });
+    try {
+      const conv = runtime.createConversation({ providerId: 'fake' });
+      const liveEvents: Array<{ seq: number; type: string }> = [];
+      const unsub = runtime.subscribe(conv.id, (ev) => {
+        liveEvents.push({ seq: ev.seq, type: ev.type });
+      });
+
+      const admitted = runtime.submitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'c-eph',
+        text: 'Stream many tokens',
+      });
+      if (admitted.kind !== 'created') throw new Error('expected created');
+
+      await waitFor(
+        () => storage.getTurn(admitted.turn.id)?.status === 'completed',
+      );
+      unsub();
+
+      // Live subscribers received all deltas with strictly increasing seqs
+      const deltaEvents = liveEvents.filter((e) => e.type === 'turn.delta');
+      expect(deltaEvents).toHaveLength(3);
+      for (let i = 1; i < liveEvents.length; i++) {
+        expect(liveEvents[i].seq).toBeGreaterThan(liveEvents[i - 1].seq);
+      }
+
+      // SQLite events table has zero turn.delta rows
+      const persisted = storage.listEventsAfter(conv.id, 0, 100);
+      expect(persisted.some((e) => e.type === 'turn.delta')).toBe(false);
+      expect(persisted.some((e) => e.type === 'turn.completed')).toBe(true);
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('does not mark session_lost on transient resume errors (auth_required / upstream_failure) and allows retry', async () => {
+    let attempt = 0;
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        attempt += 1;
+        if (req.start === 'resume' && attempt === 1) {
+          throw new ProviderError('auth_required', 'Sign in required');
+        }
+        if (req.start === 'resume' && attempt === 2) {
+          throw new ProviderError('upstream_failure', 'Startup timed out');
+        }
+        return {
+          binding: { branch: req.branch, tip: null, resumeToken: 'tok-ok' },
+          capabilities: baseCaps,
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'text.delta', text: 'Recovered!' };
+            yield { type: 'completed', resumeToken: 'tok-ok' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime, storage } = createTestEnv({ fake: provider });
+    try {
+      const conv = runtime.createConversation({ providerId: 'fake' });
+      storage.updateSessionBinding(conv.id, {
+        sessionState: 'ready',
+        tipTurnId: 'prev-1',
+        resumeToken: 'tok-ok',
+      });
+
+      // Attempt 1: auth_required -> turn fails, conversation remains ready
+      const t1 = runtime.submitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'c-auth',
+        text: 'Try 1',
+      });
+      if (t1.kind !== 'created') throw new Error('expected created');
+      await waitFor(() => storage.getTurn(t1.turn.id)?.status === 'failed');
+      expect(storage.getTurn(t1.turn.id)?.failureCode).toBe('auth_required');
+      expect(storage.getConversation(conv.id)?.sessionState).toBe('ready');
+
+      // Attempt 2: upstream_failure -> turn fails, conversation remains ready
+      const t2 = runtime.submitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'c-timeout',
+        text: 'Try 2',
+      });
+      if (t2.kind !== 'created') throw new Error('expected created');
+      await waitFor(() => storage.getTurn(t2.turn.id)?.status === 'failed');
+      expect(storage.getTurn(t2.turn.id)?.failureCode).toBe('upstream_failure');
+      expect(storage.getConversation(conv.id)?.sessionState).toBe('ready');
+
+      // Attempt 3: provider recovered -> resumes and completes
+      const t3 = runtime.submitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'c-recover',
+        text: 'Try 3',
+      });
+      if (t3.kind !== 'created') throw new Error('expected created');
+      await waitFor(() => storage.getTurn(t3.turn.id)?.status === 'completed');
+      expect(storage.getConversation(conv.id)?.sessionState).toBe('ready');
+      expect(storage.listMessages(conv.id).at(-1)?.text).toBe('Recovered!');
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('surfaces decideApproval provider errors without persisting decided state', async () => {
+    let failFirst = true;
+    let resolveDecision: (() => void) | undefined;
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: baseCaps,
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield {
+              type: 'approval.requested',
+              requestId: 'apr-err-1',
+              action: 'Delete file',
+              choices: ['allow', 'deny'],
+            };
+            await new Promise<void>((r) => {
+              resolveDecision = r;
+            });
+            yield { type: 'completed' };
+          },
+          async decide() {
+            if (failFirst) {
+              failFirst = false;
+              throw new ProviderError(
+                'upstream_failure',
+                'Provider rejected decision',
+              );
+            }
+            resolveDecision?.();
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime, storage } = createTestEnv({ fake: provider });
+    try {
+      const conv = runtime.createConversation({ providerId: 'fake' });
+      const admitted = runtime.submitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'c-apr-err',
+        text: 'Do risky action',
+      });
+      if (admitted.kind !== 'created') throw new Error('expected created');
+
+      await waitFor(() => storage.listPendingApprovals(conv.id).length === 1);
+      const pending = storage.listPendingApprovals(conv.id)[0];
+
+      // First attempt rejects -> error surfaced and approval stays pending
+      await expect(runtime.decideApproval(pending.id, 'allow')).rejects.toThrow(
+        'Provider rejected decision',
+      );
+      expect(storage.getApproval(pending.id)?.status).toBe('pending');
+      expect(
+        storage
+          .listEventsAfter(conv.id, 0)
+          .some((e) => e.type === 'approval.resolved'),
+      ).toBe(false);
+
+      // Retry succeeds -> approval becomes decided and turn completes
+      const retry = await runtime.decideApproval(pending.id, 'allow');
+      expect(retry.kind).toBe('decided');
+      expect(storage.getApproval(pending.id)?.status).toBe('decided');
+      await waitFor(
+        () => storage.getTurn(admitted.turn.id)?.status === 'completed',
+      );
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('evicts idle sessions via LRU and TTL without evicting active turns, and re-opens via resumeToken on demand', async () => {
+    const opened: OpenSessionRequest[] = [];
+    const closedBranches: string[] = [];
+    let releaseActiveTurn: (() => void) | undefined;
+
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        opened.push(req);
+        return {
+          binding: {
+            branch: req.branch,
+            tip: req.start === 'resume' ? req.tip : null,
+            resumeToken: `tok-${req.branch}`,
+          },
+          capabilities: baseCaps,
+          async *prompt(request: PromptRequest): AsyncIterable<TurnEvent> {
+            if (request.input === 'hold') {
+              yield { type: 'text.delta', text: 'holding' };
+              await new Promise<void>((r) => {
+                releaseActiveTurn = r;
+              });
+            }
+            yield { type: 'completed', resumeToken: `tok-${req.branch}` };
+          },
+          async cancel() {},
+          async close() {
+            closedBranches.push(req.branch);
+          },
+        };
+      },
+    };
+
+    const { runtime, storage } = createTestEnv(
+      { fake: provider },
+      {
+        maxIdleSessions: 2,
+        idleSessionTtlMs: 100,
+        idleEvictionIntervalMs: 20,
+      },
+    );
+    try {
+      const c1 = runtime.createConversation({ providerId: 'fake' });
+      const c2 = runtime.createConversation({ providerId: 'fake' });
+      const c3 = runtime.createConversation({ providerId: 'fake' });
+
+      await runtime.ensureConversationSession(c1.id);
+      await runtime.ensureConversationSession(c2.id);
+      // Touch c1 so c2 becomes LRU
+      await runtime.ensureConversationSession(c1.id);
+      // Opening c3 exceeds maxIdleSessions=2 -> c2 should be evicted
+      await runtime.ensureConversationSession(c3.id);
+      await waitFor(() => closedBranches.includes(c2.id));
+      expect(closedBranches).toContain(c2.id);
+      expect(closedBranches).not.toContain(c1.id);
+      expect(closedBranches).not.toContain(c3.id);
+
+      // Start an active turn on c1 so it is protected from TTL eviction
+      const activeTurn = runtime.submitTurn({
+        conversationId: c1.id,
+        clientRequestId: 'c-hold',
+        text: 'hold',
+      });
+      if (activeTurn.kind !== 'created') throw new Error('expected created');
+      await waitFor(
+        () =>
+          (runtime.getConversationSnapshot(c1.id)?.streamingText.length ?? 0) >
+          0,
+      );
+
+      // Wait for TTL eviction to close idle c3, while active c1 stays open
+      await waitFor(() => closedBranches.includes(c3.id), 1500);
+      expect(closedBranches).toContain(c3.id);
+      expect(closedBranches).not.toContain(c1.id);
+
+      // Re-opening evicted c2 resumes using stored resumeToken
+      await runtime.ensureConversationSession(c2.id);
+      const reopenCall = opened.filter((o) => o.branch === c2.id).at(-1);
+      expect(reopenCall).toMatchObject({
+        start: 'resume',
+        resumeToken: `tok-${c2.id}`,
+      });
+
+      releaseActiveTurn?.();
+      await waitFor(
+        () => storage.getTurn(activeTurn.turn.id)?.status === 'completed',
+      );
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('emits conversation.updated when turn 1 derives title from New chat', async () => {
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        return {
+          binding: { branch: req.branch, tip: null, resumeToken: 'tok-title' },
+          capabilities: baseCaps,
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed', resumeToken: 'tok-title' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime, storage } = createTestEnv({ fake: provider });
+    try {
+      const conv = runtime.createConversation({ providerId: 'fake' });
+      expect(conv.title).toBe('New chat');
+
+      const seen: Array<{
+        seq: number;
+        type: string;
+        payload: Record<string, unknown>;
+      }> = [];
+      const unsub = runtime.subscribe(conv.id, (ev) => {
+        seen.push({ seq: ev.seq, type: ev.type, payload: ev.payload });
+      });
+
+      const t1 = runtime.submitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'c-title-1',
+        text: 'Explain SQLite WAL mode',
+      });
+      if (t1.kind !== 'created') throw new Error('expected created');
+      await waitFor(() => storage.getTurn(t1.turn.id)?.status === 'completed');
+
+      const titleEvents = seen.filter((e) => e.type === 'conversation.updated');
+      expect(titleEvents).toHaveLength(1);
+      expect(titleEvents[0].payload.title).toBe('Explain SQLite WAL mode');
+      expect(
+        (titleEvents[0].payload.conversation as { title: string }).title,
+      ).toBe('Explain SQLite WAL mode');
+
+      // Turn 2 should not re-emit conversation.updated
+      const t2 = runtime.submitTurn({
+        conversationId: conv.id,
+        clientRequestId: 'c-title-2',
+        text: 'Follow up question',
+      });
+      if (t2.kind !== 'created') throw new Error('expected created');
+      await waitFor(() => storage.getTurn(t2.turn.id)?.status === 'completed');
+      unsub();
+
+      expect(
+        seen.filter((e) => e.type === 'conversation.updated'),
+      ).toHaveLength(1);
+      expect(
+        storage
+          .listEventsAfter(conv.id, 0)
+          .filter((e) => e.type === 'conversation.updated'),
+      ).toHaveLength(1);
     } finally {
       await runtime.stop();
     }
