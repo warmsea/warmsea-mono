@@ -11,7 +11,7 @@ import {
   type ChatInputConfigChange,
   type ToolActivityItem,
 } from '@warmsea/ui-ai';
-import { Button } from '@warmsea/ui-vue';
+import { Button, IconButton, Select, type SelectOption } from '@warmsea/ui-vue';
 import {
   createChatApiClient,
   type ApprovalRecord,
@@ -32,7 +32,7 @@ const props = defineProps<{
 const client: ChatApiClient = props.apiClient ?? createChatApiClient();
 
 const providers = ref<ProviderDescriptor[]>([]);
-const selectedProviderId = ref<string>('');
+const selectedProviderId = ref<string | null>(null);
 const conversations = ref<ConversationRecord[]>([]);
 const activeConversationId = ref<string | null>(null);
 const activeConversation = ref<ConversationRecord | null>(null);
@@ -46,10 +46,32 @@ const updatingConfig = ref<boolean>(false);
 const draft = ref<string>('');
 const isSubmitting = ref<boolean>(false);
 const errorText = ref<string>('');
+const connectionStatus = ref<'connected' | 'reconnecting'>('connected');
 const lastSeq = ref<number>(0);
 
 let unsubscribeEvents: (() => void) | null = null;
+let selectionRequestId = 0;
+let selectionAbortController: AbortController | null = null;
 const settledTurnIds = new Set<string>();
+
+const providerOptions = computed<SelectOption[]>(() =>
+  providers.value.map((p) => ({
+    value: p.id,
+    label: p.available ? p.label : `${p.label} (unavailable)`,
+    disabled: !p.available,
+  })),
+);
+
+const hasAvailableProvider = computed(() =>
+  providers.value.some((p) => p.available),
+);
+
+const canCreateConversation = computed(() => {
+  if (!selectedProviderId.value) return false;
+  return providers.value.some(
+    (p) => p.id === selectedProviderId.value && p.available,
+  );
+});
 
 const canSubmit = computed(() => {
   if (!activeConversation.value) return false;
@@ -106,13 +128,55 @@ function stopSubscription() {
     unsubscribeEvents();
     unsubscribeEvents = null;
   }
+  connectionStatus.value = 'connected';
+}
+
+function cancelPendingSelection() {
+  selectionRequestId += 1;
+  if (selectionAbortController) {
+    selectionAbortController.abort();
+    selectionAbortController = null;
+  }
 }
 
 function applyEvent(event: ChatEventEnvelope) {
+  if (event.conversationId !== activeConversationId.value) return;
   if (event.seq <= lastSeq.value) return;
   lastSeq.value = event.seq;
 
   switch (event.type) {
+    case 'conversation.updated': {
+      const updated = event.payload.conversation as
+        ConversationRecord | undefined;
+      const nextTitle =
+        typeof event.payload.title === 'string'
+          ? event.payload.title
+          : updated?.title;
+      if (updated) {
+        conversations.value = conversations.value.map((conv) =>
+          conv.id === updated.id ? { ...conv, ...updated } : conv,
+        );
+        if (activeConversation.value?.id === updated.id) {
+          activeConversation.value = {
+            ...activeConversation.value,
+            ...updated,
+          };
+        }
+      } else if (nextTitle) {
+        conversations.value = conversations.value.map((conv) =>
+          conv.id === event.conversationId
+            ? { ...conv, title: nextTitle }
+            : conv,
+        );
+        if (activeConversation.value?.id === event.conversationId) {
+          activeConversation.value = {
+            ...activeConversation.value,
+            title: nextTitle,
+          };
+        }
+      }
+      break;
+    }
     case 'message.created': {
       const msg = event.payload.message as MessageRecord | undefined;
       if (msg && !messages.value.some((m) => m.id === msg.id)) {
@@ -236,6 +300,11 @@ function applyEvent(event: ChatEventEnvelope) {
 }
 
 async function selectConversation(id: string) {
+  cancelPendingSelection();
+  const requestId = selectionRequestId;
+  const controller = new AbortController();
+  selectionAbortController = controller;
+
   stopSubscription();
   settledTurnIds.clear();
   errorText.value = '';
@@ -243,7 +312,12 @@ async function selectConversation(id: string) {
   toolStatuses.value = [];
 
   try {
-    const snapshot = await client.getConversation(id);
+    const snapshot = await client.getConversation(id, {
+      signal: controller.signal,
+    });
+    if (requestId !== selectionRequestId) return;
+
+    selectionAbortController = null;
     activeConversationId.value = id;
     activeConversation.value = snapshot.conversation;
     messages.value = snapshot.messages;
@@ -257,23 +331,43 @@ async function selectConversation(id: string) {
         : (snapshot.configOptions ?? []);
     lastSeq.value = snapshot.latestSeq;
 
+    stopSubscription();
     unsubscribeEvents = client.subscribeEvents(
       id,
       snapshot.latestSeq,
-      applyEvent,
+      (event) => {
+        if (event.conversationId !== activeConversationId.value) return;
+        connectionStatus.value = 'connected';
+        applyEvent(event);
+      },
+      () => {
+        if (activeConversationId.value === id) {
+          connectionStatus.value = 'reconnecting';
+        }
+      },
+      () => {
+        if (activeConversationId.value === id) {
+          connectionStatus.value = 'connected';
+        }
+      },
     );
   } catch (err) {
+    if (requestId !== selectionRequestId || controller.signal.aborted) return;
+    selectionAbortController = null;
     errorText.value =
       err instanceof Error ? err.message : 'Failed to load conversation';
   }
 }
 
 async function handleCreateConversation() {
-  const providerId = selectedProviderId.value || providers.value[0]?.id;
-  if (!providerId) return;
+  const provider =
+    providers.value.find(
+      (p) => p.id === selectedProviderId.value && p.available,
+    ) ?? providers.value.find((p) => p.available);
+  if (!provider) return;
   errorText.value = '';
   try {
-    const created = await client.createConversation(providerId);
+    const created = await client.createConversation(provider.id);
     conversations.value = [created.conversation, ...conversations.value];
     configOptions.value =
       created.conversation.sessionState === 'session_lost'
@@ -292,6 +386,7 @@ async function handleDeleteConversation(id: string) {
     await client.deleteConversation(id);
     conversations.value = conversations.value.filter((c) => c.id !== id);
     if (activeConversationId.value === id) {
+      cancelPendingSelection();
       stopSubscription();
       activeConversationId.value = null;
       activeConversation.value = null;
@@ -345,7 +440,8 @@ async function handleSelectConfig(change: ChatInputConfigChange) {
 }
 
 async function handleSubmit(submittedText: string) {
-  if (!activeConversationId.value) return;
+  const targetConversationId = activeConversationId.value;
+  if (!targetConversationId) return;
   const trimmed = submittedText.trim();
   if (!trimmed) return;
 
@@ -354,18 +450,20 @@ async function handleSubmit(submittedText: string) {
   const clientRequestId = generateRequestId();
   try {
     const res = await client.submitTurn(
-      activeConversationId.value,
+      targetConversationId,
       submittedText,
       clientRequestId,
     );
-    if (!messages.value.some((m) => m.id === res.userMessage.id)) {
-      messages.value = [...messages.value, res.userMessage];
-    }
-    if (
-      !settledTurnIds.has(res.turn.id) &&
-      activeTurn.value?.id !== res.turn.id
-    ) {
-      activeTurn.value = res.turn;
+    if (activeConversationId.value === targetConversationId) {
+      if (!messages.value.some((m) => m.id === res.userMessage.id)) {
+        messages.value = [...messages.value, res.userMessage];
+      }
+      if (
+        !settledTurnIds.has(res.turn.id) &&
+        activeTurn.value?.id !== res.turn.id
+      ) {
+        activeTurn.value = res.turn;
+      }
     }
     // Clear draft ONLY after server ack and ONLY if user hasn't edited it since submit
     if (draft.value === submittedText) {
@@ -390,11 +488,14 @@ async function handleCancel() {
 }
 
 async function handleApprovalDecision(approvalId: string, choice: string) {
+  const targetConversationId = activeConversationId.value;
   try {
     await client.decideApproval(approvalId, choice);
-    pendingApprovals.value = pendingApprovals.value.filter(
-      (a) => a.id !== approvalId,
-    );
+    if (activeConversationId.value === targetConversationId) {
+      pendingApprovals.value = pendingApprovals.value.filter(
+        (a) => a.id !== approvalId,
+      );
+    }
   } catch (err) {
     errorText.value =
       err instanceof Error ? err.message : 'Failed to submit decision';
@@ -408,13 +509,13 @@ onMounted(async () => {
       client.listConversations(),
     ]);
     providers.value = providerList;
-    selectedProviderId.value =
-      providerList.find((p) => p.available)?.id ?? providerList[0]?.id ?? '';
+    const firstAvailable = providerList.find((p) => p.available);
+    selectedProviderId.value = firstAvailable?.id ?? null;
     conversations.value = convList;
 
     if (convList.length > 0) {
       await selectConversation(convList[0].id);
-    } else if (selectedProviderId.value) {
+    } else if (firstAvailable) {
       await handleCreateConversation();
     }
   } catch (err) {
@@ -424,6 +525,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  cancelPendingSelection();
   stopSubscription();
 });
 </script>
@@ -435,24 +537,22 @@ onBeforeUnmount(() => {
         <h1 class="octo-brand">Octo</h1>
         <div class="octo-new-chat">
           <label class="octo-sr-only" for="provider-select">Provider</label>
-          <select
+          <Select
             id="provider-select"
             v-model="selectedProviderId"
-            class="octo-select"
-          >
-            <option
-              v-for="p in providers"
-              :key="p.id"
-              :value="p.id"
-              :disabled="!p.available"
-            >
-              {{ p.label }}{{ p.available ? '' : ' (unavailable)' }}
-            </option>
-          </select>
+            size="small"
+            :options="providerOptions"
+            :placeholder="
+              hasAvailableProvider
+                ? 'Select provider'
+                : 'No providers available'
+            "
+            :disabled="!hasAvailableProvider"
+          />
           <Button
             size="small"
             variant="outlined"
-            :disabled="!selectedProviderId"
+            :disabled="!canCreateConversation"
             @click="handleCreateConversation"
           >
             New chat
@@ -475,19 +575,39 @@ onBeforeUnmount(() => {
             <span class="octo-conv-title">{{ conv.title }}</span>
             <span class="octo-conv-meta">{{ conv.providerId }}</span>
           </button>
-          <button
-            type="button"
-            class="octo-conv-delete"
-            :aria-label="`Delete ${conv.title}`"
+          <IconButton
+            size="small"
+            variant="subtle"
+            :label="`Delete ${conv.title}`"
             @click="handleDeleteConversation(conv.id)"
           >
-            ×
-          </button>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              focusable="false"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </IconButton>
         </li>
       </ul>
     </aside>
 
     <main class="octo-main">
+      <div
+        v-if="connectionStatus === 'reconnecting'"
+        class="octo-banner octo-banner-info"
+        role="status"
+        aria-live="polite"
+      >
+        <span>Connection lost — reconnecting…</span>
+      </div>
+
       <div
         v-if="activeConversation?.sessionState === 'session_lost'"
         class="octo-banner octo-banner-warning"
@@ -500,6 +620,7 @@ onBeforeUnmount(() => {
         <Button
           size="small"
           variant="outlined"
+          :disabled="!canCreateConversation"
           @click="handleCreateConversation"
         >
           New chat
@@ -515,7 +636,11 @@ onBeforeUnmount(() => {
           <div class="octo-empty-state">
             <p class="octo-empty-title">Start a conversation</p>
             <p class="octo-empty-subtitle">
-              Send a message below to chat with Octo.
+              {{
+                !hasAvailableProvider && providers.length > 0
+                  ? 'No providers are currently available.'
+                  : 'Send a message below to chat with Octo.'
+              }}
             </p>
           </div>
         </template>

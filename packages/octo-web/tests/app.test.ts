@@ -4,6 +4,9 @@ import App from '../src/App.vue';
 import type {
   ChatApiClient,
   ChatEventEnvelope,
+  ConversationRecord,
+  ConversationSnapshot,
+  ProviderDescriptor,
   SessionConfigOption,
   SubmitTurnResponse,
 } from '../src/api/client.js';
@@ -32,38 +35,46 @@ const DEFAULT_CONFIG_OPTIONS: SessionConfigOption[] = [
   },
 ];
 
-function makeStubClient(options?: { configOptions?: SessionConfigOption[] }) {
+function makeStubClient(options?: {
+  configOptions?: SessionConfigOption[];
+  providers?: ProviderDescriptor[];
+  conversations?: ConversationRecord[];
+}) {
   let onEvent: ((ev: ChatEventEnvelope) => void) | undefined;
+  let onError: (() => void) | undefined;
+  let onOpen: (() => void) | undefined;
   let resolveSubmit: ((val: SubmitTurnResponse) => void) | undefined;
   const initialConfig = options?.configOptions ?? [];
+  const initialProviders: ProviderDescriptor[] = options?.providers ?? [
+    {
+      id: 'copilot',
+      label: 'GitHub Copilot',
+      capabilities: {
+        tools: true,
+        approvals: true,
+        resume: true,
+        fork: 'none' as const,
+      },
+      available: true,
+    },
+  ];
+  const initialConversations: ConversationRecord[] = options?.conversations ?? [
+    {
+      id: 'c-1',
+      providerId: 'copilot',
+      title: 'Existing chat',
+      sessionState: 'ready' as const,
+      tipTurnId: null,
+      resumeToken: null,
+      latestSeq: 0,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    },
+  ];
 
   const client: ChatApiClient = {
-    listProviders: vi.fn(async () => [
-      {
-        id: 'copilot',
-        label: 'GitHub Copilot',
-        capabilities: {
-          tools: true,
-          approvals: true,
-          resume: true,
-          fork: 'none' as const,
-        },
-        available: true,
-      },
-    ]),
-    listConversations: vi.fn(async () => [
-      {
-        id: 'c-1',
-        providerId: 'copilot',
-        title: 'Existing chat',
-        sessionState: 'ready' as const,
-        tipTurnId: null,
-        resumeToken: null,
-        latestSeq: 0,
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      },
-    ]),
+    listProviders: vi.fn(async () => initialProviders),
+    listConversations: vi.fn(async () => initialConversations),
     createConversation: vi.fn(async (providerId: string) => ({
       conversation: {
         id: 'c-new',
@@ -78,8 +89,8 @@ function makeStubClient(options?: { configOptions?: SessionConfigOption[] }) {
       },
       configOptions: initialConfig,
     })),
-    getConversation: vi.fn(async (id: string) => ({
-      conversation: {
+    getConversation: vi.fn(async (id: string) => {
+      const conv = initialConversations.find((c) => c.id === id) ?? {
         id,
         providerId: 'copilot',
         title: 'Existing chat',
@@ -89,13 +100,16 @@ function makeStubClient(options?: { configOptions?: SessionConfigOption[] }) {
         latestSeq: 0,
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
-      },
-      messages: [],
-      activeTurn: null,
-      pendingApprovals: [],
-      latestSeq: 0,
-      configOptions: initialConfig,
-    })),
+      };
+      return {
+        conversation: conv,
+        messages: [],
+        activeTurn: null,
+        pendingApprovals: [],
+        latestSeq: 0,
+        configOptions: initialConfig,
+      };
+    }),
     deleteConversation: vi.fn(async () => {}),
     updateConfigOption: vi.fn(
       async (_conversationId: string, optionId: string, value: string) => ({
@@ -123,10 +137,14 @@ function makeStubClient(options?: { configOptions?: SessionConfigOption[] }) {
       createdAt: '2026-01-01T00:00:00Z',
       resolvedAt: '2026-01-01T00:00:01Z',
     })),
-    subscribeEvents: vi.fn((_convId, _afterSeq, handler) => {
+    subscribeEvents: vi.fn((_convId, _afterSeq, handler, errCb, openCb) => {
       onEvent = handler;
+      onError = errCb;
+      onOpen = openCb;
       return () => {
         onEvent = undefined;
+        onError = undefined;
+        onOpen = undefined;
       };
     }),
   };
@@ -135,6 +153,12 @@ function makeStubClient(options?: { configOptions?: SessionConfigOption[] }) {
     client,
     emitEvent(ev: ChatEventEnvelope) {
       onEvent?.(ev);
+    },
+    emitError() {
+      onError?.();
+    },
+    emitOpen() {
+      onOpen?.();
     },
     resolveSubmit(text: string) {
       resolveSubmit?.({
@@ -566,5 +590,262 @@ describe('App.vue', () => {
       rectSpy.mockRestore();
       wrapper.unmount();
     }
+  });
+
+  it('prevents conversation-switching races, aborts stale fetches, avoids EventSource leaks, and ignores foreign events', async () => {
+    const convs: ConversationRecord[] = [
+      {
+        id: 'c-1',
+        providerId: 'copilot',
+        title: 'Chat One',
+        sessionState: 'ready',
+        tipTurnId: null,
+        resumeToken: null,
+        latestSeq: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'c-2',
+        providerId: 'copilot',
+        title: 'Chat Two',
+        sessionState: 'ready',
+        tipTurnId: null,
+        resumeToken: null,
+        latestSeq: 0,
+        createdAt: '2026-01-01T00:00:01Z',
+        updatedAt: '2026-01-01T00:00:01Z',
+      },
+      {
+        id: 'c-3',
+        providerId: 'copilot',
+        title: 'Chat Three',
+        sessionState: 'ready',
+        tipTurnId: null,
+        resumeToken: null,
+        latestSeq: 0,
+        createdAt: '2026-01-01T00:00:02Z',
+        updatedAt: '2026-01-01T00:00:02Z',
+      },
+    ];
+
+    const stub = makeStubClient({ conversations: convs });
+    let activeSubscriptions = 0;
+    const handlers = new Map<string, (ev: ChatEventEnvelope) => void>();
+
+    vi.mocked(stub.client.subscribeEvents).mockImplementation(
+      (convId, _afterSeq, handler) => {
+        activeSubscriptions += 1;
+        handlers.set(convId, handler);
+        return () => {
+          activeSubscriptions -= 1;
+          handlers.delete(convId);
+        };
+      },
+    );
+
+    let resolveC2: ((snap: ConversationSnapshot) => void) | undefined;
+    let c2Signal: AbortSignal | undefined;
+
+    vi.mocked(stub.client.getConversation).mockImplementation(
+      (id: string, opts?: { signal?: AbortSignal }) => {
+        if (id === 'c-2') {
+          c2Signal = opts?.signal;
+          return new Promise<ConversationSnapshot>((resolve) => {
+            resolveC2 = resolve;
+          });
+        }
+        const conv = convs.find((c) => c.id === id)!;
+        return Promise.resolve({
+          conversation: conv,
+          messages: [
+            {
+              id: `m-${id}`,
+              role: 'assistant',
+              text: `Message from ${conv.title}`,
+              createdAt: '2026-01-01T00:00:00Z',
+            },
+          ],
+          activeTurn: null,
+          pendingApprovals: [],
+          latestSeq: 1,
+        });
+      },
+    );
+
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+    expect(activeSubscriptions).toBe(1);
+    expect(wrapper.text()).toContain('Message from Chat One');
+
+    // Click Chat Two (slow), then immediately click Chat Three (fast)
+    const convButtons = wrapper.findAll('.octo-conv-select');
+    await convButtons[1].trigger('click');
+    await convButtons[2].trigger('click');
+    await flushPromises();
+
+    // Chat Two's fetch must have been aborted and Chat Three must be active
+    expect(c2Signal?.aborted).toBe(true);
+    expect(wrapper.text()).toContain('Message from Chat Three');
+    expect(activeSubscriptions).toBe(1);
+
+    // Late resolution of Chat Two must NOT overwrite Chat Three or leak a subscription
+    resolveC2?.({
+      conversation: convs[1],
+      messages: [
+        {
+          id: 'm-c-2-stale',
+          role: 'assistant',
+          text: 'Stale Chat Two message',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+      activeTurn: null,
+      pendingApprovals: [],
+      latestSeq: 1,
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Message from Chat Three');
+    expect(wrapper.text()).not.toContain('Stale Chat Two message');
+    expect(activeSubscriptions).toBe(1);
+
+    // Foreign event with mismatched conversationId must be ignored
+    handlers.get('c-3')?.({
+      conversationId: 'c-2',
+      seq: 2,
+      type: 'message.created',
+      payload: {
+        message: {
+          id: 'm-foreign',
+          role: 'assistant',
+          text: 'Foreign conversation message',
+          createdAt: '2026-01-01T00:00:02Z',
+        },
+      },
+      createdAt: '2026-01-01T00:00:02Z',
+    });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Foreign conversation message');
+
+    wrapper.unmount();
+    expect(activeSubscriptions).toBe(0);
+  });
+
+  it('surfaces SSE reconnecting status on onError and clears it on reconnect', async () => {
+    const stub = makeStubClient();
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    stub.emitError();
+    await flushPromises();
+    const statusBanner = wrapper.find('[role="status"]');
+    expect(statusBanner.exists()).toBe(true);
+    expect(statusBanner.text()).toContain('reconnecting');
+
+    stub.emitOpen();
+    await flushPromises();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  });
+
+  it('updates sidebar title immediately on conversation.updated SSE event', async () => {
+    const stub = makeStubClient({
+      conversations: [
+        {
+          id: 'c-1',
+          providerId: 'copilot',
+          title: 'New chat',
+          sessionState: 'ready',
+          tipTurnId: null,
+          resumeToken: null,
+          latestSeq: 0,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    expect(wrapper.find('.octo-conv-title').text()).toBe('New chat');
+
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 1,
+      type: 'conversation.updated',
+      payload: {
+        conversation: {
+          id: 'c-1',
+          providerId: 'copilot',
+          title: 'Summarize quarterly report',
+          sessionState: 'ready',
+          tipTurnId: null,
+          resumeToken: null,
+          latestSeq: 1,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:01Z',
+        },
+        title: 'Summarize quarterly report',
+      },
+      createdAt: '2026-01-01T00:00:01Z',
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.octo-conv-title').text()).toBe(
+      'Summarize quarterly report',
+    );
+  });
+
+  it('skips auto-creating a conversation on load when no provider is available and uses ui-vue primitives', async () => {
+    const stub = makeStubClient({
+      providers: [
+        {
+          id: 'copilot',
+          label: 'GitHub Copilot',
+          capabilities: {
+            tools: true,
+            approvals: true,
+            resume: true,
+            fork: 'none',
+          },
+          available: false,
+          unavailableReason: 'CLI not signed in',
+        },
+      ],
+      conversations: [],
+    });
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    expect(stub.client.createConversation).not.toHaveBeenCalled();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('No providers are currently available.');
+
+    const select = wrapper.find('select.wui-select');
+    expect(select.exists()).toBe(true);
+    expect((select.element as HTMLSelectElement).disabled).toBe(true);
+
+    const newChatBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'New chat');
+    expect(newChatBtn).toBeDefined();
+    expect((newChatBtn!.element as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('uses @warmsea/ui-vue Select and IconButton in the sidebar', async () => {
+    const stub = makeStubClient();
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    expect(wrapper.find('select.wui-select').exists()).toBe(true);
+    const deleteBtn = wrapper.find(
+      'button.wui-icon-button[aria-label="Delete Existing chat"]',
+    );
+    expect(deleteBtn.exists()).toBe(true);
+    await deleteBtn.trigger('click');
+    await flushPromises();
+    expect(stub.client.deleteConversation).toHaveBeenCalledWith('c-1');
   });
 });

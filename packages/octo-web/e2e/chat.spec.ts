@@ -190,6 +190,7 @@ test('streams replies, persists across reload, handles approval and cancel', asy
   // 1. Verify empty transcript, send message, and verify UserMessage + AgentTurn + MarkdownContent
   await expect(page.locator('.wui-chat-transcript')).toBeVisible();
   await expect(page.getByText('Start a conversation')).toBeVisible();
+  await expect(page.locator('.octo-conv-title').first()).toHaveText('New chat');
 
   await textarea.fill('ping');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -197,6 +198,8 @@ test('streams replies, persists across reload, handles approval and cancel', asy
   await expect(
     page.locator('.wui-agent-turn .wui-markdown-content'),
   ).toContainText('Hello from Octo: ping');
+  // Sidebar title updates immediately via conversation.updated SSE without reload
+  await expect(page.locator('.octo-conv-title').first()).toHaveText('ping');
 
   // 2. Reload page and verify persistence
   await page.reload();
@@ -221,4 +224,75 @@ test('streams replies, persists across reload, handles approval and cancel', asy
   ).toContainText('Working...');
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
+
+  // 5. Verify ui-vue Select and IconButton delete flow
+  await expect(page.locator('select.wui-select')).toBeVisible();
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await expect(page.locator('.octo-conv-item')).toHaveCount(2);
+  await page
+    .locator('button.wui-icon-button[aria-label="Delete New chat"]')
+    .click();
+  await expect(page.locator('.octo-conv-item')).toHaveCount(1);
+});
+
+test('surfaces reconnecting status when SSE stream disconnects', async ({
+  page,
+}) => {
+  await page.route('**/api/chat/conversations/*/events*', (route) =>
+    route.abort('failed'),
+  );
+  await page.goto(server.url);
+
+  const statusBanner = page.getByRole('status');
+  await expect(statusBanner).toBeVisible();
+  await expect(statusBanner).toContainText('reconnecting');
+});
+
+test('skips auto-create without error banner when no provider is available', async ({
+  page,
+}) => {
+  const unavailableDir = mkdtempSync(join(tmpdir(), 'octo-web-e2e-unavail-'));
+  const staticDir = resolve(import.meta.dirname, '..', 'dist');
+  const unavailableDescriptor = {
+    id: 'fake',
+    label: 'Fake E2E',
+    capabilities: {
+      tools: false,
+      approvals: false,
+      resume: false,
+      fork: 'none' as const,
+    },
+    available: false,
+    unavailableReason: 'Not configured',
+  };
+  const unavailableServer = await createServer({
+    host: '127.0.0.1',
+    port: 0,
+    dataDir: unavailableDir,
+    staticDir,
+    providers: {
+      async list() {
+        return [unavailableDescriptor];
+      },
+      async getDescriptor(id: string) {
+        return id === 'fake' ? unavailableDescriptor : undefined;
+      },
+      get() {
+        return undefined;
+      },
+    },
+  });
+
+  try {
+    await page.goto(unavailableServer.url);
+    await expect(
+      page.getByText('No providers are currently available.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('.octo-conv-item')).toHaveCount(0);
+  } finally {
+    await unavailableServer.close();
+    rmSync(unavailableDir, { recursive: true, force: true });
+  }
 });
