@@ -94,6 +94,9 @@ test('readonly, error descriptions, and keyboard clear tab order', async ({
   await expect(invalid).toHaveAccessibleDescription(
     'Choose another destination.',
   );
+  await expect(
+    invalid.locator('../..').locator('.wui-input__description'),
+  ).toHaveCSS('font-size', '12px');
   const input = page.getByRole('textbox', {
     name: 'Input destination',
     exact: true,

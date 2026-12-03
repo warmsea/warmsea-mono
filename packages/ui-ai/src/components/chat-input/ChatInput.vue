@@ -835,8 +835,6 @@ defineExpose({ focus: () => field.value?.focus() });
 }
 .wui-chat-input__field {
   inline-size: 100%;
-  --wui-font-size-control: var(--wui-font-size);
-  --wui-line-height-control: var(--wui-line-height);
 }
 .wui-chat-input__field textarea {
   resize: none;
@@ -1019,6 +1017,7 @@ defineExpose({ focus: () => field.value?.focus() });
 }
 .wui-chat-input__error {
   color: var(--wui-color-error);
+  font-size: var(--wui-font-size-control-small);
   overflow-wrap: anywhere;
 }
 .wui-chat-input__sr-only {

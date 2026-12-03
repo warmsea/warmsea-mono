@@ -19,7 +19,12 @@ function update(value: string) {
   <main
     class="chat-input-demo"
     :style="
-      enlarged ? { '--wui-font-size': '2rem', '--wui-line-height': '1.5' } : {}
+      enlarged
+        ? {
+            '--wui-font-size-control': '2rem',
+            '--wui-line-height-control': '1.5',
+          }
+        : {}
     "
   >
     <Heading :level="1">ChatInput demos</Heading>
