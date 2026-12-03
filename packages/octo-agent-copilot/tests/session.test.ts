@@ -485,3 +485,58 @@ test('setConfigOption validates requests and maps ACP errors safely', async () =
     s.setConfigOption!({ optionId: 'model', value: 'gpt-5' }),
   ).rejects.toMatchObject({ code: 'invalid_request' });
 });
+
+test('coalesces >256 consecutive text.delta chunks while enforcing the 1 MiB byte cap', async () => {
+  const s = await open();
+  try {
+    const it = s
+      .prompt({ turnId: '1', parentTurnId: null, input: 'burst' })
+      [Symbol.asyncIterator]();
+    const first = await it.next();
+    expect(first.done).toBe(false);
+    // Pause briefly so the remaining burst chunks queue before draining.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const events: TurnEvent[] = [first.value];
+    for (;;) {
+      const next = await it.next();
+      if (next.done) break;
+      events.push(next.value);
+    }
+    expect(events.at(-1)).toEqual({
+      type: 'completed',
+      resumeToken: 'local-agent',
+    });
+    const combined = events
+      .flatMap((e) => (e.type === 'text.delta' ? [e.text] : []))
+      .join('');
+    expect(combined).toBe('a'.repeat(400));
+    expect(events.length).toBeLessThan(100);
+  } finally {
+    await s.close();
+  }
+
+  const overflowing = await open();
+  try {
+    const it = overflowing
+      .prompt({ turnId: '1', parentTurnId: null, input: 'overflow-bytes' })
+      [Symbol.asyncIterator]();
+    const first = await it.next();
+    expect(first.done).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const events: TurnEvent[] = [first.value];
+    for (;;) {
+      const next = await it.next();
+      if (next.done) break;
+      events.push(next.value);
+    }
+    expect(events.at(-1)).toMatchObject({
+      type: 'failed',
+      error: {
+        code: 'outcome_unknown',
+        message: 'Copilot event buffer exceeded',
+      },
+    });
+  } finally {
+    await overflowing.close();
+  }
+});

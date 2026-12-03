@@ -56,6 +56,18 @@ const lost = () =>
     'Connection lost; execution outcome unknown',
   );
 const limit = 256;
+const MAX_ERROR_MESSAGE_LENGTH = 512;
+
+function sanitizeErrorMessage(message: string, fallback: string): string {
+  const cleaned = message
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return fallback;
+  return cleaned.length > MAX_ERROR_MESSAGE_LENGTH
+    ? cleaned.slice(0, MAX_ERROR_MESSAGE_LENGTH)
+    : cleaned;
+}
 
 export class Peer {
   private sequence = 0;
@@ -119,7 +131,13 @@ export class Peer {
       this.pending.delete(frame.id);
       if ('error' in frame)
         call.reject(
-          new ProviderError(frame.error.data.code, frame.error.data.message),
+          new ProviderError(
+            frame.error.data.code,
+            sanitizeErrorMessage(
+              frame.error.data.message,
+              frame.error.data.code,
+            ),
+          ),
         );
       else call.resolve(frame.result);
       return;
@@ -138,10 +156,14 @@ export class Peer {
     } catch (error) {
       const code =
         error instanceof ProviderError ? error.code : 'upstream_failure';
-      // Adapter exceptions can contain credentials or raw vendor payloads.
+      // Non-ProviderError exceptions can contain credentials or raw vendor payloads.
+      const message =
+        error instanceof ProviderError
+          ? sanitizeErrorMessage(error.message, code)
+          : code;
       await this.send({
         id,
-        error: { code: -32000, message: code, data: { code, message: code } },
+        error: { code: -32000, message, data: { code, message } },
       });
     } finally {
       this.incoming.delete(id);

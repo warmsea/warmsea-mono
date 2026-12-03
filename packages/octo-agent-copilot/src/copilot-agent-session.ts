@@ -153,9 +153,13 @@ function cloneConfigOptions(
   }));
 }
 
+const MAX_BUFFERED_EVENTS = 256;
+const MAX_BUFFERED_TEXT_BYTES = 1024 * 1024;
+
 class Turn {
   readonly permissions = new Permissions();
   readonly events: TurnEvent[] = [];
+  private bufferedTextBytes = 0;
   terminal?: Terminal;
   cancelling = false;
   cancelDeadline?: ReturnType<typeof setTimeout>;
@@ -163,7 +167,41 @@ class Turn {
   constructor(readonly id: string) {}
   emit = (e: TurnEvent) => {
     if (this.terminal) return;
-    if (this.events.length >= 256) {
+    if (e.type === 'text.delta') {
+      const bytes = Buffer.byteLength(e.text, 'utf8');
+      if (this.bufferedTextBytes + bytes > MAX_BUFFERED_TEXT_BYTES) {
+        this.finish({
+          type: 'failed',
+          error: {
+            code: 'outcome_unknown',
+            message: 'Copilot event buffer exceeded',
+          },
+        });
+        return;
+      }
+      const last = this.events.at(-1);
+      if (last?.type === 'text.delta') {
+        last.text += e.text;
+        this.bufferedTextBytes += bytes;
+        this.wake?.();
+        return;
+      }
+      if (this.events.length >= MAX_BUFFERED_EVENTS) {
+        this.finish({
+          type: 'failed',
+          error: {
+            code: 'outcome_unknown',
+            message: 'Copilot event buffer exceeded',
+          },
+        });
+        return;
+      }
+      this.events.push({ type: 'text.delta', text: e.text });
+      this.bufferedTextBytes += bytes;
+      this.wake?.();
+      return;
+    }
+    if (this.events.length >= MAX_BUFFERED_EVENTS) {
       this.finish({
         type: 'failed',
         error: {
@@ -176,6 +214,13 @@ class Turn {
     this.events.push(e);
     this.wake?.();
   };
+  shift(): TurnEvent | undefined {
+    const e = this.events.shift();
+    if (e?.type === 'text.delta') {
+      this.bufferedTextBytes -= Buffer.byteLength(e.text, 'utf8');
+    }
+    return e;
+  }
   finish(e: Terminal) {
     if (this.terminal) return;
     clearTimeout(this.cancelDeadline);
@@ -292,7 +337,7 @@ class CopilotSession implements AgentSession {
       if (!this.closed) this.applyConfigOptions(response.configOptions);
       return cloneConfigOptions(this.configOptions);
     } catch (e) {
-      throw safeError(e);
+      throw safeError(e, false, this.connection.stderr());
     }
   }
   update(p: acp.SessionNotification) {
@@ -371,7 +416,7 @@ class CopilotSession implements AgentSession {
         sessionId: this.connection.id,
       });
     } catch (e) {
-      const error = safeError(e, true);
+      const error = safeError(e, true, this.connection.stderr());
       t.finish({
         type: 'failed',
         error: { code: error.code, message: error.message },
@@ -437,7 +482,7 @@ class CopilotSession implements AgentSession {
             });
         },
         (e) => {
-          const error = safeError(e, true);
+          const error = safeError(e, true, this.connection.stderr());
           t.finish({
             type: 'failed',
             error: { code: error.code, message: error.message },
@@ -447,14 +492,17 @@ class CopilotSession implements AgentSession {
     let settled = false;
     try {
       for (;;) {
-        const e = t.events.shift();
+        const e = t.shift();
         if (e) {
           yield e;
           continue;
         }
         if (t.terminal) break;
         await new Promise<void>((resolve) => {
-          t.wake = resolve;
+          t.wake = () => {
+            t.wake = undefined;
+            resolve();
+          };
         });
       }
       if (t.terminal.type === 'completed')

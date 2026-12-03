@@ -322,3 +322,230 @@ test('bridges session config options, dependent updates, notifications, errors, 
     service.close();
   }
 });
+
+test('preserves sanitized ProviderError.message across the bridge while hiding raw adapter errors', async () => {
+  const [client, server] = channels();
+  const caps = {
+    tools: false,
+    approvals: false,
+    resume: false,
+    fork: 'none',
+  } as const;
+  const longMessage = 'x'.repeat(600);
+  const service = serveProvider(
+    new (class extends AgentProvider {
+      async describe() {
+        return caps;
+      }
+      async open(r: OpenSessionRequest): Promise<AgentSession> {
+        if (r.branch === 'auth') {
+          throw new ProviderError(
+            'auth_required',
+            '  Run\tcopilot\nlogin\r\nnow  ',
+          );
+        }
+        if (r.branch === 'long') {
+          throw new ProviderError('invalid_request', longMessage);
+        }
+        throw new Error('raw-secret-token-payload');
+      }
+    })(),
+    server,
+  );
+  try {
+    const provider = await connectProvider(client, {
+      forBranch() {
+        throw new Error('Unexpected history read');
+      },
+    });
+    const authErr = await provider
+      .open({ start: 'fresh', branch: 'auth' })
+      .catch((e: unknown) => e);
+    expect(authErr).toBeInstanceOf(ProviderError);
+    expect(authErr).toMatchObject({
+      code: 'auth_required',
+      message: 'Run copilot login now',
+    });
+
+    const longErr = await provider
+      .open({ start: 'fresh', branch: 'long' })
+      .catch((e: unknown) => e);
+    expect(longErr).toBeInstanceOf(ProviderError);
+    expect((longErr as ProviderError).code).toBe('invalid_request');
+    expect((longErr as ProviderError).message).toHaveLength(512);
+
+    const rawErr = await provider
+      .open({ start: 'fresh', branch: 'raw' })
+      .catch((e: unknown) => e);
+    expect(rawErr).toBeInstanceOf(ProviderError);
+    expect(rawErr).toMatchObject({
+      code: 'upstream_failure',
+      message: 'upstream_failure',
+    });
+    expect(String(rawErr)).not.toContain('raw-secret-token-payload');
+  } finally {
+    service.close();
+  }
+});
+
+test('coalesces >256 consecutive text.delta events and isolates per-stream overflow from sibling sessions', async () => {
+  const [client, server] = channels();
+  const caps = {
+    tools: true,
+    approvals: false,
+    resume: false,
+    fork: 'none',
+  } as const;
+  let markBurstSent!: () => void;
+  const burstSent = new Promise<void>((resolve) => {
+    markBurstSent = resolve;
+  });
+  let releaseBurst!: () => void;
+  const burstGate = new Promise<void>((resolve) => {
+    releaseBurst = resolve;
+  });
+  let releaseSibling!: () => void;
+  const siblingGate = new Promise<void>((resolve) => {
+    releaseSibling = resolve;
+  });
+  let markOverflowSent!: () => void;
+  const overflowSent = new Promise<void>((resolve) => {
+    markOverflowSent = resolve;
+  });
+  let releaseOverflow!: () => void;
+  const overflowGate = new Promise<void>((resolve) => {
+    releaseOverflow = resolve;
+  });
+  const service = serveProvider(
+    new (class extends AgentProvider {
+      async describe() {
+        return caps;
+      }
+      async open(r: OpenSessionRequest) {
+        return new (class extends AgentSession {
+          binding = { branch: r.branch, tip: null };
+          capabilities = caps;
+          async *prompt(req: PromptRequest): AsyncIterable<TurnEvent> {
+            if (req.input === 'burst') {
+              yield { type: 'text.delta', text: 'start' };
+              await burstGate;
+              for (let i = 0; i < 300; i++) {
+                yield { type: 'text.delta', text: 'a' };
+              }
+              yield {
+                type: 'tool.updated',
+                toolId: 't1',
+                description: 'step',
+              };
+              for (let i = 0; i < 300; i++) {
+                yield { type: 'text.delta', text: 'b' };
+              }
+              markBurstSent();
+              yield { type: 'completed' };
+              return;
+            }
+            if (req.input === 'overflow-bytes') {
+              const chunk = 'z'.repeat(64 * 1024);
+              for (let i = 0; i < 20; i++) {
+                yield { type: 'text.delta', text: chunk };
+              }
+              markOverflowSent();
+              await overflowGate;
+              yield { type: 'completed' };
+              return;
+            }
+            yield { type: 'text.delta', text: 'sibling-start' };
+            await siblingGate;
+            yield { type: 'text.delta', text: '-end' };
+            yield { type: 'completed' };
+          }
+          async cancel() {}
+          async close() {}
+        })();
+      }
+    })(),
+    server,
+  );
+  try {
+    const provider = await connectProvider(client, {
+      forBranch() {
+        throw new Error('Unexpected history read');
+      },
+    });
+    const burstSession = await provider.open({
+      start: 'fresh',
+      branch: 'burst',
+    });
+    const burstIter = burstSession
+      .prompt({ turnId: 'b1', parentTurnId: null, input: 'burst' })
+      [Symbol.asyncIterator]();
+    expect((await burstIter.next()).value).toEqual({
+      type: 'text.delta',
+      text: 'start',
+    });
+    releaseBurst();
+    await burstSent;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const burstEvents: TurnEvent[] = [];
+    for (;;) {
+      const next = await burstIter.next();
+      if (next.done) break;
+      burstEvents.push(next.value);
+    }
+    expect(burstEvents).toEqual([
+      { type: 'text.delta', text: 'a'.repeat(300) },
+      { type: 'tool.updated', toolId: 't1', description: 'step' },
+      { type: 'text.delta', text: 'b'.repeat(300) },
+      { type: 'completed' },
+    ]);
+    await burstSession.close();
+
+    // Now test isolated overflow: session A overflows 1 MiB while session B stays alive.
+    const overflowing = await provider.open({
+      start: 'fresh',
+      branch: 'overflow',
+    });
+    const sibling = await provider.open({
+      start: 'fresh',
+      branch: 'sibling',
+    });
+    const sibIter = sibling
+      .prompt({ turnId: 's1', parentTurnId: null, input: 'sibling' })
+      [Symbol.asyncIterator]();
+    expect((await sibIter.next()).value).toEqual({
+      type: 'text.delta',
+      text: 'sibling-start',
+    });
+
+    const overIter = overflowing
+      .prompt({ turnId: 'o1', parentTurnId: null, input: 'overflow-bytes' })
+      [Symbol.asyncIterator]();
+    // Kick off the lazy generator; first chunk wakes it, then remaining >1 MiB overflows.
+    const firstOver = await overIter.next();
+    expect(firstOver.done).toBe(false);
+    await overflowSent;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await expect(overIter.next()).rejects.toMatchObject({
+      code: 'protocol_error',
+      message: 'Event buffer exceeded',
+    });
+    releaseOverflow();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(overflowing.binding.tip).toBeNull();
+
+    // Sibling session on the shared Peer must remain completely unaffected.
+    releaseSibling();
+    expect((await sibIter.next()).value).toEqual({
+      type: 'text.delta',
+      text: '-end',
+    });
+    expect((await sibIter.next()).value).toEqual({ type: 'completed' });
+    expect(sibling.binding.tip).toBe('s1');
+    await sibling.close();
+  } finally {
+    releaseBurst();
+    releaseSibling();
+    releaseOverflow();
+    service.close();
+  }
+});

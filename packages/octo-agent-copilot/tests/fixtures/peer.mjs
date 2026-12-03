@@ -136,6 +136,13 @@ for await (const line of createInterface({ input: process.stdin })) {
   const m = JSON.parse(line);
   if (m.method === 'initialize') {
     assert.deepEqual(m.params.clientCapabilities, {});
+    if (scenario === 'stderr-crash') {
+      process.stderr.write('EVICTED_HEAD_SENTINEL ' + 'x'.repeat(5000) + '\n');
+      process.stderr.write(
+        '\u001b[31mError: token=supersecret Bearer jwt-abc123 ghp_0123456789abcdef fatal-startup-reason\u001b[0m\n',
+      );
+      process.exit(1);
+    }
     const agentCapabilities =
       scenario === 'no-resume'
         ? {}
@@ -221,6 +228,27 @@ for await (const line of createInterface({ input: process.stdin })) {
     assert.equal(m.params.prompt.length, 1);
     promptId = m.id;
     const text = m.params.prompt[0].text;
+    if (text === 'burst') {
+      for (let i = 0; i < 400; i++) {
+        update({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'a' },
+        });
+      }
+      reply(m.id, { stopReason: 'end_turn' });
+      continue;
+    }
+    if (text === 'overflow-bytes') {
+      const chunk = 'z'.repeat(64 * 1024);
+      for (let i = 0; i < 20; i++) {
+        update({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: chunk },
+        });
+      }
+      reply(m.id, { stopReason: 'end_turn' });
+      continue;
+    }
     update({
       sessionUpdate: 'agent_message_chunk',
       content: { type: 'text', text },
