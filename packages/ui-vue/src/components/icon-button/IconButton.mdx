@@ -1,0 +1,111 @@
+import { ArgTypes, Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as IconButtonStories from './IconButton.stories';
+
+<Meta of={IconButtonStories} name="Docs" />
+
+<main>
+
+# IconButton
+
+Use IconButton for circular, icon-only actions such as sending a message,
+attaching a file, or closing a panel. It renders one real HTML `<button>` with
+a required accessible `label` bound to `aria-label` and wraps its default slot
+in a decorative icon container (`aria-hidden="true"`).
+
+## Explore demos
+
+- **Demos:** compare variants, sizes, states, and types together on a
+  separate page, without addon panels.
+- **Playground:** experiment with one interactive IconButton through Storybook Controls.
+
+## Use in an application
+
+```vue
+<script setup lang="ts">
+import '@warmsea/ui-tokens/style.css';
+import '@warmsea/ui-vue/style.css';
+import { IconButton, Tooltip } from '@warmsea/ui-vue';
+</script>
+
+<template>
+  <IconButton label="Send message" variant="primary" @click="send">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M12 19V5m-7 7 7-7 7 7" />
+    </svg>
+  </IconButton>
+
+  <Tooltip text="Close panel" :describe="false">
+    <IconButton label="Close panel" @click="close">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <path d="M18 6 6 18M6 6l12 12" />
+      </svg>
+    </IconButton>
+  </Tooltip>
+</template>
+```
+
+## Props
+
+<div
+  className="wui-docs-table"
+  role="region"
+  aria-label="IconButton props"
+  tabIndex={0}
+>
+  <ArgTypes
+    of={IconButtonStories}
+    include={['label', 'variant', 'size', 'disabled', 'type']}
+  />
+</div>
+
+The default slot supplies a consumer-provided inline SVG icon; `@warmsea/ui-vue`
+does not bundle an icon library. Native attributes, classes, styles, and
+listeners reach the `<button>` root. `palette` in Playground is a story control,
+not a component prop. `IconButtonProps` is exported from the package entry.
+
+## Sizes and variants
+
+IconButton renders a circular button (`border-radius: 9999px`, `padding: 0`)
+with equal inline and block dimensions:
+
+- `medium` (default): `2rem × 2rem` (`32px × 32px` at a 16px root) with a
+  `1rem` (`16px`) icon slot.
+- `small`: `1.5rem × 1.5rem` (`24px × 24px` at a 16px root) with a `0.875rem`
+  (`14px`) icon slot.
+
+The variants match Button: `primary`, `default`, `outlined`, and `subtle`
+(the default for IconButton). All four consume the shared `--wui-color-*`
+semantic state tokens from `@warmsea/ui-tokens`, share the same neutral
+borderless disabled appearance, and preserve visible `:focus-visible` outlines
+and `@media (forced-colors: active)` system-color borders.
+
+IconButton intentionally stays tooltip-free. When a visual hint is helpful,
+compose IconButton inside `<Tooltip>` (using `:describe="false"` when the
+tooltip repeats `label`, to avoid duplicate screen-reader announcements).
+
+## Form behavior
+
+The `type` prop changes form behavior, not appearance. The default
+`type="button"` does not submit. `type="submit"` submits the form;
+`type="reset"` restores the fields' initial values.
+
+<Canvas of={IconButtonStories.FormBehavior} withToolbar={false} />
+
+## Accessibility and behavior
+
+- `label` is required at the TypeScript level and bound to `aria-label` so every
+  icon-only button has an accessible name.
+- The default slot is wrapped in `<span class="wui-icon-button__icon" aria-hidden="true">`
+  so decorative SVG paths are hidden from assistive technology.
+- Native keyboard behavior supports Enter and Space; focus remains visible.
+- Disabled icon buttons cannot activate and are skipped in the tab order.
+- Verify contrast after overriding primary, text, or surface state tokens.
+- Browser tests and automated accessibility checks do not replace manual
+  keyboard, screen-reader, high-contrast, touch-target, and zoom review.
+
+</main>

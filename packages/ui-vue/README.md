@@ -40,18 +40,19 @@ Storybook Docs. The links below address repository-hosted source files; packed
 artifacts contain this overview and public declarations, not the development MDX.
 Do not maintain another detailed API reference in this README or AGENTS.
 
-| Component Docs            | Main contract                                                                                                                                                      | Public types                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| [AppBar][app-bar-docs]    | Native icon-only navigation rail; required `items` and decorative `icon` slot, optional `bottomItems` and `activeId`; application-owned navigation and selection.  | `AppBarProps`, `AppBarItem`        |
-| [Button][button-docs]     | Native button; `variant` is `primary` (default), `default`, `outlined` or `subtle`; `size` is `medium` (default) or `small`; `type` defaults to `button`.          | `ButtonProps`                      |
-| [Heading][heading-docs]   | Required numeric `level` 1-6 chooses the native heading and matching typography.                                                                                   | `HeadingProps`                     |
-| [Input][input-docs]       | Required string `v-model`; text, password, email, search, tel or url; `size` is `medium` (default) or `small`; optional label, help/error text and clear action.   | `InputProps`, `InputType`          |
-| [Select][select-docs]     | Native single-choice select; required `options` and string-or-null `v-model`; `size` is `medium` (default) or `small`; null/unknown values show a disabled prompt. | `SelectProps`, `SelectOption`      |
-| [Text][text-docs]         | `as` is `p` (default) or `span`; `weight` is `regular` (default) or `semibold`.                                                                                    | `TextProps`                        |
-| [Tooltip][tooltip-docs]   | Required plain `text` and one enabled focusable trigger; scoped `describedBy`, logical placement and optional description mode.                                    | `TooltipProps`, `TooltipPlacement` |
-| [Textarea][textarea-docs] | Controlled string-only multiline native field, descriptions and native form attributes.                                                                            | `TextareaProps`                    |
-| [Dialog][dialog-docs]     | Controlled native modal with required title, content/footer slots and focus restoration.                                                                           | `DialogProps`                      |
-| [Menu][menu-docs]         | Labelled action popup with keyboard navigation, dismissal and consumer-owned selection.                                                                            | `MenuProps`, `MenuItem`            |
+| Component Docs                 | Main contract                                                                                                                                                          | Public types                       |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| [AppBar][app-bar-docs]         | Native icon-only navigation rail; required `items` and decorative `icon` slot, optional `bottomItems` and `activeId`; application-owned navigation and selection.      | `AppBarProps`, `AppBarItem`        |
+| [Button][button-docs]          | Native button; `variant` is `primary` (default), `default`, `outlined` or `subtle`; `size` is `medium` (default) or `small`; `type` defaults to `button`.              | `ButtonProps`                      |
+| [IconButton][icon-button-docs] | Circular icon-only native button; required `label` (`aria-label`); `variant` defaults to `subtle`; `size` is `medium` (32px, default) or `small` (24px); tooltip-free. | `IconButtonProps`                  |
+| [Heading][heading-docs]        | Required numeric `level` 1-6 chooses the native heading and matching typography.                                                                                       | `HeadingProps`                     |
+| [Input][input-docs]            | Required string `v-model`; text, password, email, search, tel or url; `size` is `medium` (default) or `small`; optional label, help/error text and clear action.       | `InputProps`, `InputType`          |
+| [Select][select-docs]          | Native single-choice select; required `options` and string-or-null `v-model`; `size` is `medium` (default) or `small`; null/unknown values show a disabled prompt.     | `SelectProps`, `SelectOption`      |
+| [Text][text-docs]              | `as` is `p` (default) or `span`; `weight` is `regular` (default) or `semibold`.                                                                                        | `TextProps`                        |
+| [Tooltip][tooltip-docs]        | Required plain `text` and one enabled focusable trigger; scoped `describedBy`, logical placement and optional description mode.                                        | `TooltipProps`, `TooltipPlacement` |
+| [Textarea][textarea-docs]      | Controlled string-only multiline native field, descriptions and native form attributes.                                                                                | `TextareaProps`                    |
+| [Dialog][dialog-docs]          | Controlled native modal with required title, content/footer slots and focus restoration.                                                                               | `DialogProps`                      |
+| [Menu][menu-docs]              | Labelled action popup with keyboard navigation, dismissal and consumer-owned selection.                                                                                | `MenuProps`, `MenuItem`            |
 
 All components and types are named exports from `@warmsea/ui-vue`.
 Native attributes/listeners reach each component's native root, except Input and
@@ -305,20 +306,21 @@ post-check cleanup described above.
 Start with Getting started and Foundations, then a component's Docs, fixed
 Demos, or interactive Playground:
 
-| Section               | Contents                                   |
-| --------------------- | ------------------------------------------ |
-| Getting started       | Overview, Installation                     |
-| Foundations           | Colors, Typography, Spacing, Customization |
-| Components / AppBar   | Docs, Demos, Playground                    |
-| Components / Menu     | Docs, Demos, Playground                    |
-| Components / Button   | Docs, Demos, Playground                    |
-| Components / Heading  | Docs, Demos, Playground                    |
-| Components / Input    | Docs, Demos, Playground                    |
-| Components / Select   | Docs, Demos, Playground                    |
-| Components / Text     | Docs, Demos, Playground                    |
-| Components / Tooltip  | Docs, Demos, Playground                    |
-| Components / Textarea | Docs, Demos, Playground                    |
-| Components / Dialog   | Docs, Demos, Playground                    |
+| Section                 | Contents                                   |
+| ----------------------- | ------------------------------------------ |
+| Getting started         | Overview, Installation                     |
+| Foundations             | Colors, Typography, Spacing, Customization |
+| Components / AppBar     | Docs, Demos, Playground                    |
+| Components / Menu       | Docs, Demos, Playground                    |
+| Components / Button     | Docs, Demos, Playground                    |
+| Components / IconButton | Docs, Demos, Playground                    |
+| Components / Heading    | Docs, Demos, Playground                    |
+| Components / Input      | Docs, Demos, Playground                    |
+| Components / Select     | Docs, Demos, Playground                    |
+| Components / Text       | Docs, Demos, Playground                    |
+| Components / Tooltip    | Docs, Demos, Playground                    |
+| Components / Textarea   | Docs, Demos, Playground                    |
+| Components / Dialog     | Docs, Demos, Playground                    |
 
 Component Docs, stories, implementation, styles and unit tests live together.
 Maintain component behavior and examples in those Docs/stories, not repeated
@@ -411,6 +413,7 @@ assistive-technology review is claimed.
 [customization-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/docs/Customization.mdx
 [app-bar-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/app-bar/AppBar.mdx
 [button-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/button/Button.mdx
+[icon-button-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/icon-button/IconButton.mdx
 [heading-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/heading/Heading.mdx
 [input-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/input/Input.mdx
 [select-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/select/Select.mdx

@@ -24,6 +24,8 @@ const preview: Preview = {
             ['Docs', 'Demos', 'Playground'],
             'Button',
             ['Docs', 'Demos', 'Playground'],
+            'IconButton',
+            ['Docs', 'Demos', 'Playground'],
             'Heading',
             ['Docs', 'Demos', 'Playground'],
             'Select',

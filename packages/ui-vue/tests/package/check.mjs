@@ -71,9 +71,11 @@ export function checkArchive(files, name, tokenVersion) {
     );
     for (const variant of ['primary', 'default', 'outlined', 'subtle']) {
       assert.ok(css.includes(`.wui-button--${variant}`));
+      assert.ok(css.includes(`.wui-icon-button--${variant}`));
     }
     for (const smallSelector of [
       '.wui-button--small',
+      '.wui-icon-button--small',
       '.wui-input--small',
       '.wui-select--small',
     ]) {
@@ -90,6 +92,8 @@ export function checkArchive(files, name, tokenVersion) {
       '.wui-app-bar__link',
       '.wui-app-bar__icon',
       '.wui-app-bar__group--bottom',
+      '.wui-icon-button',
+      '.wui-icon-button__icon',
       '.wui-tooltip',
       '.wui-tooltip__content',
       '.wui-select',
@@ -111,6 +115,7 @@ export function checkRuntimeExports(library) {
     'Button',
     'Dialog',
     'Heading',
+    'IconButton',
     'Input',
     'Menu',
     'Select',
@@ -123,6 +128,7 @@ export function checkRuntimeExports(library) {
     'Button',
     'Dialog',
     'Heading',
+    'IconButton',
     'Input',
     'Menu',
     'Select',
@@ -312,9 +318,22 @@ void [select, selectProps, selectedSelect,
 updateSelect, missingSelectOptions, missingSelectModel, invalidSelectValue,
 missingSelectLabel, invalidSelectOption, invalidSelectRequired, invalidSelectDisabled,
 invalidSelectRow, invalidSelectName, invalidSelectPrompt, invalidSelectSize, invalidSelectUpdate];
-import { AppBar, Button, Heading, Text, Tooltip, type TooltipProps, type TooltipPlacement, type AppBarProps, type AppBarItem, type ButtonProps, type HeadingProps, type TextProps } from './index.js';
+import { AppBar, Button, Heading, IconButton, Text, Tooltip, type TooltipProps, type TooltipPlacement, type AppBarProps, type AppBarItem, type ButtonProps, type HeadingProps, type IconButtonProps, type TextProps } from './index.js';
 import type { Component } from 'vue';
 const component: Component = Button;
+const iconButtonComponent: Component = IconButton;
+const iconButtonProps: IconButtonProps = { label: 'Send message', variant: 'primary', size: 'small', disabled: false, type: 'submit' };
+const iconButtonDefaultProps: IconButtonProps = { label: 'Close' };
+// @ts-expect-error IconButton requires an accessible label.
+const missingIconButtonLabel: IconButtonProps = { variant: 'subtle' };
+// @ts-expect-error IconButton variants use the closed public union.
+const invalidIconButtonVariant: IconButtonProps = { label: 'Send', variant: 'secondary' };
+// @ts-expect-error IconButton size uses the closed union.
+const invalidIconButtonSize: IconButtonProps = { label: 'Send', size: 'large' };
+// @ts-expect-error IconButton type only accepts native button types.
+const invalidIconButtonType: IconButtonProps = { label: 'Send', type: 'link' };
+// @ts-expect-error IconButton disabled is a native boolean.
+const invalidIconButtonDisabled: IconButtonProps = { label: 'Send', disabled: 'true' };
 const heading: Component = Heading;
 const text: Component = Text;
 const appBar: Component = AppBar;
@@ -447,6 +466,7 @@ void [tooltip, tooltipProps, tooltipPlacements, positionedTooltip, descriptionId
 
 // Exercise the generated component types, not just separately exported interfaces.
 const buttonPublic: InstanceType<typeof Button>['$props'] = props;
+const iconButtonPublic: InstanceType<typeof IconButton>['$props'] = iconButtonProps;
 const headingPublic: InstanceType<typeof Heading>['$props'] = headingProps;
 const textPublic: InstanceType<typeof Text>['$props'] = textProps;
 const inputPublic: InstanceType<typeof Input>['$props'] = inputProps;
@@ -458,6 +478,8 @@ const textareaPublic: InstanceType<typeof Textarea>['$props'] = textareaProps;
 const menuPublic: InstanceType<typeof Menu>['$props'] = menuProps;
 // @ts-expect-error The generated Button preserves its closed variants.
 const invalidButtonPublic: typeof buttonPublic = { variant: 'secondary' };
+// @ts-expect-error The generated IconButton requires an accessible label.
+const invalidIconButtonPublic: typeof iconButtonPublic = { variant: 'subtle' };
 // @ts-expect-error The generated Heading requires a level.
 const invalidHeadingPublic: typeof headingPublic = {};
 // @ts-expect-error The generated Text preserves its closed native roots.
@@ -510,6 +532,7 @@ const publicContracts = {
   Menu: [menuComponent, menuProps, missingMenuLabel, menuPublic, invalidMenuPublic, menuItem, invalidMenuItem, selectAction],
   AppBar: [appBarPublic, invalidAppBarPublic, appBarProps, iconSlot, missingIconSlot, onActivate, invalidActivateItem, invalidActivateEvent],
   Button: [buttonPublic, invalidButtonPublic, variants, types, invalidVariant, removedFilledVariant, removedTonalVariant, invalidSize, invalidType, invalidDisabled],
+  IconButton: [iconButtonComponent, iconButtonProps, iconButtonDefaultProps, iconButtonPublic, invalidIconButtonPublic, missingIconButtonLabel, invalidIconButtonVariant, invalidIconButtonSize, invalidIconButtonType, invalidIconButtonDisabled],
   Dialog: [dialogPublic, invalidDialogPublic, invalidDialog, invalidDialogState, updateDialog, dialogSlots, emptyDialogSlots, invalidDialogSlots],
   Heading: [headingPublic, invalidHeadingPublic, levels, missingLevel, invalidLevel, stringLevel, headingSize],
   Input: [inputPublic, invalidInputPublic, inputTypes, noInputRevealProps, missingInputModel, nullInputModel, invalidInputType, invalidInputClear],
@@ -517,7 +540,7 @@ const publicContracts = {
   Text: [textPublic, invalidTextPublic, roots, weights, defaultText, invalidRoot, invalidTextSize, invalidWeight, numericWeight],
   Textarea: [textareaPublic, invalidTextareaPublic, invalidTextareaAppearance, invalidTextarea, missingTextarea, updateTextarea, focusTextarea],
   Tooltip: [tooltipPublic, invalidTooltipPublic, tooltipPlacements, positionedTooltip, noDescription, tooltipSlot, missingTooltipText, invalidTooltipText, invalidTooltipPlacement, invalidTooltipDescribe, missingTooltipSlot, invalidDescription, missingSlotDescription],
-} satisfies Record<'Menu' | 'AppBar' | 'Button' | 'Dialog' | 'Heading' | 'Input' | 'Select' | 'Text' | 'Textarea' | 'Tooltip', readonly unknown[]>;
+} satisfies Record<'Menu' | 'AppBar' | 'Button' | 'IconButton' | 'Dialog' | 'Heading' | 'Input' | 'Select' | 'Text' | 'Textarea' | 'Tooltip', readonly unknown[]>;
 void publicContracts;
 `.replaceAll("'./index.js'", JSON.stringify(moduleSpecifier));
   const options = {

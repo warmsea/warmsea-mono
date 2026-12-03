@@ -7,6 +7,7 @@ addons.setConfig({
         'warmsea-menu--demos',
         'warmsea-app-bar--demos',
         'warmsea-button--demos',
+        'warmsea-icon-button--demos',
         'warmsea-heading--demos',
         'warmsea-select--demos',
         'warmsea-input--demos',

@@ -59,6 +59,7 @@ function vueArchive() {
     [
       'package/dist/style.css',
       '.wui-menu{} .wui-dialog{} .wui-textarea{} .wui-input{} .wui-input--small{} .wui-select{} .wui-select--small{} .wui-app-bar{} .wui-app-bar__link{} .wui-app-bar__icon{} .wui-app-bar__group--bottom{} .wui-tooltip{} .wui-tooltip__content{} ' +
+        '.wui-icon-button{} .wui-icon-button__icon{} .wui-icon-button--primary{} .wui-icon-button--default{} .wui-icon-button--outlined{} .wui-icon-button--subtle{} .wui-icon-button--small{} ' +
         '.wui-button--primary{} .wui-button--default{} .wui-button--outlined{} .wui-button--subtle{} .wui-button--small{} ' +
         [1, 2, 3, 4, 5, 6]
           .map((level) => `.wui-heading--${level}{}`)
@@ -99,6 +100,7 @@ describe('packed artifacts', () => {
       Menu: {},
       AppBar: {},
       Button: {},
+      IconButton: {},
       Dialog: {},
       Heading: {},
       Input: {},
@@ -128,6 +130,13 @@ describe('packed artifacts', () => {
     '.wui-button--default{}',
     '.wui-button--outlined{}',
     '.wui-button--subtle{}',
+    '.wui-icon-button{}',
+    '.wui-icon-button__icon{}',
+    '.wui-icon-button--primary{}',
+    '.wui-icon-button--default{}',
+    '.wui-icon-button--outlined{}',
+    '.wui-icon-button--subtle{}',
+    '.wui-icon-button--small{}',
     '.wui-app-bar{}',
     '.wui-app-bar__link{}',
     '.wui-app-bar__icon{}',
@@ -323,7 +332,7 @@ describe('packed consumer resolution', () => {
     const vue = vueArchive();
     vue.set(
       'package/dist/index.js',
-      'export const Menu = {}, AppBar = {}, Button = {}, Dialog = {}, Heading = {}, Input = {}, Select = {}, Text = {}, Textarea = {}, Tooltip = {};',
+      'export const Menu = {}, AppBar = {}, Button = {}, IconButton = {}, Dialog = {}, Heading = {}, Input = {}, Select = {}, Text = {}, Textarea = {}, Tooltip = {};',
     );
     await createConsumer(directory, tokenArchive());
     await createConsumer(directory, vue);
@@ -455,6 +464,7 @@ export interface SelectProps {
   name?: string;
 }
 export declare const Button: import('vue').DefineComponent<ButtonProps>;
+export declare const IconButton: import('vue').DefineComponent<IconButtonProps>;
 ${headingDeclaration}
 export declare const Text: import('vue').DefineComponent<TextProps>;
 ${appBarDeclaration}
@@ -480,6 +490,13 @@ export interface ButtonProps {
   size?: 'medium' | 'small';
   disabled?: boolean;
   type?: 'button' | 'submit' | 'reset';
+}
+export interface IconButtonProps {
+  label: string;
+  variant?: ButtonProps['variant'];
+  size?: ButtonProps['size'];
+  disabled?: boolean;
+  type?: ButtonProps['type'];
 }
 export interface HeadingProps {
   level: 1 | 2 | 3 | 4 | 5 | 6;
