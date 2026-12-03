@@ -186,6 +186,9 @@ defineExpose({ focus: () => control.value?.focus() });
 .wui-textarea__description {
   overflow-wrap: anywhere;
 }
+.wui-textarea__description {
+  font-size: var(--wui-font-size-control-small);
+}
 .wui-textarea__description--error {
   color: var(--wui-color-error);
 }

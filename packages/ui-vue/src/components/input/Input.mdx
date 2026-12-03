@@ -66,8 +66,9 @@ small uses `--wui-font-size-control-small`, `--wui-control-padding-block-small`
 (3px), and `--wui-radius-control-small` for a nominal 24px control. It uses
 neutral surfaces and `--wui-color-error` for invalid boundaries/error text.
 Keyboard focus shows the outer focus outline, while pointer focus suppresses the
-outer focus outline and retains the focus border highlight. Label and supporting
-text remain body-sized. The default width is 16rem constrained to its container.
+outer focus outline and retains the focus border highlight. Labels remain
+body-sized; supporting help and error text use `--wui-font-size-control-small`
+(0.75rem / 12px at a 16px root). The default width is 16rem constrained to its container.
 Fonts may grow the nominal control height. No fonts are loaded. Scope token
 overrides through class/style on the wrapper.
 

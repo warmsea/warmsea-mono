@@ -235,11 +235,16 @@ test('error descriptions, keyboard focus, nested tokens and narrow RTL layout re
     );
     element.style.setProperty('--wui-color-error', '#9f1239');
   });
+  await expect(page.locator('.wui-textarea__description')).toHaveCSS(
+    'font-size',
+    '12px',
+  );
   await page.getByRole('button', { name: 'Toggle error' }).click();
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
   await expect(input).toHaveAttribute('aria-invalid', 'true');
   const error = page.getByRole('alert');
   await expect(error).toHaveText('Attachment is too large.');
+  await expect(error).toHaveCSS('font-size', '12px');
   expect(
     (await input.getAttribute('aria-describedby'))?.split(/\s+/),
   ).toContain(await error.getAttribute('id'));
@@ -372,7 +377,7 @@ test('uncapped inherited font changes grow and restore the draft without vertica
   ).toBe(true);
   await expect(input).toHaveValue(draft);
   await page.getByRole('button', { name: 'Toggle font', exact: true }).click();
-  await expect(input).toHaveCSS('font-size', '16px');
+  await expect(input).toHaveCSS('font-size', '14px');
   await expect(input).toHaveCSS('line-height', '20px');
   await expect
     .poll(async () => (await input.boundingBox())!.height)

@@ -11,6 +11,9 @@ test('multiline editing preserves native form submission and parent-owned reset'
     name: 'Multiline notes',
     exact: true,
   });
+  await expect(
+    notes.locator('..').locator('.wui-textarea__description'),
+  ).toHaveCSS('font-size', '12px');
   await notes.fill('Ocean\nCoast');
   await page.getByRole('button', { name: 'Submit notes', exact: true }).click();
   await expect(page.getByTestId('notes-submitted')).toHaveText('Ocean\nCoast');

@@ -241,6 +241,10 @@ onUnmounted(() => observer?.disconnect());
   overflow-wrap: anywhere;
 }
 
+.wui-input__description {
+  font-size: var(--wui-font-size-control-small);
+}
+
 .wui-input__control {
   display: flex;
   align-items: center;

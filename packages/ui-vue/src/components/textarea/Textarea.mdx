@@ -34,7 +34,9 @@ const notes = ref('');
 
 `label`, `helpText`, `errorText`, `invalid`, `disabled`, `readonly`, and `id` are
 optional. Error text takes precedence over help and implies `aria-invalid`.
-External `aria-describedby` IDs are merged without duplicates.
+External `aria-describedby` IDs are merged without duplicates. Labels remain
+body-sized; supporting help and error text use `--wui-font-size-control-small`
+(0.75rem / 12px at a 16px root).
 
 Class/style target the field wrapper. Other native attributes and listeners,
 including name, form, required, maxlength, placeholder, rows and keyboard events,
