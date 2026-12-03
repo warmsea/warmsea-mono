@@ -6,7 +6,6 @@ import ChatInput, {
   type ChatInputConfigChange,
   type ChatInputConfigOption,
 } from './ChatInput.vue';
-import Demo from './ChatInput.demo.vue';
 
 const sampleConfigOptions: ChatInputConfigOption[] = [
   {
@@ -71,18 +70,13 @@ export const Demos: Story = {
     actions: { disable: true },
     interactions: { disable: true },
   },
-  render: () => ({ components: { Demo }, template: '<Demo />' }),
-};
-export const WithConfigSelector: Story = {
-  parameters: {
-    controls: { disable: true },
-    actions: { disable: true },
-    interactions: { disable: true },
-  },
   render: () => ({
     components: { Button, ChatInput },
     setup() {
-      const draft = ref('');
+      const defaultDraft = ref('');
+      const configDraft = ref('');
+      const attachmentDraft = ref('');
+      const hasAttachment = ref(true);
       const fullOptions = ref<ChatInputConfigOption[]>(
         sampleConfigOptions.map((option) => ({ ...option })),
       );
@@ -100,7 +94,10 @@ export const WithConfigSelector: Story = {
         );
       }
       return {
-        draft,
+        defaultDraft,
+        configDraft,
+        attachmentDraft,
+        hasAttachment,
         fullOptions,
         partialOptions,
         onFullSelect: (change: ChatInputConfigChange) =>
@@ -110,28 +107,88 @@ export const WithConfigSelector: Story = {
       };
     },
     template: `
-      <div style="display: grid; gap: 1.5rem; max-inline-size: 42rem; padding: 1rem;">
-        <ChatInput
-          v-model="draft"
-          label="Message with full options"
-          submit-label="Send"
-          :can-submit="Boolean(draft.trim())"
-          :config-options="fullOptions"
-          @select-config="onFullSelect"
-        >
-          <template #actions-start="{ disabled }">
-            <Button size="small" variant="subtle" :disabled="disabled">Attach</Button>
-          </template>
-        </ChatInput>
-        <ChatInput
-          v-model="draft"
-          label="Message with model only"
-          submit-label="Send"
-          :can-submit="Boolean(draft.trim())"
-          :config-options="partialOptions"
-          @select-config="onPartialSelect"
-        />
-      </div>
+      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
+        <section aria-label="Default" style="display: grid; gap: 0.75rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Default</h2>
+          <ChatInput
+            v-model="defaultDraft"
+            label="Message"
+            placeholder="Ask a question..."
+            submit-label="Send"
+            :can-submit="Boolean(defaultDraft.trim())"
+            help-text="Enter to send. Shift+Enter for a new line."
+            keyboard-hint="Enter to send. Shift+Enter for a new line."
+          />
+        </section>
+
+        <section aria-label="Config selector" style="display: grid; gap: 1rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Config selector</h2>
+          <ChatInput
+            v-model="configDraft"
+            label="Message with full options"
+            placeholder="Message with model, effort, and context window..."
+            submit-label="Send"
+            :can-submit="Boolean(configDraft.trim())"
+            :config-options="fullOptions"
+            @select-config="onFullSelect"
+          >
+            <template #actions-start="{ disabled }">
+              <Button size="small" variant="subtle" :disabled="disabled">Attach</Button>
+            </template>
+          </ChatInput>
+          <ChatInput
+            v-model="configDraft"
+            label="Message with model only"
+            placeholder="Message with model selector only..."
+            submit-label="Send"
+            :can-submit="Boolean(configDraft.trim())"
+            :config-options="partialOptions"
+            @select-config="onPartialSelect"
+          />
+        </section>
+
+        <section aria-label="Attachments and validation" style="display: grid; gap: 1rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Attachments and validation</h2>
+          <ChatInput
+            v-model="attachmentDraft"
+            label="Message with attachment"
+            placeholder="Add a note about the attachment..."
+            submit-label="Send"
+            :can-submit="Boolean(attachmentDraft.trim()) || hasAttachment"
+            error-text="Attachment exceeds the 10 MB limit."
+          >
+            <template #attachments="{ disabled }">
+              <Button
+                v-if="hasAttachment"
+                variant="subtle"
+                size="small"
+                :disabled="disabled"
+                @click="hasAttachment = false"
+              >
+                Remove report.pdf
+              </Button>
+            </template>
+          </ChatInput>
+        </section>
+
+        <section aria-label="Disabled and readonly" style="display: grid; gap: 1rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Disabled and readonly</h2>
+          <ChatInput
+            model-value="Draft locked while sending."
+            label="Disabled message"
+            submit-label="Send"
+            :can-submit="false"
+            disabled
+          />
+          <ChatInput
+            model-value="Readonly prompt preview."
+            label="Readonly message"
+            submit-label="Send"
+            :can-submit="false"
+            readonly
+          />
+        </section>
+      </main>
     `,
   }),
 };
