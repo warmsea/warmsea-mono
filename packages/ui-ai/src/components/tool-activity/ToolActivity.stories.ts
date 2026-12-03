@@ -35,81 +35,83 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  render: (args) => ({
-    components: { AgentTurn, ToolActivity },
-    setup: () => ({ args }),
-    template: `
-      <div style="max-inline-size: 46rem; padding: 1rem;">
-        <AgentTurn>
-          <p style="margin: 0;">I added the new disclosure component and verified its styles.</p>
-          <ToolActivity v-bind="args">
-            <pre style="margin: 0; font-size: 0.75rem; overflow-x: auto;">+ export { default as ToolActivity } from './components/tool-activity/ToolActivity.vue';</pre>
-          </ToolActivity>
-        </AgentTurn>
-      </div>
-    `,
-  }),
-};
-
-export const GroupedItems: Story = {
+export const Demos: Story = {
+  parameters: {
+    controls: { disable: true },
+    actions: { disable: true },
+    interactions: { disable: true },
+  },
   render: () => ({
-    components: { AgentTurn, ToolActivity },
-    setup: () => ({ items: groupedItems }),
-    template: `
-      <div style="max-inline-size: 46rem; padding: 1rem;">
-        <AgentTurn>
-          <ToolActivity
-            summary="Start server and 2 other tool calls"
-            status="running"
-            meta="3 calls"
-            :items="items"
-            :default-open="true"
-          />
-        </AgentTurn>
-      </div>
-    `,
-  }),
-};
-
-export const ControlledOpen: Story = {
-  render: () => ({
-    components: { Button, ToolActivity },
+    components: { AgentTurn, Button, ToolActivity },
     setup() {
       const open = ref(false);
       return { open, items: groupedItems };
     },
     template: `
-      <div style="display: grid; gap: 0.75rem; max-inline-size: 46rem; padding: 1rem;">
-        <div>
-          <Button size="small" variant="outlined" @click="open = !open">
-            {{ open ? 'Collapse activity' : 'Expand activity' }}
-          </Button>
-        </div>
-        <ToolActivity
-          v-model:open="open"
-          summary="Run package verification"
-          status="error"
-          meta="1 failure"
-          :items="items"
-        >
-          <p style="margin: 0;">Exit code 1: missing export in dist/index.d.ts.</p>
-        </ToolActivity>
-      </div>
+      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
+        <section aria-label="Default tool activity" style="display: grid; gap: 0.75rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Default</h2>
+          <AgentTurn>
+            <p style="margin: 0;">I added the new disclosure component and verified its styles.</p>
+            <ToolActivity summary="Created ToolActivity.vue" status="completed" meta="+214">
+              <pre style="margin: 0; font-size: 0.75rem; overflow-x: auto;">+ export { default as ToolActivity } from './components/tool-activity/ToolActivity.vue';</pre>
+            </ToolActivity>
+          </AgentTurn>
+        </section>
+
+        <section aria-label="Grouped items" style="display: grid; gap: 0.75rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Grouped items</h2>
+          <AgentTurn>
+            <ToolActivity
+              summary="Start server and 2 other tool calls"
+              status="running"
+              meta="3 calls"
+              :items="items"
+              :default-open="true"
+            />
+          </AgentTurn>
+        </section>
+
+        <section aria-label="Controlled open" style="display: grid; gap: 0.75rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Controlled open</h2>
+          <div>
+            <Button size="small" variant="outlined" @click="open = !open">
+              {{ open ? 'Collapse activity' : 'Expand activity' }}
+            </Button>
+          </div>
+          <ToolActivity
+            v-model:open="open"
+            summary="Run package verification"
+            status="error"
+            meta="1 failure"
+            :items="items"
+          >
+            <p style="margin: 0;">Exit code 1: missing export in dist/index.d.ts.</p>
+          </ToolActivity>
+        </section>
+
+        <section aria-label="Non-expandable" style="display: grid; gap: 0.75rem;">
+          <h2 style="margin: 0; font-size: 1.125rem;">Non-expandable</h2>
+          <ToolActivity
+            summary="Read packages/ui-ai/README.md"
+            status="completed"
+            meta="42ms"
+          />
+        </section>
+      </main>
     `,
   }),
 };
 
-export const NonExpandable: Story = {
-  render: () => ({
+export const Playground: Story = {
+  render: (args) => ({
     components: { ToolActivity },
+    setup: () => ({ args }),
     template: `
       <div style="max-inline-size: 46rem; padding: 1rem;">
-        <ToolActivity
-          summary="Read packages/ui-ai/README.md"
-          status="completed"
-          meta="42ms"
-        />
+        <ToolActivity v-bind="args">
+          <pre style="margin: 0; font-size: 0.75rem; overflow-x: auto;">+ export { default as ToolActivity } from './components/tool-activity/ToolActivity.vue';</pre>
+        </ToolActivity>
       </div>
     `,
   }),

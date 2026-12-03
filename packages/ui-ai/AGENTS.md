@@ -51,6 +51,9 @@
   description merging and visible focus. Slot owners must honor exposed state.
 - Keep public props/types, implementation, unit tests, MDX and stories colocated.
   Use wui-* classes and existing tokens; no new global theme or UI runtime.
+- Keep Storybook stories under `title: 'Components/<Name>'` and expose only
+  `Demos` (all configurations/states on one page with `controls`, `actions`, and
+  `interactions` disabled) and `Playground` (interactive Controls) per component.
 - Own configuration and test servers here. Keep reports and caches in .artifacts;
   automated servers own OS-assigned loopback ports and never reuse services.
   Follow README's artifact retention and exact per-run cleanup instructions;
