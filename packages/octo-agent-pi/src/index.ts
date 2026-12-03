@@ -85,7 +85,8 @@ export class PiAgentProvider implements AgentProvider {
         resumable: Boolean(this.options.sessionDir),
         availableModels,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ProviderError) throw error;
       throw new ProviderError(
         'upstream_failure',
         'Unable to open the Pi session',

@@ -14,12 +14,71 @@ export interface CopilotOptions {
   cwd: string;
   executable?: string;
 }
-type Options = SpawnOptionsWithStdioTuple<'pipe', 'pipe', 'ignore'>;
+type Options = SpawnOptionsWithStdioTuple<'pipe', 'pipe', 'pipe'>;
 export type Launch = (
   file: string,
   args: string[],
   options: Options,
-) => ChildProcessByStdio<Writable, Readable, null>;
+) => ChildProcessByStdio<Writable, Readable, Readable>;
+
+const STDERR_RING_BYTES = 4096;
+const MAX_STDERR_DIAGNOSTIC_CHARS = 400;
+
+export class StderrRingBuffer {
+  private chunks: Buffer[] = [];
+  private totalBytes = 0;
+
+  append(chunk: Buffer | string) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
+    if (buf.length === 0) return;
+    if (buf.length >= STDERR_RING_BYTES) {
+      this.chunks = [buf.subarray(buf.length - STDERR_RING_BYTES)];
+      this.totalBytes = STDERR_RING_BYTES;
+      return;
+    }
+    this.chunks.push(buf);
+    this.totalBytes += buf.length;
+    while (this.totalBytes > STDERR_RING_BYTES && this.chunks.length > 0) {
+      const excess = this.totalBytes - STDERR_RING_BYTES;
+      const first = this.chunks[0]!;
+      if (first.length <= excess) {
+        this.chunks.shift();
+        this.totalBytes -= first.length;
+      } else {
+        this.chunks[0] = first.subarray(excess);
+        this.totalBytes -= excess;
+      }
+    }
+  }
+
+  read(): string {
+    if (this.totalBytes === 0) return '';
+    return Buffer.concat(this.chunks, this.totalBytes).toString('utf8');
+  }
+}
+
+export function sanitizeStderr(raw: string): string {
+  const cleaned = raw
+    .replace(/^\uFFFD+/, '')
+    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '')
+    .replace(
+      /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b/g,
+      '[REDACTED]',
+    )
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
+    .replace(
+      /\b(token|api[_-]?key|secret|password|authorization)\s*([=:])\s*\S+/gi,
+      '$1$2[REDACTED]',
+    )
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.length > MAX_STDERR_DIAGNOSTIC_CHARS
+    ? cleaned.slice(-MAX_STDERR_DIAGNOSTIC_CHARS).trimStart()
+    : cleaned;
+}
 export function validate(options: CopilotOptions) {
   if (!isAbsolute(options.cwd))
     throw new ProviderError(
@@ -65,8 +124,17 @@ async function executable(override?: string) {
     'Copilot CLI executable unavailable. Install it or specify an absolute native executable path.',
   );
 }
-export function safeError(e: unknown, inTurn = false) {
-  if (e instanceof ProviderError) return e;
+export function safeError(e: unknown, inTurn = false, rawStderr?: string) {
+  const diag = rawStderr ? sanitizeStderr(rawStderr) : '';
+  const withStderr = (message: string) =>
+    diag && !message.includes('(stderr:')
+      ? `${message} (stderr: ${diag})`
+      : message;
+  if (e instanceof ProviderError) {
+    return e.code === 'upstream_failure' && diag
+      ? new ProviderError(e.code, withStderr(e.message))
+      : e;
+  }
   if (e instanceof acp.RequestError) {
     if (e.code === -32000)
       return new ProviderError(
@@ -91,11 +159,11 @@ export function safeError(e: unknown, inTurn = false) {
   return inTurn
     ? new ProviderError(
         'outcome_unknown',
-        'Copilot connection lost; turn outcome is unknown',
+        withStderr('Copilot connection lost; turn outcome is unknown'),
       )
     : new ProviderError(
         'upstream_failure',
-        'Could not start the Copilot ACP session',
+        withStderr('Could not start the Copilot ACP session'),
       );
 }
 export async function bounded<T>(
@@ -130,11 +198,15 @@ export async function connect(
     ['--acp', '--stdio'],
     {
       cwd: options.cwd,
-      stdio: ['pipe', 'pipe', 'ignore'],
+      stdio: ['pipe', 'pipe', 'pipe'],
       shell: false,
       windowsHide: true,
     },
   );
+  const stderr = new StderrRingBuffer();
+  child.stderr?.on('data', (chunk: Buffer | string) => {
+    stderr.append(chunk);
+  });
   const ended = new Promise<void>((resolve) =>
     child.once('close', () => resolve()),
   );
@@ -232,10 +304,11 @@ export async function connect(
       id: established.id,
       resumable: established.resumable,
       configOptions: established.configOptions,
+      stderr: () => stderr.read(),
       close,
     };
   } catch (e) {
     await close();
-    throw safeError(e);
+    throw safeError(e, false, stderr.read());
   }
 }

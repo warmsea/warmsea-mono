@@ -8,7 +8,7 @@ import {
   type FauxResponseFactory,
 } from '@earendil-works/pi-ai';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import type { AgentSession } from '@warmsea/octo-agent-sdk';
+import { ProviderError, type AgentSession } from '@warmsea/octo-agent-sdk';
 import { expect, test, vi } from 'vitest';
 import { PiAgentProvider } from '../src/index.js';
 import { createPiSession } from '../src/pi-runtime.js';
@@ -424,4 +424,23 @@ test('real Pi session supports switching offline models and thinking effort via 
   } finally {
     await session.close();
   }
+});
+
+test('fresh open preserves ProviderError instead of swallowing it as upstream_failure', async () => {
+  const { options } = await offline();
+  vi.spyOn(options.modelRuntime, 'getAvailable').mockRejectedValueOnce(
+    new Error('refresh failed'),
+  );
+  vi.spyOn(options.modelRuntime, 'getAvailableSnapshot').mockImplementationOnce(
+    () => {
+      throw new ProviderError('auth_required', 'Missing provider credentials');
+    },
+  );
+  const provider = new PiAgentProvider(options);
+  await expect(
+    provider.open({ start: 'fresh', branch: 'auth-fail' }),
+  ).rejects.toMatchObject({
+    code: 'auth_required',
+    message: 'Missing provider credentials',
+  });
 });

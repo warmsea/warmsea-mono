@@ -172,13 +172,32 @@ test('abandoning or overflowing a stream releases its native session', async () 
     const it = f.turn();
     await it.next();
     if (overflow) {
-      for (let i = 0; i < 300; i++) f.delta('queued');
+      const chunk = 'q'.repeat(64 * 1024);
+      for (let i = 0; i < 20; i++) f.delta(chunk);
       expect(f.native.dispose).toHaveBeenCalledOnce();
     }
     await it.return?.();
     expect(f.native.dispose).toHaveBeenCalledOnce();
     expect(f.events.listenerCount('event')).toBe(0);
   }
+});
+
+test('coalesces >256 consecutive text deltas without overflowing while preserving the 1 MiB cap', async () => {
+  const f = fixture();
+  const it = f.turn();
+  expect((await it.next()).value).toEqual({
+    type: 'text.delta',
+    text: 'first',
+  });
+  for (let i = 0; i < 400; i++) f.delta('x');
+  expect(f.native.dispose).not.toHaveBeenCalled();
+  f.end('stop', 'first' + 'x'.repeat(400));
+  expect((await it.next()).value).toEqual({
+    type: 'text.delta',
+    text: 'x'.repeat(400),
+  });
+  expect((await it.next()).value).toEqual({ type: 'completed' });
+  expect(f.session.binding.tip).toBe('one');
 });
 
 function fakeModel(

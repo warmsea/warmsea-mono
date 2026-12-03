@@ -118,6 +118,8 @@ const failed = (code: FailureCode, message: string): Terminal => ({
 });
 const uncertain = () => failed('outcome_unknown', 'Pi turn outcome is unknown');
 
+const MAX_BUFFERED_TEXT_BYTES = 1024 * 1024;
+
 class Turn {
   readonly queue: string[] = [];
   buffered = 0;
@@ -139,16 +141,25 @@ class Turn {
     this.wake?.();
   }
   private enqueue(delta: string) {
-    if (
-      this.queue.length >= 256 ||
-      this.buffered + delta.length > 1024 * 1024
-    ) {
+    const bytes = Buffer.byteLength(delta, 'utf8');
+    if (this.buffered + bytes > MAX_BUFFERED_TEXT_BYTES) {
       this.finish(failed('outcome_unknown', 'Pi text buffer exceeded'));
       return;
     }
-    this.queue.push(delta);
-    this.buffered += delta.length;
+    if (this.queue.length > 0) {
+      this.queue[this.queue.length - 1] += delta;
+    } else {
+      this.queue.push(delta);
+    }
+    this.buffered += bytes;
     this.wake?.();
+  }
+  shift(): string | undefined {
+    const text = this.queue.shift();
+    if (text !== undefined) {
+      this.buffered -= Buffer.byteLength(text, 'utf8');
+    }
+    return text;
   }
   observe = (e: AgentSessionEvent) => {
     if (this.terminal) return;
@@ -524,14 +535,16 @@ export class PiSession implements AgentSession {
             ),
         );
       for (;;) {
-        const text = t.queue.shift();
+        const text = t.shift();
         if (text !== undefined) {
-          t.buffered -= text.length;
           yield { type: 'text.delta', text };
         } else if (t.terminal) break;
         else
           await new Promise<void>((resolve) => {
-            t.wake = resolve;
+            t.wake = () => {
+              t.wake = undefined;
+              resolve();
+            };
           });
       }
       terminal = t.terminal;

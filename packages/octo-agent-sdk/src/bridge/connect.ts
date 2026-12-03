@@ -27,31 +27,75 @@ import {
   type MessageChannel,
 } from './wire.js';
 
+const MAX_BUFFERED_EVENTS = 256;
+const MAX_BUFFERED_TEXT_BYTES = 1024 * 1024;
+
 class Stream {
   readonly buffer: TurnEvent[] = [];
+  private bufferedTextBytes = 0;
   wake?: () => void;
   failure?: Error;
   detached = false;
+  constructor(private readonly onFailure?: () => void) {}
   push(event: TurnEvent) {
-    if (this.detached) return;
-    if (this.buffer.length >= 256)
-      throw new ProviderError('protocol_error', 'Event buffer exceeded');
+    if (this.detached || this.failure) return;
+    if (event.type === 'text.delta') {
+      const bytes = Buffer.byteLength(event.text, 'utf8');
+      if (this.bufferedTextBytes + bytes > MAX_BUFFERED_TEXT_BYTES) {
+        this.fail(new ProviderError('protocol_error', 'Event buffer exceeded'));
+        return;
+      }
+      const last = this.buffer.at(-1);
+      if (last?.type === 'text.delta') {
+        last.text += event.text;
+        this.bufferedTextBytes += bytes;
+        this.wake?.();
+        return;
+      }
+      if (this.buffer.length >= MAX_BUFFERED_EVENTS) {
+        this.fail(new ProviderError('protocol_error', 'Event buffer exceeded'));
+        return;
+      }
+      this.buffer.push({ type: 'text.delta', text: event.text });
+      this.bufferedTextBytes += bytes;
+      this.wake?.();
+      return;
+    }
+    if (this.buffer.length >= MAX_BUFFERED_EVENTS) {
+      this.fail(new ProviderError('protocol_error', 'Event buffer exceeded'));
+      return;
+    }
     this.buffer.push(event);
     this.wake?.();
   }
   fail(err: Error) {
+    if (this.failure) return;
     this.failure = err;
+    this.buffer.length = 0;
+    this.bufferedTextBytes = 0;
+    this.onFailure?.();
     this.wake?.();
+  }
+  detach() {
+    this.detached = true;
+    this.buffer.length = 0;
+    this.bufferedTextBytes = 0;
   }
   async *read() {
     while (!this.failure) {
       const e = this.buffer.shift();
       if (e) {
+        if (e.type === 'text.delta') {
+          this.bufferedTextBytes -= Buffer.byteLength(e.text, 'utf8');
+        }
         yield e;
         if (isTerminal(e)) return;
       } else
         await new Promise<void>((resolve) => {
-          this.wake = resolve;
+          this.wake = () => {
+            this.wake = undefined;
+            resolve();
+          };
         });
     }
     throw this.failure;
@@ -179,13 +223,19 @@ export async function connectProvider(
           request.parentTurnId !== this.binding.tip
         )
           throw new ProviderError('conflict', 'Session tip not available');
-        const stream = new Stream();
+        const stream = new Stream(() => {
+          aligned = false;
+        });
         active.set(handle, { request, stream, branch, capabilities });
         void peer
           .request('prompt', { handle, request })
           .then((raw) => {
             const event = parse(schemas.event, raw);
             if (!isTerminal(event)) invalid();
+            if (stream.failure) {
+              aligned = false;
+              return;
+            }
             if (event.type === 'completed') {
               this.binding = {
                 ...this.binding,
@@ -208,8 +258,7 @@ export async function connectProvider(
           yield* stream.read();
         } finally {
           // Stopping iteration is not a cancellation and must not close sibling sessions.
-          stream.detached = true;
-          stream.buffer.length = 0;
+          stream.detach();
         }
       }
       async cancel(turnId: string) {
