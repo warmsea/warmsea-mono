@@ -13,7 +13,7 @@
 - Public classes use `wui-`; CSS variables use `--wui-*`. Preserve ocean blue
   `#007fa3` as the default primary, warm persimmon `#c9481a` as the default
   accent, and deliberate consumer overrides. Use M3 as reference.
-- Menu, AppBar, Button, Dialog, Heading, Input, Select, Text, Textarea and Tooltip are approved components. Do not add a theme/configuration
+- Menu, AppBar, Button, IconButton, Dialog, Heading, Input, Select, Text, Textarea and Tooltip are approved components. Do not add a theme/configuration
   workspace, UI runtime dependency, breaking API or publishing automation.
 - Use native elements and `<script setup lang="ts">`; keep public props exported.
 - Menu owns a subtle native Button trigger and plain action items, not

@@ -1,9 +1,11 @@
 export { default as Button } from './components/button/Button.vue';
+export { default as IconButton } from './components/icon-button/IconButton.vue';
 export { default as Select } from './components/select/Select.vue';
 export { default as Input } from './components/input/Input.vue';
 export type { InputProps, InputType } from './components/input/Input.vue';
 export type { SelectOption, SelectProps } from './components/select/Select.vue';
 export type { ButtonProps } from './components/button/Button.vue';
+export type { IconButtonProps } from './components/icon-button/IconButton.vue';
 export { default as Heading } from './components/heading/Heading.vue';
 export type { HeadingProps } from './components/heading/Heading.vue';
 export { default as Text } from './components/text/Text.vue';
