@@ -5,16 +5,16 @@ import AgentTurn from '../agent-turn/AgentTurn.vue';
 import MarkdownContent from './MarkdownContent.vue';
 
 const richProseMarkdown = [
-  '## Latency investigation',
+  '## Weekend in Kyoto',
   '',
-  'Checkout p95 latency dropped from **420ms** to **118ms** after enabling *connection pooling*, removing ~~duplicate session lookups~~, and caching `GET /v1/rates`.',
+  'Plan **two relaxed days** around *early morning* temple visits, skipping ~~rush-hour buses~~ in favor of the express train from `KIX`.',
   '',
-  '- Key findings:',
-  '  - Database handshakes accounted for 64% of tail latency',
-  '  - Retry backoff was triggered on cold serverless instances',
-  '- See the [caching guide](https://example.com/docs/caching) for TTL defaults',
+  '- Saturday highlights:',
+  '  - Walk Fushimi Inari before 8:00 AM for quieter trails',
+  '  - Stop in Uji for roasted green tea and lunch by the river',
+  '- Check the [regional rail map](https://example.com/kyoto-transit) for last-train times',
   '',
-  '> Monitor error rates for 24 hours before raising the cache TTL above 5 minutes.',
+  '> Pack comfortable walking shoes—most historic alleys are stone-paved and car-free.',
 ].join('\n');
 
 const codeAndListsMarkdown = [
