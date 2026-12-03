@@ -230,7 +230,7 @@ function toggle() {
 
 .wui-tool-activity__chevron {
   flex: 0 0 auto;
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
   transition: transform 120ms ease;
 }
 
@@ -247,7 +247,7 @@ function toggle() {
   inline-size: 0.5rem;
   block-size: 0.5rem;
   border-radius: 50%;
-  background: var(--wui-color-disabled-text);
+  background: var(--wui-color-text-muted);
 }
 
 .wui-tool-activity__status--running {
@@ -285,7 +285,7 @@ function toggle() {
   flex: 0 0 auto;
   white-space: nowrap;
   font-size: var(--wui-font-size-control-small);
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
 }
 
 .wui-tool-activity__panel {

@@ -27,6 +27,8 @@ describe('token contract', () => {
   it.each([
     ['text', 'surface', 4.5],
     ['text', 'surface-subtle', 4.5],
+    ['text-muted', 'surface', 4.5],
+    ['text-muted', 'surface-subtle', 4.5],
     ['error', 'surface', 4.5],
     ['error', 'surface-subtle', 4.5],
     ['on-primary', 'primary', 4.5],
@@ -46,7 +48,7 @@ describe('token contract', () => {
     },
   );
 
-  it.each(['text', 'disabled-surface', 'disabled-text'])(
+  it.each(['text', 'text-muted', 'disabled-surface', 'disabled-text'])(
     'uses neutral defaults for %s',
     (role) => {
       const [red, green, blue] = color(role);
@@ -81,7 +83,11 @@ describe('token contract', () => {
         'color-subtle-hover',
         'color-subtle-active',
         'color-action-highlight',
+        'color-border-subtle',
+        'color-backdrop',
+        'color-shadow',
         'color-text',
+        'color-text-muted',
         'color-border',
         'color-focus',
         'color-error',
@@ -93,6 +99,7 @@ describe('token contract', () => {
         'space-4',
         'space-5',
         'font-family',
+        'font-family-mono',
         'font-size',
         'font-size-control',
         'font-size-control-small',

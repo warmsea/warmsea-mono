@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // Token-reference tests need Vite's real ?raw CSS import, not Vitest's empty CSS proxy.
-    css: { include: [/ui-tokens[\\/]src[\\/]index\.css/] },
+    css: { include: [/ui-tokens[\\/]dist[\\/]style\.css/] },
     include: ['src/**/*.test.ts', 'docs/**/*.test.ts', 'tests/**/*.test.ts'],
     restoreMocks: true,
   },

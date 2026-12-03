@@ -1,4 +1,4 @@
-import source from '../../ui-tokens/src/index.css?raw';
+import source from '@warmsea/ui-tokens/style.css?raw';
 
 export const tokens = [
   ...source.matchAll(/(--wui-[\w-]+)\s*:\s*([^;]+);/g),

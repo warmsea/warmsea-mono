@@ -667,8 +667,7 @@ onBeforeUnmount(() => {
   font-family: var(--wui-font-family);
   font-size: var(--wui-font-size-control);
   line-height: var(--wui-line-height-control);
-  box-shadow: 0 4px 16px
-    color-mix(in srgb, var(--wui-color-text) 12%, transparent);
+  box-shadow: 0 4px 16px var(--wui-color-shadow);
 }
 .wui-menu__popup button {
   display: flex;
@@ -699,6 +698,11 @@ onBeforeUnmount(() => {
   color: var(--wui-color-disabled-text);
   cursor: default;
 }
+.wui-menu__popup button:disabled .wui-menu__chevron,
+.wui-menu__popup button:disabled .wui-menu__description,
+.wui-menu__popup button:disabled .wui-menu__value {
+  color: inherit;
+}
 .wui-menu__check,
 .wui-menu__chevron {
   display: inline-flex;
@@ -709,7 +713,7 @@ onBeforeUnmount(() => {
   block-size: 1.428em;
 }
 .wui-menu__chevron {
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
 }
 .wui-menu__check svg,
 .wui-menu__chevron svg {
@@ -729,7 +733,7 @@ onBeforeUnmount(() => {
 .wui-menu__description {
   font-size: var(--wui-font-size-control-small);
   line-height: var(--wui-line-height-control);
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
 }
 .wui-menu__value {
   display: inline-flex;
@@ -738,7 +742,7 @@ onBeforeUnmount(() => {
   block-size: 1.428em;
   font-size: var(--wui-font-size-control-small);
   line-height: var(--wui-line-height-control);
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
 }
 @media (forced-colors: active) {
   .wui-menu__popup {

@@ -132,6 +132,18 @@
       .error {
         color: var(--wui-color-error);
       }
+      .muted {
+        color: var(--wui-color-text-muted);
+      }
+      .mono {
+        font-family: var(--wui-font-family-mono);
+      }
+      .subtle-border {
+        border: var(--wui-border-width) solid var(--wui-color-border-subtle);
+      }
+      .shadow-sample {
+        box-shadow: 0 4px 16px var(--wui-color-shadow);
+      }
       .custom-error {
         --wui-color-error: #9f1239;
       }
@@ -241,6 +253,24 @@
             style="background: var(--wui-color-action-highlight)"
             >Action highlight</span
           >
+          <span
+            class="swatch subtle-border"
+            style="background: var(--wui-color-surface)"
+            >Subtle border</span
+          >
+          <span
+            class="swatch"
+            style="
+              background: var(--wui-color-backdrop);
+              color: var(--wui-color-on-primary);
+            "
+            >Backdrop</span
+          >
+          <span
+            class="swatch shadow-sample"
+            style="background: var(--wui-color-surface)"
+            >Shadow</span
+          >
         </div>
       </section>
       <section aria-labelledby="scales">
@@ -259,7 +289,8 @@
           Regular body text with
           <span class="type-emphasis" data-testid="type-emphasis"
             >semibold text</span
-          >.
+          >
+          and <code class="mono">--wui-font-family-mono</code>.
         </p>
         <div class="editorial">
           <h3 class="type-heading" data-testid="type-outer-heading">
@@ -316,6 +347,7 @@
         </p>
         <div class="contrast-sample" data-testid="contrast-surface">
           <p>Text on the default surface.</p>
+          <p class="muted">Muted text on the default surface.</p>
           <p class="error">Error on the default surface.</p>
           <button type="button" class="control">Surface control</button>
         </div>
@@ -324,6 +356,7 @@
           data-testid="contrast-surface-subtle"
         >
           <p>Text on the subtle surface.</p>
+          <p class="muted">Muted text on the subtle surface.</p>
           <p class="error">Error on the subtle surface.</p>
           <button type="button" class="control">Subtle surface control</button>
         </div>

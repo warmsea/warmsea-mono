@@ -151,14 +151,10 @@ onBeforeUnmount(() => {
   padding-block: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  color: color-mix(
-    in srgb,
-    var(--wui-color-text) 72%,
-    var(--wui-color-surface)
-  );
+  color: var(--wui-color-text-muted);
   background: var(--wui-color-surface);
   border-inline-end: var(--wui-border-width) solid
-    color-mix(in srgb, var(--wui-color-border) 25%, var(--wui-color-surface));
+    var(--wui-color-border-subtle);
   font-family: var(--wui-font-family);
   font-size: var(--wui-font-size);
   font-weight: var(--wui-font-weight-regular);

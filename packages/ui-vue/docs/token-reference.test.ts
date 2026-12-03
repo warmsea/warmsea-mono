@@ -7,6 +7,8 @@ describe('Storybook token reference', () => {
     expect(new Set(tokens.map((token) => token.name)).size).toBe(tokens.length);
     expect(tokenValue('--wui-color-primary')).toBe('#007fa3');
     expect(tokenValue('--wui-color-accent')).toBe('#c9481a');
+    expect(tokenValue('--wui-color-text-muted')).toBe('#595959');
+    expect(tokenValue('--wui-font-family-mono')).toContain('ui-monospace');
     expect(tokensWithPrefix('--wui-space-').map((token) => token.name)).toEqual(
       [1, 2, 3, 4, 5].map((step) => `--wui-space-${step}`),
     );

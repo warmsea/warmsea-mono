@@ -10,10 +10,6 @@ const isInside = (parent, target) => {
   const path = relative(parent, target);
   return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 };
-const tokenSourceImports = new Map([
-  ['docs/token-reference.ts', '../../ui-tokens/src/index.css?raw'],
-  ['.storybook/preview.ts', '../../ui-tokens/src/index.css'],
-]);
 
 const noCrossPackageImports = {
   meta: {
@@ -32,10 +28,6 @@ const noCrossPackageImports = {
           ? source.quasis[0].value.cooked
           : source?.value;
       if (typeof value !== 'string') return;
-      const filename = relative(directory, context.physicalFilename)
-        .split(sep)
-        .join('/');
-      if (tokenSourceImports.get(filename) === value) return;
 
       let target;
       if (value.startsWith('.') || isAbsolute(value)) {

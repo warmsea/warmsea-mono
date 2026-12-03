@@ -325,7 +325,6 @@ defineExpose({ scrollToBottom });
 
 .wui-chat-transcript__jump-button {
   pointer-events: auto;
-  box-shadow: 0 2px 8px
-    color-mix(in srgb, var(--wui-color-text) 14%, transparent);
+  box-shadow: 0 2px 8px var(--wui-color-shadow);
 }
 </style>

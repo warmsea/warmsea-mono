@@ -38,27 +38,29 @@ readable foreground and check base, hover, active and focus states.
 
 ### Contract
 
-| Tokens                                                             | Defaults / meaning                                                              |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `--wui-color-primary`, `--wui-color-on-primary`                    | `#007fa3`, white                                                                |
-| `--wui-color-accent`, `--wui-color-on-accent`                      | `#c9481a`, white                                                                |
-| `--wui-color-surface`, `--wui-color-surface-subtle`                | White, subtle ocean tint `#f3fbfd`                                              |
-| `--wui-color-text`, `--wui-color-border`, `--wui-color-focus`      | Neutral charcoal `#262626`, visible boundary `#5a7f8c`, focus outline `#005f7a` |
-| `--wui-color-disabled-surface`, `--wui-color-disabled-text`        | Neutral grays `#e5e5e5`, `#666666` for disabled controls                        |
-| `--wui-color-error`                                                | `#b91c1c` for error text and invalid field boundaries                           |
-| `--wui-space-1` through `--wui-space-5`                            | 0.25, 0.5, 0.75, 1, 1.25rem                                                     |
-| `--wui-font-family`                                                | `"Roboto", "Segoe UI", system-ui, sans-serif`                                   |
-| `--wui-font-weight`, `--wui-line-height`                           | 600, 1.25                                                                       |
-| `--wui-font-size`                                                  | 1rem for body text (16px at a 16px root)                                        |
-| `--wui-font-size-control`, `--wui-line-height-control`             | 0.875rem, `round(140%, 2px)` (14px/20px at a 16px root)                         |
-| `--wui-font-size-control-small`                                    | 0.75rem (12px/16px line with `--wui-line-height-control`)                       |
-| `--wui-font-size-heading-1` through `--wui-font-size-heading-6`    | 2.5, 2, 1.75, 1.5, 1.25, 1.125rem                                               |
-| `--wui-font-weight-regular`, `--wui-font-weight-semibold`          | 400 for body text, 600 for emphasis and headings                                |
-| `--wui-line-height-heading`                                        | 1.25, unitless heading line-height                                              |
-| `--wui-radius-control`, `--wui-radius-control-small`               | 0.5rem, 0.375rem                                                                |
-| `--wui-border-width`                                               | 1px                                                                             |
-| `--wui-focus-width`, `--wui-focus-offset`                          | 2px, 3px                                                                        |
-| `--wui-control-padding-block`, `--wui-control-padding-block-small` | 5px (medium), 3px (small) above and below control content                       |
+| Tokens                                                             | Defaults / meaning                                                            |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `--wui-color-primary`, `--wui-color-on-primary`                    | `#007fa3`, white                                                              |
+| `--wui-color-accent`, `--wui-color-on-accent`                      | `#c9481a`, white                                                              |
+| `--wui-color-surface`, `--wui-color-surface-subtle`                | White, subtle ocean tint `#f3fbfd`                                            |
+| `--wui-color-text`, `--wui-color-text-muted`                       | Neutral charcoal `#262626`, muted neutral `#595959` for secondary active text |
+| `--wui-color-border`, `--wui-color-focus`                          | Visible boundary `#5a7f8c`, focus outline `#005f7a`                           |
+| `--wui-color-disabled-surface`, `--wui-color-disabled-text`        | Neutral grays `#e5e5e5`, `#666666` for disabled controls                      |
+| `--wui-color-error`                                                | `#b91c1c` for error text and invalid field boundaries                         |
+| `--wui-space-1` through `--wui-space-5`                            | 0.25, 0.5, 0.75, 1, 1.25rem                                                   |
+| `--wui-font-family`                                                | `"Roboto", "Segoe UI", system-ui, sans-serif`                                 |
+| `--wui-font-family-mono`                                           | `ui-monospace, "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace`  |
+| `--wui-font-weight`, `--wui-line-height`                           | 600, 1.25                                                                     |
+| `--wui-font-size`                                                  | 1rem for body text (16px at a 16px root)                                      |
+| `--wui-font-size-control`, `--wui-line-height-control`             | 0.875rem, `round(140%, 2px)` (14px/20px at a 16px root)                       |
+| `--wui-font-size-control-small`                                    | 0.75rem (12px/16px line with `--wui-line-height-control`)                     |
+| `--wui-font-size-heading-1` through `--wui-font-size-heading-6`    | 2.5, 2, 1.75, 1.5, 1.25, 1.125rem                                             |
+| `--wui-font-weight-regular`, `--wui-font-weight-semibold`          | 400 for body text, 600 for emphasis and headings                              |
+| `--wui-line-height-heading`                                        | 1.25, unitless heading line-height                                            |
+| `--wui-radius-control`, `--wui-radius-control-small`               | 0.5rem, 0.375rem                                                              |
+| `--wui-border-width`                                               | 1px                                                                           |
+| `--wui-focus-width`, `--wui-focus-offset`                          | 2px, 3px                                                                      |
+| `--wui-control-padding-block`, `--wui-control-padding-block-small` | 5px (medium), 3px (small) above and below control content                     |
 
 ### Explicit semantic state palettes
 
@@ -75,6 +77,9 @@ and examples consume these public values rather than repeat the formulas.
 | `subtle-hover`, `subtle-active`                                            | 4% / 8% text in transparent; subtle control states               |
 | `surface-hover`, `surface-active`                                          | 4% / 8% text in surface; navigation states                       |
 | `action-highlight`                                                         | 8% text in transparent; action-item hover and keyboard focus     |
+| `border-subtle`                                                            | 25% border in surface; low-emphasis structural dividers          |
+| `backdrop`                                                                 | 35% text in transparent; modal dialog backdrops                  |
+| `shadow`                                                                   | 12% text in transparent; elevated popover and floating shadows   |
 
 Defaults are defined on `:root`. Their variable references resolve there, before
 inheritance. A local theme must provide the **complete relevant state group**:
@@ -100,11 +105,11 @@ provided. The HTML is a manual demonstration, not a second design contract.
 
 ### Test ownership and default contrast
 
-Node reads the actual opaque `#RRGGBB` defaults in `src/index.css`: text, error
-and accent against both surface and surface-subtle, on-primary against primary,
-and on-accent against accent must reach 4.5:1; border and focus against both
-surfaces must reach 3:1. Unsupported color syntax fails explicitly rather than
-skipping checks. Thresholds stay independent
+Node reads the actual opaque `#RRGGBB` defaults in `src/index.css`: text,
+text-muted, error and accent against both surface and surface-subtle, on-primary
+against primary, and on-accent against accent must reach 4.5:1; border and focus
+against both surfaces must reach 3:1. Unsupported color syntax fails explicitly
+rather than skipping checks. Thresholds stay independent
 of palette values; neutral defaults are checked by equal RGB channels, not copies
 of each gray value. Public names and the CSS-only/dependency boundary remain checked.
 

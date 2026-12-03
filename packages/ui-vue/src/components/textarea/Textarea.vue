@@ -151,7 +151,7 @@ defineExpose({ focus: () => control.value?.focus() });
   resize: vertical;
 }
 .wui-textarea__native::placeholder {
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
   opacity: 1;
 }
 .wui-textarea:not(.wui-textarea--embedded)

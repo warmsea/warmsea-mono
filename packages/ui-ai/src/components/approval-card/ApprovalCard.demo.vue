@@ -89,7 +89,7 @@ function reset() {
   margin: 0;
 }
 .approval-card-demo__code {
-  font-family: monospace;
+  font-family: var(--wui-font-family-mono);
   font-size: 0.875rem;
 }
 </style>

@@ -94,7 +94,7 @@ const slots = useSlots();
   margin-inline-start: auto;
   font-size: var(--wui-font-size-control-small);
   line-height: var(--wui-line-height-control);
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
 }
 
 @media (forced-colors: active) {

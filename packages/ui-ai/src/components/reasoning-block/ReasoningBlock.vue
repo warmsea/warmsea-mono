@@ -154,7 +154,7 @@ function toggle() {
   align-items: flex-start;
   inline-size: 100%;
   min-inline-size: 0;
-  color: var(--wui-color-disabled-text);
+  color: var(--wui-color-text-muted);
   font-family: var(--wui-font-family);
   font-size: var(--wui-font-size-control);
   font-weight: var(--wui-font-weight-regular);
