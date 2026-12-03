@@ -54,6 +54,12 @@ function setScrollMetrics(
   };
 }
 
+async function flushAnimationFrame() {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
 describe('ChatTranscript', () => {
   it('exports ChatTranscript and renders an accessible log region with defaults', () => {
     expect(library).toHaveProperty('ChatTranscript', ChatTranscript);
@@ -64,10 +70,31 @@ describe('ChatTranscript', () => {
 
     const viewport = wrapper.get('[role="log"]');
     expect(viewport.attributes('aria-live')).toBe('polite');
+    expect(viewport.attributes('aria-relevant')).toBe('additions');
+    expect(viewport.attributes('aria-busy')).toBeUndefined();
     expect(viewport.attributes('aria-label')).toBe('Conversation');
     expect(viewport.attributes('tabindex')).toBe('0');
     expect(wrapper.text()).toContain('Hello');
     expect(wrapper.find('button').exists()).toBe(false);
+  });
+
+  it('suppresses live-region chatter while streaming and restores polite announcements when idle', async () => {
+    const wrapper = mount(ChatTranscript, {
+      props: { streaming: true },
+      slots: { default: () => h('p', 'Streaming chunk') },
+    });
+    wrappers.push(wrapper);
+
+    const viewport = wrapper.get('[role="log"]');
+    expect(viewport.attributes('aria-live')).toBe('off');
+    expect(viewport.attributes('aria-busy')).toBe('true');
+    expect(viewport.attributes('aria-relevant')).toBe('additions');
+    expect(viewport.attributes('data-streaming')).toBe('true');
+
+    await wrapper.setProps({ streaming: false });
+    expect(viewport.attributes('aria-live')).toBe('polite');
+    expect(viewport.attributes('aria-busy')).toBeUndefined();
+    expect(viewport.attributes('data-streaming')).toBeUndefined();
   });
 
   it('supports custom labels and falls back to defaults for whitespace-only labels', async () => {
@@ -139,6 +166,7 @@ describe('ChatTranscript', () => {
     messages.value.push('Message 3');
     await nextTick();
     await flushPromises();
+    await flushAnimationFrame();
     expect(metrics.getScrollTop()).toBe(1300);
     expect(wrapper.find('button').exists()).toBe(false);
 
@@ -154,6 +182,7 @@ describe('ChatTranscript', () => {
     messages.value.push('Message 4');
     await nextTick();
     await flushPromises();
+    await flushAnimationFrame();
     expect(metrics.getScrollTop()).toBe(200);
     expect(wrapper.find('button').exists()).toBe(true);
 
@@ -166,6 +195,7 @@ describe('ChatTranscript', () => {
     messages.value.push('Message 5');
     await nextTick();
     await flushPromises();
+    await flushAnimationFrame();
     expect(metrics.getScrollTop()).toBe(1900);
   });
 
@@ -277,5 +307,76 @@ describe('ChatTranscript', () => {
     metrics.setScrollTop(500);
     await viewport.trigger('scroll');
     expect(wrapper.find('button').exists()).toBe(true);
+  });
+
+  it('coalesces rapid observer updates into a single requestAnimationFrame scroll sync', async () => {
+    const frameCallbacks: FrameRequestCallback[] = [];
+    let nextFrameId = 0;
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      frameCallbacks.push(cb);
+      return ++nextFrameId;
+    });
+    const cancelRafSpy = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', rafSpy);
+    vi.stubGlobal('cancelAnimationFrame', cancelRafSpy);
+
+    const messages = ref(['Message 1']);
+    const wrapper = mount(
+      () =>
+        h(ChatTranscript, null, {
+          default: () =>
+            messages.value.map((text, index) => h('p', { key: index }, text)),
+        }),
+      { attachTo: document.body },
+    );
+    wrappers.push(wrapper);
+
+    const viewport = wrapper.get('[role="log"]');
+    const el = viewport.element as HTMLElement;
+    const metrics = setScrollMetrics(el, {
+      scrollHeight: 1000,
+      clientHeight: 300,
+      scrollTop: 700,
+    });
+    const scrollToSpy = vi.fn((options?: ScrollToOptions | number) => {
+      if (typeof options === 'object' && options?.top !== undefined) {
+        metrics.setScrollTop(options.top);
+      }
+    });
+    el.scrollTo = scrollToSpy as unknown as typeof el.scrollTo;
+
+    // Trigger multiple rapid DOM mutations before the next animation frame
+    metrics.setHeight(1100);
+    messages.value.push('Chunk 1');
+    await nextTick();
+    await flushPromises();
+
+    metrics.setHeight(1200);
+    messages.value.push('Chunk 2');
+    await nextTick();
+    await flushPromises();
+
+    metrics.setHeight(1300);
+    messages.value.push('Chunk 3');
+    await nextTick();
+    await flushPromises();
+
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(scrollToSpy).not.toHaveBeenCalled();
+
+    // Flush the scheduled animation frame
+    frameCallbacks.shift()?.(16);
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+    expect(metrics.getScrollTop()).toBe(1300);
+
+    // Queue another update and unmount before the frame fires -> must cancel rAF
+    metrics.setHeight(1400);
+    messages.value.push('Chunk 4');
+    await nextTick();
+    await flushPromises();
+    expect(rafSpy).toHaveBeenCalledTimes(2);
+
+    wrapper.unmount();
+    expect(cancelRafSpy).toHaveBeenCalledWith(2);
   });
 });

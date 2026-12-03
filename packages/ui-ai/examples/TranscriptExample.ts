@@ -6,6 +6,7 @@ export const TranscriptExample = defineComponent({
   setup() {
     const query = new URLSearchParams(location.search);
     const empty = ref(query.has('empty'));
+    const streaming = ref(query.has('streaming'));
     const rtl = query.has('rtl');
     const customWidth = query.get('maxWidth');
     const transcript = ref<InstanceType<typeof ChatTranscript>>();
@@ -23,6 +24,11 @@ export const TranscriptExample = defineComponent({
         text: `Turn ${next}: Newly streamed message content.`,
       });
     };
+    const appendBurst = () => {
+      for (let i = 0; i < 5; i++) {
+        appendMessage();
+      }
+    };
     return () =>
       h(
         'main',
@@ -37,6 +43,11 @@ export const TranscriptExample = defineComponent({
               Button,
               { size: 'small', variant: 'outlined', onClick: appendMessage },
               () => 'Append message',
+            ),
+            h(
+              Button,
+              { size: 'small', variant: 'outlined', onClick: appendBurst },
+              () => 'Append burst',
             ),
             h(
               Button,
@@ -56,12 +67,22 @@ export const TranscriptExample = defineComponent({
               },
               () => 'Toggle empty',
             ),
+            h(
+              Button,
+              {
+                size: 'small',
+                variant: 'subtle',
+                onClick: () => (streaming.value = !streaming.value),
+              },
+              () => 'Toggle streaming',
+            ),
           ]),
           h(
             ChatTranscript,
             {
               ref: transcript,
               empty: empty.value,
+              streaming: streaming.value,
               label: query.get('label') ?? 'Conversation',
               jumpToLatestLabel: query.get('jumpLabel') ?? 'Jump to latest',
               style: {

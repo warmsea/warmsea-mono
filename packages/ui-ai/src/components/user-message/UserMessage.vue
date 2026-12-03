@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useSlots } from 'vue';
+import { computed, useSlots } from 'vue';
+import { hasRenderableSlotContent } from '../../utils/slots';
 
 export interface UserMessageProps {
   content?: string;
@@ -18,11 +19,15 @@ defineSlots<{
 }>();
 
 const slots = useSlots();
+const hasAttachments = computed(() =>
+  hasRenderableSlotContent(slots.attachments),
+);
+const hasFooter = computed(() => hasRenderableSlotContent(slots.footer));
 </script>
 
 <template>
   <article class="wui-user-message" :aria-label="label">
-    <div v-if="slots.attachments" class="wui-user-message__attachments">
+    <div v-if="hasAttachments" class="wui-user-message__attachments">
       <slot name="attachments" />
     </div>
     <div class="wui-user-message__bubble">
@@ -32,7 +37,7 @@ const slots = useSlots();
         </p>
       </slot>
     </div>
-    <div v-if="slots.footer" class="wui-user-message__footer">
+    <div v-if="hasFooter" class="wui-user-message__footer">
       <slot name="footer" />
     </div>
   </article>

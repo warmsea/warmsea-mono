@@ -13,12 +13,14 @@ export interface ChatTranscriptProps {
   label?: string;
   jumpToLatestLabel?: string;
   empty?: boolean;
+  streaming?: boolean;
 }
 
 const props = withDefaults(defineProps<ChatTranscriptProps>(), {
   label: 'Conversation',
   jumpToLatestLabel: 'Jump to latest',
   empty: false,
+  streaming: false,
 });
 
 defineSlots<{
@@ -41,6 +43,7 @@ const resolvedJumpToLatestLabel = computed(
 let lastScrollTop = 0;
 let autoScrollingToBottom = false;
 let autoScrollTimer: ReturnType<typeof setTimeout> | undefined;
+let pendingScrollSyncFrame: number | undefined;
 let contentResizeObserver: ResizeObserver | undefined;
 let viewportResizeObserver: ResizeObserver | undefined;
 let contentMutationObserver: MutationObserver | undefined;
@@ -72,6 +75,28 @@ function clearAutoScrollGuard() {
   }
 }
 
+function cancelScheduledScrollSync() {
+  if (
+    pendingScrollSyncFrame !== undefined &&
+    typeof cancelAnimationFrame === 'function'
+  ) {
+    cancelAnimationFrame(pendingScrollSyncFrame);
+  }
+  pendingScrollSyncFrame = undefined;
+}
+
+function scheduleScrollSync() {
+  if (pendingScrollSyncFrame !== undefined) return;
+  if (typeof requestAnimationFrame !== 'function') {
+    syncScrollForContentChange();
+    return;
+  }
+  pendingScrollSyncFrame = requestAnimationFrame(() => {
+    pendingScrollSyncFrame = undefined;
+    syncScrollForContentChange();
+  });
+}
+
 function performScroll(element: HTMLElement, behavior: ScrollBehavior) {
   const target = element.scrollHeight;
   if (behavior === 'smooth' && typeof element.scrollTo === 'function') {
@@ -90,6 +115,7 @@ function performScroll(element: HTMLElement, behavior: ScrollBehavior) {
 }
 
 function scrollToBottom(options?: { behavior?: ScrollBehavior }) {
+  cancelScheduledScrollSync();
   following.value = true;
   showJumpToLatest.value = false;
   const element = viewport.value;
@@ -170,13 +196,13 @@ function observeContent() {
   if (!target) return;
   if (typeof ResizeObserver !== 'undefined') {
     contentResizeObserver = new ResizeObserver(() => {
-      syncScrollForContentChange();
+      scheduleScrollSync();
     });
     contentResizeObserver.observe(target);
   }
   if (typeof MutationObserver !== 'undefined') {
     contentMutationObserver = new MutationObserver(() => {
-      syncScrollForContentChange();
+      scheduleScrollSync();
     });
     contentMutationObserver.observe(target, {
       childList: true,
@@ -191,6 +217,7 @@ watch(
   (isEmpty) => {
     if (isEmpty) {
       clearAutoScrollGuard();
+      cancelScheduledScrollSync();
       disconnectContentObservers();
       following.value = true;
       showJumpToLatest.value = false;
@@ -209,7 +236,7 @@ onMounted(() => {
   if (element) {
     if (typeof ResizeObserver !== 'undefined') {
       viewportResizeObserver = new ResizeObserver(() => {
-        syncScrollForContentChange();
+        scheduleScrollSync();
       });
       viewportResizeObserver.observe(element);
     }
@@ -222,6 +249,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearAutoScrollGuard();
+  cancelScheduledScrollSync();
   disconnectContentObservers();
   viewportResizeObserver?.disconnect();
   viewportResizeObserver = undefined;
@@ -236,8 +264,11 @@ defineExpose({ scrollToBottom });
       ref="viewport"
       class="wui-chat-transcript__viewport"
       role="log"
-      aria-live="polite"
+      :aria-live="streaming ? 'off' : 'polite'"
+      aria-relevant="additions"
+      :aria-busy="streaming ? 'true' : undefined"
       :aria-label="resolvedLabel"
+      :data-streaming="streaming ? 'true' : undefined"
       tabindex="0"
       @scroll="onScroll"
       @scrollend="onScrollEnd"

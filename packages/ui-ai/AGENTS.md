@@ -17,9 +17,10 @@
   provides a full-width, unboxed vertical stack (`<article>`, optional
   `header`/`footer` slots, controlled `streaming` / `label` props) for
   interleaving heterogeneous agent blocks without a bubble. `ApprovalCard`
-  renders a controlled, bordered inline confirmation region (`role="region"`,
-  `title`, `action`, `choices`, `status`, `decidedChoice`, `disabled`, `decide`
-  event, and optional `default`/`details` slot) using `@warmsea/ui-vue` `Button`.
+  renders a controlled, bordered inline confirmation region (`<section>` with
+  `aria-label`, `title`, `action`, `choices`, `status`, `decidedChoice`,
+  `disabled`, `decide` event, and optional `default`/`details` slot) using
+  `@warmsea/ui-vue` `Button`.
   `ChatInput`
   supports optional controlled `configOptions` / `select-config` for model,
   effort, and context-window selection while remaining session- and

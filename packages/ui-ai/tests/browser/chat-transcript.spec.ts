@@ -10,6 +10,7 @@ test.describe('ChatTranscript', () => {
     const viewport = page.getByRole('log', { name: 'Conversation' });
     await expect(viewport).toBeVisible();
     await expect(viewport).toHaveAttribute('aria-live', 'polite');
+    await expect(viewport).toHaveAttribute('aria-relevant', 'additions');
 
     // Starts scrolled to the bottom on mount
     await expect
@@ -123,6 +124,33 @@ test.describe('ChatTranscript', () => {
       (el) => el.scrollWidth - el.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test('toggles streaming live-region attributes and keeps pinned during rapid burst appends', async ({
+    page,
+  }) => {
+    await page.goto('/?transcript&streaming');
+    const viewport = page.getByRole('log', { name: 'Conversation' });
+    await expect(viewport).toHaveAttribute('aria-live', 'off');
+    await expect(viewport).toHaveAttribute('aria-busy', 'true');
+    await expect(viewport).toHaveAttribute('aria-relevant', 'additions');
+
+    await page.getByRole('button', { name: 'Append burst' }).click();
+    await expect(page.getByTestId('turn-23')).toBeVisible();
+    await expect
+      .poll(async () =>
+        viewport.evaluate(
+          (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+        ),
+      )
+      .toBeLessThanOrEqual(2);
+
+    await page.getByRole('button', { name: 'Toggle streaming' }).click();
+    await expect(viewport).toHaveAttribute('aria-live', 'polite');
+    await expect(viewport).not.toHaveAttribute('aria-busy');
 
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations).toEqual([]);

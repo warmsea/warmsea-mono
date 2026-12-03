@@ -21,6 +21,9 @@ Optional props:
   `'Jump to latest'`.
 - `empty?: boolean` — when `true`, renders the `empty` slot instead of the
   default slot and hides the jump-to-latest control (default `false`).
+- `streaming?: boolean` — when `true`, suppresses live-region chatter during
+  rapid streaming by setting `aria-live="off"`, `aria-busy="true"`, and
+  `data-streaming="true"` on the log viewport (default `false`).
 
 Slots:
 
@@ -39,7 +42,8 @@ Exposed methods:
 - On mount (when not `empty`), the transcript starts at the bottom in following
   mode.
 - While following (the viewport is near the bottom), content growth and DOM
-  updates pin the viewport to the bottom without lag.
+  updates coalesce into one `requestAnimationFrame`-scheduled scroll sync per
+  frame so fast streaming stays pinned without layout thrashing.
 - Scrolling away from the bottom pauses auto-scroll so incoming content does
   not pull the reader away from earlier messages, and displays a floating small
   (`size="small"`) `@warmsea/ui-vue` `Button`.
@@ -61,9 +65,10 @@ Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
 
 ## Accessibility
 
-The scrollable viewport uses `role="log"`, `aria-live="polite"`, `aria-label`,
-and `tabindex="0"` so keyboard users can focus and scroll the region with arrow
-or page keys. Manual screen-reader, touch, forced-color, and zoom checks remain
-separate from automated tests.
+The scrollable viewport uses `role="log"`, `aria-relevant="additions"`,
+`aria-live="polite"` (switched to `aria-live="off"` with `aria-busy="true"`
+while `streaming` is `true`), `aria-label`, and `tabindex="0"` so keyboard users
+can focus and scroll the region with arrow or page keys. Manual screen-reader,
+touch, forced-color, and zoom checks remain separate from automated tests.
 
 </main>

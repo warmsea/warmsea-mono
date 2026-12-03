@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { createSSRApp, h } from 'vue';
+import { createCommentVNode, createSSRApp, createTextVNode, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as library from '../../index';
@@ -81,6 +81,18 @@ describe('UserMessage', () => {
       'report.pdf',
     );
     expect(wrapper.get('.wui-user-message__footer').text()).toBe('12:00');
+  });
+
+  it('omits attachments and footer wrappers when slots contain only comments or whitespace', () => {
+    const wrapper = render(
+      { content: 'Plain message' },
+      {
+        attachments: () => createCommentVNode('v-if'),
+        footer: () => createTextVNode('  \n '),
+      },
+    );
+    expect(wrapper.find('.wui-user-message__attachments').exists()).toBe(false);
+    expect(wrapper.find('.wui-user-message__footer').exists()).toBe(false);
   });
 
   it('renders cleanly during SSR without accessing browser globals', async () => {

@@ -11,6 +11,7 @@ const meta = {
     label: 'Conversation',
     jumpToLatestLabel: 'Jump to latest',
     empty: false,
+    streaming: false,
   },
 } satisfies Meta<typeof ChatTranscript>;
 

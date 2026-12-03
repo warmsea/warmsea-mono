@@ -43,13 +43,14 @@ Slots:
   context such as commands, arguments, or diff previews.
 
 Native HTML attributes (`id`, `class`, `style`, `dir`, `data-*`, etc.) are
-forwarded to the root `<section role="region">` with `class` and `style` merged.
+forwarded to the root `<section>` with `class` and `style` merged.
 
 ## Accessibility and styles
 
-`ApprovalCard` renders `<section role="region" :aria-label="title">` with
-native `<Button>` controls for full keyboard navigation (Tab, Enter, Space) and
-visible focus rings. It uses `@warmsea/ui-tokens` and logical CSS properties
+`ApprovalCard` renders `<section :aria-label="title">` (providing an implicit
+`region` landmark role) with an `Approval actions` button group (`role="group"`)
+and native `<Button>` controls for full keyboard navigation (Tab, Enter, Space)
+and visible focus rings. It uses `@warmsea/ui-tokens` and logical CSS properties
 (`inline-size`, `padding-block`, `padding-inline`, `margin-block-start`) for
 RTL compatibility, plus `@media (forced-colors: active)` border and text rules.
 

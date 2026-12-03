@@ -15,6 +15,17 @@ const longUrl =
     <section class="user-message-demo__section" aria-label="Basic messages">
       <UserMessage data-testid="short-message" content="Hi!" />
       <UserMessage
+        data-testid="empty-slots-message"
+        content="No empty wrappers"
+      >
+        <template #attachments>
+          <span v-if="false">hidden attachment</span>
+        </template>
+        <template #footer>
+          <span v-if="false">hidden footer</span>
+        </template>
+      </UserMessage>
+      <UserMessage
         data-testid="multiline-message"
         :content="'First line of the prompt.\nSecond line with details.'"
       />

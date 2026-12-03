@@ -287,6 +287,7 @@ const transcriptProps: ChatTranscriptProps = {
   label: 'Conversation',
   jumpToLatestLabel: 'Jump to latest',
   empty: false,
+  streaming: false,
 };
 declare const transcriptInstance: InstanceType<typeof ChatTranscript>;
 transcriptInstance.scrollToBottom();
@@ -295,6 +296,8 @@ const transcriptDefaultSlot: typeof transcriptInstance.$slots.default = () => []
 const transcriptEmptySlot: typeof transcriptInstance.$slots.empty = () => [];
 // @ts-expect-error empty must be boolean
 transcriptProps.empty = 'yes';
+// @ts-expect-error streaming must be boolean
+transcriptProps.streaming = 'yes';
 // @ts-expect-error label must be string
 transcriptProps.label = 42;
 const markdownContentComponent: import('vue').Component = MarkdownContent;

@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { h } from 'vue';
+import { createCommentVNode, createTextVNode, h } from 'vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as library from '../../index';
 import ApprovalCard, {
@@ -32,7 +32,7 @@ describe('ApprovalCard', () => {
       choices: ['Approve', 'Deny'],
     });
     const region = wrapper.get('section.wui-approval-card');
-    expect(region.attributes('role')).toBe('region');
+    expect(region.attributes('role')).toBeUndefined();
     expect(region.attributes('aria-label')).toBe('Approval required');
     expect(region.attributes('data-status')).toBe('pending');
     expect(region.classes()).toContain('wui-approval-card--pending');
@@ -44,6 +44,13 @@ describe('ApprovalCard', () => {
     );
     expect(wrapper.find('.wui-approval-card__details').exists()).toBe(false);
     expect(wrapper.find('.wui-approval-card__badge').exists()).toBe(false);
+
+    const actionsGroup = wrapper.get('.wui-approval-card__actions');
+    expect(actionsGroup.attributes('role')).toBe('group');
+    expect(actionsGroup.attributes('aria-label')).toBe('Approval actions');
+    expect(actionsGroup.attributes('aria-label')).not.toBe(
+      region.attributes('aria-label'),
+    );
 
     const buttons = wrapper.findAll('button');
     expect(buttons).toHaveLength(2);
@@ -165,6 +172,22 @@ describe('ApprovalCard', () => {
     expect(
       detailsSlotWrapper.get('.wui-approval-card__details pre').text(),
     ).toBe('- timeout: 30\n+ timeout: 60');
+  });
+
+  it('does not render details container for comment-only or whitespace-only slots', () => {
+    const commentWrapper = render(
+      {
+        action: 'Run lint',
+        choices: ['Approve', 'Deny'],
+      },
+      {
+        default: () => createCommentVNode('v-if'),
+        details: () => createTextVNode('   '),
+      },
+    );
+    expect(commentWrapper.find('.wui-approval-card__details').exists()).toBe(
+      false,
+    );
   });
 
   it('forwards native attributes and merges consumer classes onto the root section', () => {
