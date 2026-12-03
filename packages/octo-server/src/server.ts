@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import {
   createServer as createHttpServer,
   type IncomingMessage,
@@ -147,6 +147,17 @@ function sendJson(
   res.end(payload);
 }
 
+function isHostAllowed(
+  req: IncomingMessage,
+  allowedHosts: Set<string>,
+): boolean {
+  const hostHeader = req.headers.host;
+  if (typeof hostHeader !== 'string') {
+    return false;
+  }
+  return allowedHosts.has(hostHeader.trim().toLowerCase());
+}
+
 function isOriginAllowed(
   req: IncomingMessage,
   allowedOrigins: Set<string>,
@@ -178,11 +189,12 @@ function isOriginAllowed(
   return true;
 }
 
-function serveStatic(
+async function serveStatic(
   staticDir: string,
   pathname: string,
+  method: string,
   res: ServerResponse,
-): boolean {
+): Promise<boolean> {
   let decoded: string;
   try {
     decoded = decodeURIComponent(pathname);
@@ -204,21 +216,43 @@ function serveStatic(
     return false;
   }
 
-  let target = candidate;
-  if (!existsSync(target) || statSync(target).isDirectory()) {
-    const fallback = resolve(root, 'index.html');
-    if (!existsSync(fallback)) return false;
-    target = fallback;
+  let target: string | undefined;
+  try {
+    const info = await stat(candidate);
+    if (info.isFile()) {
+      target = candidate;
+    }
+  } catch {
+    // fall through to SPA index.html fallback
   }
 
-  const data = readFileSync(target);
+  if (!target) {
+    const fallback = resolve(root, 'index.html');
+    try {
+      const fallbackInfo = await stat(fallback);
+      if (!fallbackInfo.isFile()) return false;
+      target = fallback;
+    } catch {
+      return false;
+    }
+  }
+
+  let data: Buffer;
+  try {
+    data = await readFile(target);
+  } catch {
+    return false;
+  }
+  if (res.writableEnded || res.destroyed) {
+    return true;
+  }
   const mime =
     MIME_TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream';
   res.writeHead(200, {
     'content-type': mime,
     'content-length': String(data.length),
   });
-  res.end(data);
+  res.end(method === 'HEAD' ? undefined : data);
   return true;
 }
 
@@ -266,6 +300,7 @@ export async function createServer(
   const allowedOrigins = new Set<string>(
     options.allowedOrigins ?? config.allowedOrigins,
   );
+  const allowedHosts = new Set<string>();
   const openSseClosers = new Set<() => void>();
 
   const httpServer: Server = createHttpServer((req, res) => {
@@ -277,6 +312,14 @@ export async function createServer(
     res: ServerResponse,
   ): Promise<void> {
     try {
+      if (!isHostAllowed(req, allowedHosts)) {
+        sendJson(res, 403, {
+          error: 'forbidden_host',
+          message: 'Invalid or disallowed Host header.',
+        });
+        return;
+      }
+
       const method = (req.method ?? 'GET').toUpperCase();
       const urlHost = host === '::1' ? '[::1]' : host;
       const url = new URL(req.url ?? '/', `http://${urlHost}`);
@@ -311,7 +354,11 @@ export async function createServer(
         }
 
         const abortController = new AbortController();
-        req.on('close', () => abortController.abort());
+        res.on('close', () => {
+          if (!res.writableEnded) {
+            abortController.abort();
+          }
+        });
 
         const headers: Record<string, string | undefined> = {};
         for (const [k, v] of Object.entries(req.headers)) {
@@ -360,7 +407,15 @@ export async function createServer(
             }
           };
           openSseClosers.add(cleanup);
-          req.on('close', cleanup);
+          res.on('close', () => {
+            if (!res.writableEnded) {
+              cleanup();
+            }
+          });
+          if (res.destroyed || res.closed) {
+            cleanup();
+            return;
+          }
 
           const writer: HostSseWriter = {
             send(ev) {
@@ -390,7 +445,7 @@ export async function createServer(
       }
 
       if (options.staticDir && (method === 'GET' || method === 'HEAD')) {
-        if (serveStatic(options.staticDir, pathname, res)) {
+        if (await serveStatic(options.staticDir, pathname, method, res)) {
           return;
         }
       }
@@ -440,8 +495,18 @@ export async function createServer(
   const boundPort = addr.port;
   allowedOrigins.add(`http://127.0.0.1:${boundPort}`);
   allowedOrigins.add(`http://localhost:${boundPort}`);
-  if (host === '::1') {
+  allowedHosts.add(`127.0.0.1:${boundPort}`);
+  allowedHosts.add(`localhost:${boundPort}`);
+  if (boundPort === 80) {
+    allowedHosts.add('127.0.0.1');
+    allowedHosts.add('localhost');
+  }
+  if (host === '::1' || addr.address === '::1') {
     allowedOrigins.add(`http://[::1]:${boundPort}`);
+    allowedHosts.add(`[::1]:${boundPort}`);
+    if (boundPort === 80) {
+      allowedHosts.add('[::1]');
+    }
   }
 
   const serverUrl = `http://${host === '::1' ? '[::1]' : host}:${boundPort}`;
