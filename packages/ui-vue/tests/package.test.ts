@@ -515,8 +515,8 @@ export declare const Textarea: import('vue').DefineComponent<
   TextareaProps, { focus: () => void }, {}, {}, {}, import('vue').ComponentOptionsMixin,
   import('vue').ComponentOptionsMixin, { 'update:modelValue': (value: string) => void }
 >;
-export interface MenuItem { id: string; label: string; disabled?: boolean }
-export interface MenuProps { label: string; items: MenuItem[]; disabled?: boolean }
+export interface MenuItem { id: string; label: string; description?: string; value?: string; checked?: boolean; disabled?: boolean; children?: readonly MenuItem[] }
+export interface MenuProps { label: string; items: readonly MenuItem[]; size?: 'medium' | 'small'; disabled?: boolean }
 export declare const Menu: import('vue').DefineComponent<
   MenuProps, {}, {}, {}, {}, import('vue').ComponentOptionsMixin,
   import('vue').ComponentOptionsMixin, { select: (item: MenuItem) => void }

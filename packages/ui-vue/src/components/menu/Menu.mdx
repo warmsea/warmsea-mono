@@ -8,16 +8,41 @@ import * as Stories from './Menu.stories';
 
 A labelled Button opens the menu using a native manual popover. On hosts without
 popover support, the same menu uses a fixed-position fallback. `label` and `items`
-are required. Each item has a stable `id`, plain `label` and optional `disabled`.
-`select` emits the chosen item; the consumer owns the action and its confirmation.
-The default slot supplies visible trigger content; the label remains its accessible name.
+are required; `size` (`'medium' | 'small'`, default `'medium'`) forwards to the
+trigger Button. Each item has a stable `id`, plain `label`, and optional
+`description`, `value`, `checked`, `disabled`, and `children`.
+`select` emits the chosen leaf item; the consumer owns the action, selection state,
+and any confirmation. The default slot supplies visible trigger content; the label
+remains its accessible name.
 
 ```vue
 <Menu
-  label="Conversation actions"
-  :items="[{ id: 'rename', label: 'Rename' }]"
-  @select="choose($event.id)"
->Actions</Menu>
+  label="Chat settings"
+  size="small"
+  :items="[
+    {
+      id: 'model',
+      label: 'Model',
+      value: 'Sonnet',
+      children: [
+        {
+          id: 'sonnet',
+          label: 'Sonnet',
+          description: 'Balanced speed and reasoning',
+          checked: true,
+        },
+        {
+          id: 'opus',
+          label: 'Opus',
+          description: 'Deep reasoning for complex tasks',
+          checked: false,
+        },
+      ],
+    },
+    { id: 'reset', label: 'Reset conversation' },
+  ]"
+  @select="choose($event)"
+>Settings</Menu>
 ```
 
 ## API
@@ -31,35 +56,61 @@ The default slot supplies visible trigger content; the label remains its accessi
   <ArgTypes of={Stories} />
 </div>
 
+## Submenus, checked items, and descriptions
+
+- **Submenus:** Items with a non-empty `children` array act as submenu parents
+  (`aria-haspopup="menu"`, `aria-expanded`, and `aria-controls` while open) and
+  display a trailing directional chevron (flipped in RTL) plus an optional
+  `value` hint. Hovering, clicking, activating with Enter/Space, or pressing
+  ArrowRight (ArrowLeft in RTL) opens the submenu popover anchored beside the
+  parent item. Pressing ArrowLeft (ArrowRight in RTL) or Escape inside a submenu
+  closes that submenu and returns focus to its parent item. Selecting a leaf item
+  closes all open popovers, restores focus to the trigger, and emits `select`
+  with the selected leaf `MenuItem`.
+- **Checked items:** When `checked` is `true` or `false`, the item renders
+  `role="menuitemradio"` with `aria-checked`. Whenever any sibling in a menu or
+  submenu defines `checked`, a leading check indicator column is reserved across
+  that level so labels stay aligned.
+- **Descriptions:** Optional `description` text renders beneath the `14px` item
+  label at `12px` (`--wui-font-size-control-small`) in muted text color
+  (`--wui-color-disabled-text`).
+
 ## Keyboard and focus
 
 Click, Enter, Space or ArrowDown opens at the first enabled item; ArrowUp opens at the last.
 Arrow keys wrap through enabled items, Home/End select the ends, and typing an
-initial focuses a matching item. Escape closes and returns focus. Tab closes and
-continues normal navigation from the trigger. Outside pointer activation closes
-without stealing focus. Moving focus outside also closes. Selection closes and
-restores trigger focus before emitting, so an action may then open a Dialog.
-Disabled items never execute and are skipped by keyboard navigation.
-When the focused item is removed or disabled, focus moves to the first enabled
-item. Empty/all-disabled menus focus the menu itself, preserving Escape/Tab.
+initial focuses a matching item. Escape closes the active submenu (returning
+focus to its parent item) or closes the root menu (returning focus to the
+trigger). Tab closes all popovers and continues normal navigation from the
+trigger. Outside pointer activation closes without stealing focus. Moving focus
+outside also closes. Selection closes and restores trigger focus before
+emitting, so an action may then open a Dialog. Disabled items never execute and
+are skipped by keyboard navigation. When the focused item or open submenu parent
+is removed or disabled, focus repairs to the nearest valid level. Empty or
+all-disabled menus focus the menu surface itself, preserving Escape and Tab.
 Disabling the trigger, including through an ancestor fieldset while the menu is
 open, closes without attempting to focus that disabled control. Native
 first-legend exemptions remain enabled and retain normal menu interaction.
 
 Items require unique, stable IDs and meaningful plain labels. The trigger uses
-the shared subtle Button with a safe `type="button"`; its default slot should be
-text or decorative content, never another interactive control. Native attributes
-and listeners fall through to the outer span, not the trigger. `disabled`
-disables the trigger. A disabled fieldset also prevents opening.
+the shared subtle Button with a safe `type="button"` and forwards `size`; its
+default slot should be text or decorative content, never another interactive
+control. Native attributes and listeners fall through to the outer span, not
+the trigger. `disabled` disables the trigger. A disabled fieldset also prevents
+opening.
 
 ## Placement and verification
 
-The top-layer menu escapes clipping and preserves inherited tokens/direction.
-Enabled item hover and keyboard focus consume `--wui-color-action-highlight`;
-the subtle Button trigger uses the separate subtle-hover/active roles. A local
-text palette supplies all three relevant state values explicitly.
-It aligns to the trigger's inline end, flips above when needed and clamps to the
-visual viewport, with internal scrolling and wrapping for oversized contents.
+The top-layer menu and submenu popovers escape clipping and preserve inherited
+tokens and direction. Enabled item hover, keyboard focus, and open submenu
+parents consume `--wui-color-action-highlight`; the subtle Button trigger uses
+the separate subtle-hover/active roles. A local text palette supplies all three
+relevant state values explicitly.
+The root menu aligns to the trigger's inline end, flips above when needed and
+clamps to the visual viewport, with internal scrolling and wrapping for
+oversized contents. Submenus anchor beside their parent item (inline-end side,
+flipping to inline-start when space is constrained) and clamp to the visual
+viewport.
 Placement follows position-only layout shifts (including ancestor or sibling
 changes) as well as scrolling, viewport resize and trigger/menu size changes.
 Animation-frame tracking, listeners and resize observers exist only while open
@@ -70,7 +121,7 @@ inset even with scoped overrides so the scrolling popup does not clip it.
 The unsupported-browser fixed fallback cannot escape ancestor
 clipping or transformed containing blocks; target current evergreen browsers
 for top-layer guarantees. The menu is not a navigation/link API or a focus trap.
-Use Dialog for confirmations, not nested menus. Review keyboard, screen reader,
-touch, enlarged text and forced colors manually as well as automated checks.
+Use Dialog for confirmations. Review keyboard, screen reader, touch, enlarged
+text and forced colors manually as well as automated checks.
 
 </main>
