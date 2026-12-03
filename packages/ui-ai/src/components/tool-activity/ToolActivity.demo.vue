@@ -66,6 +66,13 @@ export { default as ToolActivity } from './components/tool-activity/ToolActivity
         status="error"
         meta="42ms"
       />
+      <ToolActivity
+        data-testid="empty-slot-activity"
+        summary="Conditional empty slot activity"
+        status="completed"
+      >
+        <span v-if="false">Hidden detail</span>
+      </ToolActivity>
     </AgentTurn>
   </main>
 </template>

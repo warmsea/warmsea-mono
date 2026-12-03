@@ -90,6 +90,12 @@ test('renders attachments above and footer below the bubble with interactive con
   const copyButton = article.getByRole('button', { name: 'Copy' });
   await copyButton.click();
   await expect(article.getByRole('button', { name: 'Copied' })).toBeVisible();
+
+  const emptySlots = page.getByTestId('empty-slots-message');
+  await expect(
+    emptySlots.locator('.wui-user-message__attachments'),
+  ).toHaveCount(0);
+  await expect(emptySlots.locator('.wui-user-message__footer')).toHaveCount(0);
 });
 
 test('inherits nested token overrides on the bubble surface', async ({

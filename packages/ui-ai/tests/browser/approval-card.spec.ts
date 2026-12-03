@@ -8,6 +8,9 @@ test('renders bordered approval region, emits click decision, and passes axe', a
   const card = page.getByRole('region', { name: 'Command approval' });
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute('data-status', 'pending');
+  expect(await card.getAttribute('role')).toBeNull();
+  const actionsGroup = card.getByRole('group', { name: 'Approval actions' });
+  await expect(actionsGroup).toBeVisible();
 
   const borderWidth = await card.evaluate(
     (el) => getComputedStyle(el).borderTopWidth,

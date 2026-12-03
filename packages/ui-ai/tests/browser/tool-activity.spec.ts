@@ -8,13 +8,16 @@ test('supports expand/collapse, grouped items, keyboard toggle, non-expandable r
 
   const grouped = page.getByTestId('grouped-activity');
   const groupedTrigger = grouped.locator('button.wui-tool-activity__trigger');
+  const panel = grouped.locator('.wui-tool-activity__panel');
   await expect(groupedTrigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(grouped.locator('.wui-tool-activity__panel')).toHaveCount(0);
+  await expect(panel).toBeHidden();
+  const controlsId = await groupedTrigger.getAttribute('aria-controls');
+  expect(controlsId).toBeTruthy();
+  await expect(panel).toHaveAttribute('id', controlsId!);
 
   await groupedTrigger.focus();
   await page.keyboard.press('Enter');
   await expect(groupedTrigger).toHaveAttribute('aria-expanded', 'true');
-  const panel = grouped.locator('.wui-tool-activity__panel');
   await expect(panel).toBeVisible();
   await expect(panel.locator('.wui-tool-activity__item')).toHaveCount(4);
 
@@ -35,13 +38,22 @@ test('supports expand/collapse, grouped items, keyboard toggle, non-expandable r
   ).toHaveCount(0);
   await expect(staticRow.locator('.wui-tool-activity__row')).toBeVisible();
 
+  const emptySlotRow = page.getByTestId('empty-slot-activity');
+  await expect(
+    emptySlotRow.locator('button.wui-tool-activity__trigger'),
+  ).toHaveCount(0);
+  await expect(emptySlotRow.locator('.wui-tool-activity__panel')).toHaveCount(
+    0,
+  );
+  await expect(emptySlotRow.locator('.wui-tool-activity__row')).toBeVisible();
+
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 
   await groupedTrigger.focus();
   await page.keyboard.press('Space');
   await expect(groupedTrigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(grouped.locator('.wui-tool-activity__panel')).toHaveCount(0);
+  await expect(panel).toBeHidden();
 });
 
 test('truncates long summaries with ellipsis on narrow viewports without horizontal overflow and supports RTL', async ({

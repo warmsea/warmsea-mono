@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { h } from 'vue';
+import { createCommentVNode, createTextVNode, h } from 'vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as library from '../../index';
 import ToolActivity, { type ToolActivityItem } from './ToolActivity.vue';
@@ -65,8 +65,11 @@ describe('ToolActivity', () => {
     });
 
     const trigger = wrapper.get('button.wui-tool-activity__trigger');
+    const panel = wrapper.get('.wui-tool-activity__panel');
     expect(trigger.attributes('aria-expanded')).toBe('false');
-    expect(wrapper.find('.wui-tool-activity__panel').exists()).toBe(false);
+    expect(panel.attributes('id')).toBeTruthy();
+    expect(trigger.attributes('aria-controls')).toBe(panel.attributes('id'));
+    expect(panel.attributes('hidden')).toBeDefined();
 
     await trigger.trigger('click');
     expect(trigger.attributes('aria-expanded')).toBe('true');
@@ -74,8 +77,8 @@ describe('ToolActivity', () => {
     expect(wrapper.get('.wui-tool-activity').attributes('data-open')).toBe(
       'true',
     );
+    expect(panel.attributes('hidden')).toBeUndefined();
 
-    const panel = wrapper.get('.wui-tool-activity__panel');
     expect(trigger.attributes('aria-controls')).toBe(panel.attributes('id'));
     const renderedItems = panel.findAll('.wui-tool-activity__item');
     expect(renderedItems).toHaveLength(2);
@@ -86,7 +89,7 @@ describe('ToolActivity', () => {
     await trigger.trigger('click');
     expect(trigger.attributes('aria-expanded')).toBe('false');
     expect(wrapper.emitted('update:open')).toEqual([[true], [false]]);
-    expect(wrapper.find('.wui-tool-activity__panel').exists()).toBe(false);
+    expect(panel.attributes('hidden')).toBeDefined();
   });
 
   it('respects defaultOpen=true when open is uncontrolled', () => {
@@ -122,18 +125,44 @@ describe('ToolActivity', () => {
       },
     );
     const trigger = wrapper.get('button.wui-tool-activity__trigger');
+    const panel = wrapper.get('.wui-tool-activity__panel');
     expect(trigger.attributes('aria-expanded')).toBe('false');
-    expect(wrapper.find('.wui-tool-activity__panel').exists()).toBe(false);
+    expect(trigger.attributes('aria-controls')).toBe(panel.attributes('id'));
+    expect(panel.attributes('hidden')).toBeDefined();
 
     await trigger.trigger('click');
     expect(wrapper.emitted('update:open')).toEqual([[true]]);
     expect(trigger.attributes('aria-expanded')).toBe('false');
-    expect(wrapper.find('.wui-tool-activity__panel').exists()).toBe(false);
+    expect(panel.attributes('hidden')).toBeDefined();
 
     await wrapper.setProps({ open: true });
     expect(trigger.attributes('aria-expanded')).toBe('true');
+    expect(panel.attributes('hidden')).toBeUndefined();
     expect(wrapper.get('.wui-tool-activity__content').text()).toBe(
       'ESLint reported 1 error.',
+    );
+  });
+
+  it('treats comment-only and whitespace-only default slots as non-expandable', () => {
+    const commentSlot = render(
+      { summary: 'Read file', status: 'completed' },
+      { default: () => createCommentVNode('v-if') },
+    );
+    expect(commentSlot.find('button.wui-tool-activity__trigger').exists()).toBe(
+      false,
+    );
+    expect(commentSlot.find('.wui-tool-activity__panel').exists()).toBe(false);
+    expect(commentSlot.find('.wui-tool-activity__row').exists()).toBe(true);
+
+    const whitespaceSlot = render(
+      { summary: 'Read file', status: 'completed' },
+      { default: () => createTextVNode('   \n  ') },
+    );
+    expect(
+      whitespaceSlot.find('button.wui-tool-activity__trigger').exists(),
+    ).toBe(false);
+    expect(whitespaceSlot.find('.wui-tool-activity__panel').exists()).toBe(
+      false,
     );
   });
 

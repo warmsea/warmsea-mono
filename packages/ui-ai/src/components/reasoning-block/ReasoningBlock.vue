@@ -1,14 +1,6 @@
 <script setup lang="ts">
-import {
-  Comment,
-  Fragment,
-  Text,
-  computed,
-  ref,
-  useId,
-  useSlots,
-  type VNode,
-} from 'vue';
+import { computed, ref, useId, useSlots } from 'vue';
+import { hasRenderableSlotContent } from '../../utils/slots';
 
 export interface ReasoningBlockProps {
   summary?: string;
@@ -38,29 +30,11 @@ const slots = useSlots();
 const panelId = useId();
 const uncontrolledOpen = ref(props.defaultOpen);
 
-function hasSlotContent(vnodes: VNode[] | undefined): boolean {
-  if (!vnodes) return false;
-  return vnodes.some((node) => {
-    if (node.type === Comment) return false;
-    if (node.type === Text) {
-      return String(node.children ?? '').trim().length > 0;
-    }
-    if (node.type === Fragment) {
-      return (
-        Array.isArray(node.children) && hasSlotContent(node.children as VNode[])
-      );
-    }
-    return true;
-  });
-}
-
-const hasDetails = computed(() => {
-  const slotNodes = slots.default?.();
-  return (
-    hasSlotContent(slotNodes) ||
-    (props.content !== undefined && props.content.length > 0)
-  );
-});
+const hasDetails = computed(
+  () =>
+    hasRenderableSlotContent(slots.default) ||
+    (props.content !== undefined && props.content.length > 0),
+);
 
 const isControlled = computed(() => props.open !== undefined);
 const isOpen = computed(() =>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, useSlots } from 'vue';
+import { hasRenderableSlotContent } from '../../utils/slots';
 
 export type ToolActivityStatus = 'running' | 'completed' | 'error';
 
@@ -40,7 +41,7 @@ const panelId = useId();
 const internalOpen = ref(props.defaultOpen);
 
 const hasItems = computed(() => Boolean(props.items && props.items.length > 0));
-const hasDefaultSlot = computed(() => Boolean(slots.default));
+const hasDefaultSlot = computed(() => hasRenderableSlotContent(slots.default));
 const expandable = computed(() => hasItems.value || hasDefaultSlot.value);
 const isOpen = computed(() =>
   props.open !== undefined ? props.open : internalOpen.value,
@@ -139,9 +140,10 @@ function toggle() {
     </div>
 
     <div
-      v-if="expandable && isOpen"
+      v-if="expandable"
       :id="panelId"
       class="wui-tool-activity__panel"
+      :hidden="!isOpen"
     >
       <ul v-if="hasItems" class="wui-tool-activity__items">
         <li
@@ -298,6 +300,10 @@ function toggle() {
   padding-inline-start: var(--wui-space-3);
   border-inline-start: var(--wui-border-width) solid var(--wui-color-border);
   overflow-wrap: anywhere;
+}
+
+.wui-tool-activity__panel[hidden] {
+  display: none;
 }
 
 .wui-tool-activity__items {

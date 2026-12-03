@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useSlots } from 'vue';
 import { Button } from '@warmsea/ui-vue';
+import { hasRenderableSlotContent } from '../../utils/slots';
 
 export type ApprovalChoice =
   | string
@@ -37,7 +38,11 @@ defineSlots<{
 
 const slots = useSlots();
 
-const hasDetails = computed(() => Boolean(slots.default || slots.details));
+const hasDetails = computed(
+  () =>
+    hasRenderableSlotContent(slots.default) ||
+    hasRenderableSlotContent(slots.details),
+);
 
 type ButtonVariant = 'primary' | 'outlined' | 'subtle';
 
@@ -95,7 +100,6 @@ function handleDecide(choiceValue: string) {
       `wui-approval-card--${status}`,
       { 'wui-approval-card--disabled': disabled },
     ]"
-    role="region"
     :aria-label="title"
     :data-status="status"
   >
@@ -121,7 +125,7 @@ function handleDecide(choiceValue: string) {
       v-if="status === 'pending' && normalizedChoices.length > 0"
       class="wui-approval-card__actions"
       role="group"
-      :aria-label="title"
+      aria-label="Approval actions"
     >
       <Button
         v-for="choice in normalizedChoices"
