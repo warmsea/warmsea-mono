@@ -229,11 +229,10 @@ export function checkDeclarations(
 ) {
   const filename = join(consumerDirectory, '__package-check__.ts');
   const source = `
-  import { Menu, type MenuProps, type MenuItem } from './index.js';
+  import { Menu, type MenuProps, type MenuItem, type MenuTriggerProps, type MenuTriggerSlotProps } from './index.js';
   const menuComponent: import('vue').Component = Menu;
   const menuProps: MenuProps = {
     label: 'Actions',
-    size: 'small',
     items: [
       {
         id: 'model',
@@ -251,11 +250,21 @@ export function checkDeclarations(
       { id: 'rename', label: 'Rename', disabled: true },
     ],
   };
-  // @ts-expect-error An accessible trigger label is required.
+  // @ts-expect-error An accessible menu label is required.
   const missingMenuLabel: MenuProps = { items: [] };
-  // @ts-expect-error Menu size uses the closed union.
-  const invalidMenuSize: MenuProps = { label: 'Actions', items: [], size: 'large' };
-  void [menuComponent, menuProps, missingMenuLabel, invalidMenuSize];
+  // @ts-expect-error Menu no longer owns a trigger size prop.
+  const removedMenuSize: MenuProps = { label: 'Actions', items: [], size: 'small' };
+  type MenuTriggerSlot = InstanceType<typeof Menu>['$slots']['trigger'];
+  const menuTriggerSlot: MenuTriggerSlot = ({ triggerProps, opened }) => {
+    const propsCheck: MenuTriggerProps = triggerProps;
+    const isOpened: boolean = opened;
+    const slotPropsCheck: MenuTriggerSlotProps = { triggerProps: propsCheck, opened: isOpened };
+    void slotPropsCheck;
+    return [];
+  };
+  // @ts-expect-error The trigger slot is required.
+  const missingMenuTriggerSlot: MenuTriggerSlot = undefined;
+  void [menuComponent, menuProps, missingMenuLabel, removedMenuSize, menuTriggerSlot, missingMenuTriggerSlot];
   import { Dialog, Textarea, type DialogProps, type TextareaProps } from './index.js';
   const dialogComponent: import('vue').Component = Dialog;
   const textareaComponent: import('vue').Component = Textarea;
@@ -550,7 +559,7 @@ const invalidDialogSlots: typeof dialogInstance.$slots = { footer: 1 };
 
 // Missing a public component's evidence is a type error; this is not a test registry.
 const publicContracts = {
-  Menu: [menuComponent, menuProps, missingMenuLabel, menuPublic, invalidMenuPublic, menuItem, invalidMenuItem, selectAction],
+  Menu: [menuComponent, menuProps, missingMenuLabel, removedMenuSize, menuTriggerSlot, missingMenuTriggerSlot, menuPublic, invalidMenuPublic, menuItem, invalidMenuItem, selectAction],
   AppBar: [appBarPublic, invalidAppBarPublic, appBarProps, iconSlot, missingIconSlot, onActivate, invalidActivateItem, invalidActivateEvent],
   Button: [buttonPublic, invalidButtonPublic, variants, types, invalidVariant, removedFilledVariant, removedTonalVariant, invalidSize, invalidType, invalidDisabled],
   IconButton: [iconButtonComponent, iconButtonProps, iconButtonDefaultProps, iconButtonPublic, invalidIconButtonPublic, missingIconButtonLabel, invalidIconButtonVariant, invalidIconButtonSize, invalidIconButtonType, invalidIconButtonDisabled],

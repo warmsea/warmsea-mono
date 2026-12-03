@@ -11,6 +11,7 @@ import {
 } from 'vue';
 import { ChevronDown, SendHorizontal } from '@lucide/vue';
 import {
+  Button,
   IconButton,
   Menu,
   Text,
@@ -341,19 +342,27 @@ defineExpose({ focus: () => field.value?.focus() });
       <Menu
         v-if="hasConfigOptions"
         class="wui-chat-input__config"
-        size="small"
         :label="configAccessibleLabel"
         :items="configMenuData.items"
         :disabled="configTriggerDisabled"
         @select="onConfigSelect"
       >
-        <span class="wui-chat-input__config-trigger-label">{{
-          configTriggerText
-        }}</span>
-        <ChevronDown
-          class="wui-chat-input__config-chevron"
-          aria-hidden="true"
-        />
+        <template #trigger="{ triggerProps }">
+          <Button
+            variant="subtle"
+            size="small"
+            :aria-label="configAccessibleLabel"
+            v-bind="triggerProps"
+          >
+            <span class="wui-chat-input__config-trigger-label">{{
+              configTriggerText
+            }}</span>
+            <ChevronDown
+              class="wui-chat-input__config-chevron"
+              aria-hidden="true"
+            />
+          </Button>
+        </template>
       </Menu>
       <slot name="actions-start" v-bind="slotState" />
       <div class="wui-chat-input__extra-actions">

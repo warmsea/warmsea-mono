@@ -516,11 +516,13 @@ export declare const Textarea: import('vue').DefineComponent<
   import('vue').ComponentOptionsMixin, { 'update:modelValue': (value: string) => void }
 >;
 export interface MenuItem { id: string; label: string; description?: string; value?: string; checked?: boolean; disabled?: boolean; children?: readonly MenuItem[] }
-export interface MenuProps { label: string; items: readonly MenuItem[]; size?: 'medium' | 'small'; disabled?: boolean }
+export interface MenuProps { label: string; items: readonly MenuItem[]; disabled?: boolean }
+export interface MenuTriggerProps { 'aria-haspopup': 'menu'; 'aria-expanded': boolean; 'aria-controls': string; disabled: boolean; onClick: (event: MouseEvent) => void; onKeydown: (event: KeyboardEvent) => void }
+export interface MenuTriggerSlotProps { triggerProps: MenuTriggerProps; opened: boolean }
 export declare const Menu: import('vue').DefineComponent<
   MenuProps, {}, {}, {}, {}, import('vue').ComponentOptionsMixin,
   import('vue').ComponentOptionsMixin, { select: (item: MenuItem) => void }
->;
+> & { new(): { $slots: { trigger: (props: MenuTriggerSlotProps) => import('vue').VNode[] } } };
 `;
 
   afterEach(async () => {

@@ -1,11 +1,23 @@
+import { h } from 'vue';
 import { mount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as library from '../../index';
-import Menu from './Menu.vue';
+import Button from '../button/Button.vue';
+import IconButton from '../icon-button/IconButton.vue';
+import Menu, { type MenuTriggerSlotProps } from './Menu.vue';
 const wrappers: ReturnType<typeof mount>[] = [];
 afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
 });
+function buttonTrigger(label = 'Conversation actions') {
+  return ({ triggerProps }: MenuTriggerSlotProps) => [
+    h(
+      Button,
+      { variant: 'subtle', 'aria-label': label, ...triggerProps },
+      () => label,
+    ),
+  ];
+}
 function fixture() {
   vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(
     1100,
@@ -22,6 +34,9 @@ function fixture() {
         { id: 'disabled', label: 'Unavailable', disabled: true },
         { id: 'archive', label: 'Archive' },
       ],
+    },
+    slots: {
+      trigger: buttonTrigger(),
     },
   });
   wrappers.push(wrapper);
@@ -117,6 +132,7 @@ it('does not open from a disabled fieldset or finish opening after unmount', asy
   const wrapper = mount(Menu, {
     attachTo: fieldset,
     props: { label: 'Actions', items: [] },
+    slots: { trigger: buttonTrigger('Actions') },
   });
   await wrapper.get('button').trigger('keydown', { key: 'ArrowDown' });
   expect(wrapper.get('button').attributes('aria-expanded')).toBe('false');
@@ -223,20 +239,102 @@ it('tracks geometry only while open and ignores stale frames across reopen and u
   }
 });
 
-it('forwards trigger size to Button with medium default', () => {
-  const medium = fixture();
-  expect(medium.get('button').classes()).not.toContain('wui-button--small');
-
-  const small = mount(Menu, {
+it('supports IconButton and native button triggers and exposes opened state', async () => {
+  vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(
+    1100,
+  );
+  vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(
+    900,
+  );
+  const iconWrapper = mount(Menu, {
     attachTo: document.body,
     props: {
-      label: 'Small actions',
-      size: 'small',
+      label: 'More actions',
       items: [{ id: 'rename', label: 'Rename' }],
     },
+    slots: {
+      trigger: ({ triggerProps }: MenuTriggerSlotProps) => [
+        h(IconButton, { label: 'More actions', ...triggerProps }, () => '⋯'),
+      ],
+    },
   });
-  wrappers.push(small);
-  expect(small.get('button').classes()).toContain('wui-button--small');
+  wrappers.push(iconWrapper);
+  const iconBtn = iconWrapper.get('button');
+  vi.spyOn(iconBtn.element, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(100, 100, 32, 32),
+  );
+  vi.spyOn(
+    iconWrapper.get('[role="menu"]').element,
+    'getBoundingClientRect',
+  ).mockReturnValue(new DOMRect(100, 136, 176, 60));
+
+  expect(iconBtn.classes()).toContain('wui-icon-button');
+  expect(iconBtn.attributes('aria-haspopup')).toBe('menu');
+  expect(iconBtn.attributes('aria-expanded')).toBe('false');
+  await iconBtn.trigger('click');
+  expect(iconBtn.attributes('aria-expanded')).toBe('true');
+  await iconWrapper.get('[role="menuitem"]').trigger('click');
+  expect(iconWrapper.emitted('select')).toEqual([
+    [{ id: 'rename', label: 'Rename' }],
+  ]);
+  expect(document.activeElement).toBe(iconBtn.element);
+
+  const nativeWrapper = mount(Menu, {
+    attachTo: document.body,
+    props: {
+      label: 'Native actions',
+      items: [{ id: 'archive', label: 'Archive' }],
+    },
+    slots: {
+      trigger: ({ triggerProps, opened }: MenuTriggerSlotProps) => [
+        h(
+          'button',
+          { type: 'button', 'data-opened': String(opened), ...triggerProps },
+          'Custom',
+        ),
+      ],
+    },
+  });
+  wrappers.push(nativeWrapper);
+  const nativeBtn = nativeWrapper.get('button');
+  vi.spyOn(nativeBtn.element, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(100, 100, 80, 32),
+  );
+  vi.spyOn(
+    nativeWrapper.get('[role="menu"]').element,
+    'getBoundingClientRect',
+  ).mockReturnValue(new DOMRect(100, 136, 176, 60));
+
+  expect(nativeBtn.attributes('data-opened')).toBe('false');
+  await nativeBtn.trigger('keydown', { key: 'ArrowDown' });
+  expect(nativeBtn.attributes('data-opened')).toBe('true');
+  await nativeWrapper
+    .get('[role="menu"]')
+    .trigger('keydown', { key: 'Escape' });
+  expect(nativeBtn.attributes('data-opened')).toBe('false');
+  expect(document.activeElement).toBe(nativeBtn.element);
+
+  const ariaDisabledWrapper = mount(Menu, {
+    attachTo: document.body,
+    props: {
+      label: 'Disabled custom',
+      items: [{ id: 'archive', label: 'Archive' }],
+    },
+    slots: {
+      trigger: ({ triggerProps }: MenuTriggerSlotProps) => [
+        h(
+          'button',
+          { type: 'button', 'aria-disabled': 'true', ...triggerProps },
+          'Disabled',
+        ),
+      ],
+    },
+  });
+  wrappers.push(ariaDisabledWrapper);
+  await ariaDisabledWrapper.get('button').trigger('click');
+  expect(ariaDisabledWrapper.get('button').attributes('aria-expanded')).toBe(
+    'false',
+  );
 });
 
 it('renders menuitemradio with aria-checked, reserves a check column per level, and renders descriptions', async () => {
@@ -264,6 +362,7 @@ it('renders menuitemradio with aria-checked, reserves a check column per level, 
         { id: 'more', label: 'More info' },
       ],
     },
+    slots: { trigger: buttonTrigger('Select model') },
   });
   wrappers.push(wrapper);
   vi.spyOn(
@@ -322,6 +421,7 @@ it('supports submenu keyboard navigation (LTR and RTL), hover switching, leaf se
         { id: 'reset', label: 'Reset' },
       ],
     },
+    slots: { trigger: buttonTrigger('Settings') },
   });
   wrappers.push(wrapper);
   vi.spyOn(

@@ -22,4 +22,9 @@ export type { TextareaProps } from './components/textarea/Textarea.vue';
 export { default as Dialog } from './components/dialog/Dialog.vue';
 export type { DialogProps } from './components/dialog/Dialog.vue';
 export { default as Menu } from './components/menu/Menu.vue';
-export type { MenuProps, MenuItem } from './components/menu/Menu.vue';
+export type {
+  MenuProps,
+  MenuItem,
+  MenuTriggerProps,
+  MenuTriggerSlotProps,
+} from './components/menu/Menu.vue';

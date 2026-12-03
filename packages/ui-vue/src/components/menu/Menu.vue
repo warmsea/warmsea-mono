@@ -7,8 +7,8 @@ import {
   ref,
   useId,
   watch,
+  type VNode,
 } from 'vue';
-import Button from '../button/Button.vue';
 
 export interface MenuItem {
   id: string;
@@ -22,8 +22,19 @@ export interface MenuItem {
 export interface MenuProps {
   label: string;
   items: readonly MenuItem[];
-  size?: 'medium' | 'small';
   disabled?: boolean;
+}
+export interface MenuTriggerProps {
+  'aria-haspopup': 'menu';
+  'aria-expanded': boolean;
+  'aria-controls': string;
+  disabled: boolean;
+  onClick: (event: MouseEvent) => void;
+  onKeydown: (event: KeyboardEvent) => void;
+}
+export interface MenuTriggerSlotProps {
+  triggerProps: MenuTriggerProps;
+  opened: boolean;
 }
 interface SubmenuLevel {
   depth: number;
@@ -33,10 +44,12 @@ interface SubmenuLevel {
   items: readonly MenuItem[];
 }
 const props = withDefaults(defineProps<MenuProps>(), {
-  size: 'medium',
   disabled: false,
 });
 const emit = defineEmits<{ select: [item: MenuItem] }>();
+defineSlots<{
+  trigger: (props: MenuTriggerSlotProps) => VNode[];
+}>();
 const id = `wui-menu-${useId()}`;
 const root = ref<HTMLElement>();
 const menu = ref<HTMLElement>();
@@ -134,6 +147,12 @@ function closeSubmenusFrom(fromDepth: number, focusParent = false) {
     if (parentBtn && !parentBtn.disabled) parentBtn.focus();
   }
 }
+function isDisabledElement(element: HTMLElement): boolean {
+  return (
+    element.matches(':disabled') ||
+    element.getAttribute('aria-disabled') === 'true'
+  );
+}
 function position() {
   const surface = menu.value;
   if (!opened.value || !surface || !invoker) return;
@@ -141,7 +160,7 @@ function position() {
   const triggerStyle = window.getComputedStyle(invoker);
   if (
     !invoker.isConnected ||
-    invoker.matches(':disabled') ||
+    isDisabledElement(invoker) ||
     !trigger.width ||
     !trigger.height ||
     triggerStyle.visibility === 'hidden' ||
@@ -232,16 +251,16 @@ function close(focus = true) {
   window.visualViewport?.removeEventListener('resize', position);
   window.visualViewport?.removeEventListener('scroll', position);
   menu.value?.hidePopover?.();
-  if (focus && invoker?.isConnected && !invoker.matches(':disabled'))
+  if (focus && invoker?.isConnected && !isDisabledElement(invoker))
     invoker.focus();
 }
 async function open(event: Event, last = false) {
-  if (
-    props.disabled ||
-    (event.currentTarget as HTMLElement).matches(':disabled')
-  )
-    return;
-  invoker = event.currentTarget as HTMLElement;
+  const target =
+    event.currentTarget instanceof HTMLElement
+      ? event.currentTarget
+      : undefined;
+  if (props.disabled || !target || isDisabledElement(target)) return;
+  invoker = target;
   if (opened.value) return;
   const current = ++generation;
   opened.value = true;
@@ -312,6 +331,23 @@ function toggle(event: MouseEvent) {
   if (opened.value) close();
   else void open(event);
 }
+function onTriggerKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    void open(event);
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    void open(event, true);
+  }
+}
+const triggerProps = computed<MenuTriggerProps>(() => ({
+  'aria-haspopup': 'menu',
+  'aria-expanded': opened.value,
+  'aria-controls': id,
+  disabled: props.disabled,
+  onClick: toggle,
+  onKeydown: onTriggerKeydown,
+}));
 function keydown(event: KeyboardEvent, depth: number) {
   const surface = menuElAt(depth);
   if (!surface) return;
@@ -463,19 +499,7 @@ onBeforeUnmount(() => {
 
 <template>
   <span ref="root" class="wui-menu">
-    <Button
-      variant="subtle"
-      :size="size"
-      :disabled="disabled"
-      :aria-label="label"
-      aria-haspopup="menu"
-      :aria-expanded="opened"
-      :aria-controls="id"
-      @click="toggle"
-      @keydown.down.prevent="open($event)"
-      @keydown.up.prevent="open($event, true)"
-      ><slot>{{ label }}</slot></Button
-    >
+    <slot name="trigger" :trigger-props="triggerProps" :opened="opened" />
     <div
       v-show="opened"
       :id="id"

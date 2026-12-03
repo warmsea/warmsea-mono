@@ -6,19 +6,24 @@ import * as Stories from './Menu.stories';
 
 # Menu
 
-A labelled Button opens the menu using a native manual popover. On hosts without
-popover support, the same menu uses a fixed-position fallback. `label` and `items`
-are required; `size` (`'medium' | 'small'`, default `'medium'`) forwards to the
-trigger Button. Each item has a stable `id`, plain `label`, and optional
-`description`, `value`, `checked`, `disabled`, and `children`.
-`select` emits the chosen leaf item; the consumer owns the action, selection state,
-and any confirmation. The default slot supplies visible trigger content; the label
-remains its accessible name.
+A consumer-supplied trigger opens the menu using a native manual popover. On
+hosts without popover support, the same menu uses a fixed-position fallback.
+`label`, `items`, and the `#trigger` scoped slot are required. `label` sets the
+accessible `aria-label` on the menu surface (`role="menu"`), while the caller's
+trigger component (`Button`, `IconButton`, or native `<button>`) owns its visual
+appearance, size, and accessible name.
+
+The `#trigger` slot receives `{ triggerProps, opened }` (`MenuTriggerSlotProps`).
+Bind `v-bind="triggerProps"` onto the trigger element to wire
+`aria-haspopup="menu"`, `aria-expanded`, `aria-controls`, `disabled`, `onClick`,
+and `onKeydown` (`ArrowDown` opens the first enabled item, `ArrowUp` opens the
+last). Each item has a stable `id`, plain `label`, and optional `description`,
+`value`, `checked`, `disabled`, and `children`. `select` emits the chosen leaf
+item; the consumer owns the action, selection state, and any confirmation.
 
 ```vue
 <Menu
   label="Chat settings"
-  size="small"
   :items="[
     {
       id: 'model',
@@ -42,7 +47,23 @@ remains its accessible name.
     { id: 'reset', label: 'Reset conversation' },
   ]"
   @select="choose($event)"
->Settings</Menu>
+>
+  <template #trigger="{ triggerProps }">
+    <Button variant="subtle" size="small" v-bind="triggerProps">Settings</Button>
+  </template>
+</Menu>
+```
+
+You can also use an `IconButton` or native `<button>` as the trigger:
+
+```vue
+<Menu label="More actions" :items="items" @select="choose($event)">
+  <template #trigger="{ triggerProps }">
+    <IconButton label="More actions" v-bind="triggerProps">
+      <MoreVertical />
+    </IconButton>
+  </template>
+</Menu>
 ```
 
 ## API
@@ -92,20 +113,21 @@ Disabling the trigger, including through an ancestor fieldset while the menu is
 open, closes without attempting to focus that disabled control. Native
 first-legend exemptions remain enabled and retain normal menu interaction.
 
-Items require unique, stable IDs and meaningful plain labels. The trigger uses
-the shared subtle Button with a safe `type="button"` and forwards `size`; its
-default slot should be text or decorative content, never another interactive
-control. Native attributes and listeners fall through to the outer span, not
-the trigger. `disabled` disables the trigger. A disabled fieldset also prevents
-opening.
+Items require unique, stable IDs and meaningful plain labels. Bind
+`v-bind="triggerProps"` on a single native interactive trigger element (such as
+`Button`, `IconButton`, or `<button type="button">`) inside `#trigger` with its
+own accessible name. Native attributes and listeners on `<Menu>` fall through to
+the outer span, not the trigger. `disabled` is forwarded through
+`triggerProps.disabled` and also closes an open menu; a disabled trigger or
+disabled ancestor fieldset also prevents opening.
 
 ## Placement and verification
 
 The top-layer menu and submenu popovers escape clipping and preserve inherited
 tokens and direction. Enabled item hover, keyboard focus, and open submenu
-parents consume `--wui-color-action-highlight`; the subtle Button trigger uses
-the separate subtle-hover/active roles. A local text palette supplies all three
-relevant state values explicitly.
+parents consume `--wui-color-action-highlight`; the slotted trigger keeps its
+own component state tokens. A local text palette supplies all relevant state
+values explicitly.
 The root menu aligns to the trigger's inline end, flips above when needed and
 clamps to the visual viewport, with internal scrolling and wrapping for
 oversized contents. Submenus anchor beside their parent item (inline-end side,
