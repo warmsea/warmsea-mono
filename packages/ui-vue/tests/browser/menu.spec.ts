@@ -302,6 +302,70 @@ test('open menu follows position-only layout shifts without repeated style write
   ).toBe(0);
 });
 
+test('open menu does not poll continuously, coalesces repositioning into one frame, and releases listeners on close', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+  );
+  const trigger = page.getByRole('button', {
+    name: 'Conversation actions',
+    exact: true,
+  });
+  await trigger.click();
+  await expect(
+    page.getByRole('menu', { name: 'Conversation actions' }),
+  ).toBeVisible();
+  const result = await page.evaluate(async () => {
+    const original = window.requestAnimationFrame;
+    let calls = 0;
+    window.requestAnimationFrame = (callback) => {
+      calls++;
+      return original.call(window, callback);
+    };
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const idleCalls = calls;
+      window.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('scroll'));
+      const afterBurst = calls;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const settledCalls = calls;
+      return {
+        idleCalls,
+        burstDelta: afterBurst - idleCalls,
+        settledDelta: settledCalls - afterBurst,
+      };
+    } finally {
+      window.requestAnimationFrame = original;
+    }
+  });
+  expect(result.idleCalls).toBe(0);
+  expect(result.burstDelta).toBe(1);
+  expect(result.settledDelta).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('menu', { name: 'Conversation actions' }),
+  ).toBeHidden();
+  const afterClose = await page.evaluate(async () => {
+    const original = window.requestAnimationFrame;
+    let calls = 0;
+    window.requestAnimationFrame = (callback) => {
+      calls++;
+      return original.call(window, callback);
+    };
+    try {
+      window.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('scroll'));
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return calls;
+    } finally {
+      window.requestAnimationFrame = original;
+    }
+  });
+  expect(afterClose).toBe(0);
+});
+
 for (const unavailable of ['hidden', 'removed']) {
   test(
     `an open menu dismisses when its trigger is ${unavailable}`,

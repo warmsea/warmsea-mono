@@ -32,17 +32,28 @@ const notes = ref('');
   <ArgTypes of={Stories} />
 </div>
 
-`label`, `helpText`, `errorText`, `invalid`, `disabled`, `readonly`, and `id` are
-optional. Error text takes precedence over help and implies `aria-invalid`.
-External `aria-describedby` IDs are merged without duplicates. Labels remain
-body-sized; supporting help and error text use `--wui-font-size-control-small`
-(0.75rem / 12px at a 16px root).
+`label`, `helpText`, `errorText`, `errorRole`, `invalid`, `disabled`,
+`readonly`, `autoResize`, and `id` are optional. Error text takes precedence
+over help and implies `aria-invalid`. Set `errorRole` to `'alert'` or `'status'`
+to announce error text through an ARIA live region without wrapping a separate
+error element; `errorRole` is only applied when `errorText` is present. External
+`aria-describedby` IDs are merged without duplicates. Labels remain body-sized;
+supporting help and error text use `--wui-font-size-control-small` (0.75rem /
+12px at a 16px root).
 
 Class/style target the field wrapper. Other native attributes and listeners,
 including name, form, required, maxlength, placeholder, rows and keyboard events,
 reach the textarea. Rows defaults to three. Value, role and validation-description
 attributes remain component-owned. There are no slots or automatic validation.
-The exposed `focus()` focuses the native field.
+The exposed `focus()` focuses the native field, and `element` exposes the
+underlying `HTMLTextAreaElement` ref.
+
+Set `autoResize` to `true` to automatically grow and shrink the textarea height
+to fit its controlled value, composition text, container width, and inherited
+font changes. In `autoResize` mode, manual resize handles are disabled, overflow
+scrolls above the height cap, and consumers can bound height with
+`--wui-textarea-min-block-size` (default `auto`) and
+`--wui-textarea-max-block-size` (default `none`).
 
 `appearance` defaults to `default`, the bordered field. Opt into `embedded`
 inside a consumer-owned surface to remove the ordinary border and background.

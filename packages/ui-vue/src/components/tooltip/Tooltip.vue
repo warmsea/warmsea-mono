@@ -45,6 +45,8 @@ let opening = false;
 let generation = 0;
 let frame: number | undefined;
 let observer: IntersectionObserver | undefined;
+let resizeObserver: ResizeObserver | undefined;
+let mutationObserver: MutationObserver | undefined;
 let interactionTrigger: Element | undefined;
 
 function trigger() {
@@ -163,6 +165,24 @@ function position() {
   return false;
 }
 
+function schedulePosition() {
+  if (!opened || frame !== undefined) return;
+  const view = root.value?.ownerDocument.defaultView;
+  if (!view) return;
+  const current = generation;
+  frame = view.requestAnimationFrame(() => runPosition(current));
+}
+
+function runPosition(current: number) {
+  if (current !== generation) return;
+  frame = undefined;
+  if (!opened) return;
+  if (refreshTrigger()) return;
+  if (!isOpen() || !position()) {
+    close(true);
+  }
+}
+
 function close(suppress = false) {
   generation++;
   opening = false;
@@ -174,8 +194,16 @@ function close(suppress = false) {
   frame = undefined;
   observer?.disconnect();
   observer = undefined;
+  resizeObserver?.disconnect();
+  resizeObserver = undefined;
+  mutationObserver?.disconnect();
+  mutationObserver = undefined;
   document?.removeEventListener('keydown', onEscape, true);
   document?.removeEventListener('visibilitychange', onVisibilityChange);
+  document?.removeEventListener('scroll', schedulePosition, true);
+  view?.removeEventListener('resize', schedulePosition);
+  view?.visualViewport?.removeEventListener('scroll', schedulePosition);
+  view?.visualViewport?.removeEventListener('resize', schedulePosition);
   if (isOpen()) content.value?.hidePopover();
   if (content.value) setStyle(content.value, 'visibility', 'hidden');
 }
@@ -190,20 +218,6 @@ function refreshTrigger() {
   pointerFocus = false;
   suppressed = false;
   return true;
-}
-
-function track(current: number) {
-  if (current !== generation) return;
-  frame = undefined;
-  if (!opened) return;
-  if (refreshTrigger()) return;
-  if (!isOpen() || !position()) {
-    close(true);
-    return;
-  }
-  frame = root.value?.ownerDocument.defaultView?.requestAnimationFrame(() =>
-    track(current),
-  );
 }
 
 async function open() {
@@ -234,7 +248,44 @@ async function open() {
       return;
     }
     opened = true;
-    frame = view.requestAnimationFrame(() => track(current));
+    document.addEventListener('scroll', schedulePosition, true);
+    view.addEventListener('resize', schedulePosition);
+    view.visualViewport?.addEventListener('scroll', schedulePosition);
+    view.visualViewport?.addEventListener('resize', schedulePosition);
+    if (typeof view.ResizeObserver !== 'undefined') {
+      resizeObserver = new view.ResizeObserver(() => {
+        if (current === generation) schedulePosition();
+      });
+      resizeObserver.observe(target);
+      resizeObserver.observe(surface);
+    }
+    if (typeof view.MutationObserver !== 'undefined') {
+      const observedRoot =
+        root.value?.getRootNode() instanceof ShadowRoot
+          ? (root.value.getRootNode() as ShadowRoot)
+          : document.documentElement;
+      if (observedRoot) {
+        mutationObserver = new view.MutationObserver((records) => {
+          if (current !== generation) return;
+          if (
+            records.every(
+              (record) =>
+                record.target === surface ||
+                (record.target instanceof Node &&
+                  surface.contains(record.target)),
+            )
+          )
+            return;
+          schedulePosition();
+        });
+        mutationObserver.observe(observedRoot, {
+          attributes: true,
+          attributeFilter: ['style', 'class', 'dir', 'hidden'],
+          childList: true,
+          subtree: true,
+        });
+      }
+    }
   };
   if (typeof view.IntersectionObserver !== 'undefined') {
     observer = new view.IntersectionObserver((entries) => {
@@ -316,6 +367,7 @@ watch(
   () => [props.text, props.placement],
   () => {
     if (!hasText.value) close();
+    else if (opened) schedulePosition();
     else sync();
   },
   { flush: 'post' },

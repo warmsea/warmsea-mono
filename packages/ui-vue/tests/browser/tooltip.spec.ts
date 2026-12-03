@@ -315,13 +315,24 @@ test(
   },
 );
 
-test('closing a tooltip cancels all frame tracking', async ({ page }) => {
+test('open tooltip does not poll continuously, coalesces repositioning into one frame, and releases listeners on close', async ({
+  page,
+}) => {
   await page.goto(
     '/iframe.html?id=wui-contract-tooltip--positioning&viewMode=story',
   );
   const root = page.getByTestId('tooltip-top');
   await root.scrollIntoViewIfNeeded();
+  await root.evaluate((element) => {
+    element.dispatchEvent(
+      new PointerEvent('pointerenter', { pointerType: 'mouse' }),
+    );
+  });
+  await expect(page.getByRole('tooltip')).toBeVisible();
   const result = await root.evaluate(async (element) => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => resolve(undefined)),
+    );
     const original = window.requestAnimationFrame;
     let calls = 0;
     window.requestAnimationFrame = (callback) => {
@@ -329,23 +340,33 @@ test('closing a tooltip cancels all frame tracking', async ({ page }) => {
       return original.call(window, callback);
     };
     try {
-      element.dispatchEvent(
-        new PointerEvent('pointerenter', { pointerType: 'mouse' }),
-      );
       await new Promise((resolve) => setTimeout(resolve, 80));
-      const active = calls;
+      const idleCalls = calls;
+      window.dispatchEvent(new Event('resize'));
+      element.dispatchEvent(new Event('scroll'));
+      const afterBurst = calls;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const settledCalls = calls;
       element.dispatchEvent(
         new PointerEvent('pointerleave', { pointerType: 'mouse' }),
       );
-      const closed = calls;
+      window.dispatchEvent(new Event('resize'));
+      element.dispatchEvent(new Event('scroll'));
       await new Promise((resolve) => setTimeout(resolve, 80));
-      return { active, closed, after: calls };
+      return {
+        idleCalls,
+        burstDelta: afterBurst - idleCalls,
+        settledDelta: settledCalls - afterBurst,
+        afterCloseDelta: calls - settledCalls,
+      };
     } finally {
       window.requestAnimationFrame = original;
     }
   });
-  expect(result.active).toBeGreaterThan(0);
-  expect(result.after).toBe(result.closed);
+  expect(result.idleCalls).toBe(0);
+  expect(result.burstDelta).toBe(1);
+  expect(result.settledDelta).toBe(0);
+  expect(result.afterCloseDelta).toBe(0);
 });
 
 test(

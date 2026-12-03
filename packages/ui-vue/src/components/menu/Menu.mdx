@@ -134,9 +134,11 @@ oversized contents. Submenus anchor beside their parent item (inline-end side,
 flipping to inline-start when space is constrained) and clamp to the visual
 viewport.
 Placement follows position-only layout shifts (including ancestor or sibling
-changes) as well as scrolling, viewport resize and trigger/menu size changes.
-Animation-frame tracking, listeners and resize observers exist only while open
-and are released on close/unmount. Hidden or removed triggers dismiss the menu
+changes) as well as scrolling, viewport resize and trigger/menu size changes
+using single-frame coalesced `requestAnimationFrame` updates driven by scroll,
+resize, `visualViewport`, `ResizeObserver`, and DOM mutation observers—never
+continuous per-frame polling. Listeners, observers, and pending frames exist
+only while open and are released on close/unmount. Hidden or removed triggers dismiss the menu
 without restoring focus. Item keyboard focus uses inherited `--wui-color-focus`
 and `--wui-focus-width`; its offset is the negative focus width, keeping the ring
 inset even with scoped overrides so the scrolling popup does not clip it.

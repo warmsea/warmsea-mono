@@ -281,15 +281,16 @@ defineExpose({ scrollToBottom });
       </div>
     </div>
     <div v-if="showJumpToLatest && !empty" class="wui-chat-transcript__jump">
-      <Button
-        type="button"
-        size="small"
-        variant="outlined"
-        class="wui-chat-transcript__jump-button"
-        @click="handleJumpToLatest"
-      >
-        {{ resolvedJumpToLatestLabel }}
-      </Button>
+      <span class="wui-chat-transcript__jump-surface">
+        <Button
+          type="button"
+          size="small"
+          variant="outlined"
+          @click="handleJumpToLatest"
+        >
+          {{ resolvedJumpToLatestLabel }}
+        </Button>
+      </span>
     </div>
   </div>
 </template>
@@ -354,8 +355,16 @@ defineExpose({ scrollToBottom });
   pointer-events: none;
 }
 
-.wui-chat-transcript__jump-button {
-  pointer-events: auto;
+.wui-chat-transcript__jump-surface {
+  display: inline-flex;
+  border-radius: var(--wui-radius-control);
   box-shadow: 0 2px 8px var(--wui-color-shadow);
+  pointer-events: auto;
+}
+
+@media (forced-colors: active) {
+  .wui-chat-transcript__jump-surface {
+    box-shadow: none;
+  }
 }
 </style>

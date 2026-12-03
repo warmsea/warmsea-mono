@@ -148,12 +148,16 @@ export function checkTokenReferences(tokenCss, componentCss, library) {
     ...declarations(tokenCss),
     ...declarations(componentCss),
   ]);
+  const componentProperties = new Set([
+    '--wui-textarea-min-block-size',
+    '--wui-textarea-max-block-size',
+  ]);
   const runtimeProperties = new Set([
     '--wui-tooltip-available-width',
     '--wui-tooltip-bridge',
   ]);
   for (const [, name] of componentCss.matchAll(/var\(\s*(--wui-[\w-]+)/g)) {
-    if (defined.has(name)) continue;
+    if (defined.has(name) || componentProperties.has(name)) continue;
     assert.ok(
       runtimeProperties.has(name) &&
         new RegExp(`["']${name}["']`).test(library),
