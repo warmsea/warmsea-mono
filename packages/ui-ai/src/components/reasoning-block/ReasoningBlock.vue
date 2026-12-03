@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, useSlots } from 'vue';
+import { ChevronDown } from '@lucide/vue';
 import { hasRenderableSlotContent } from '../../utils/slots';
 
 export interface ReasoningBlockProps {
@@ -80,21 +81,7 @@ function toggle() {
       />
       <span class="wui-reasoning-block__summary">{{ resolvedSummary }}</span>
       <span class="wui-reasoning-block__chevron" aria-hidden="true">
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          fill="none"
-          focusable="false"
-        >
-          <path
-            d="M3 4.5L6 7.5L9 4.5"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
+        <ChevronDown :size="12" :stroke-width="2" focusable="false" />
       </span>
     </button>
     <div v-else class="wui-reasoning-block__status">

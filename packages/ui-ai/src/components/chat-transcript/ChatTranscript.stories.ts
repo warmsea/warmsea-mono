@@ -1,12 +1,15 @@
 import { ref } from 'vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Button } from '@warmsea/ui-vue';
+import { Button, Heading, Text } from '@warmsea/ui-vue';
 import ChatTranscript from './ChatTranscript.vue';
 
 const meta = {
   title: 'Components/ChatTranscript',
   id: 'warmsea-ai-chat-transcript',
   component: ChatTranscript,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
     label: 'Conversation',
     jumpToLatestLabel: 'Jump to latest',
@@ -25,7 +28,7 @@ export const Demos: Story = {
     interactions: { disable: true },
   },
   render: () => ({
-    components: { Button, ChatTranscript },
+    components: { Button, ChatTranscript, Heading, Text },
     setup() {
       const transcript = ref<InstanceType<typeof ChatTranscript>>();
       const turns = ref(
@@ -49,10 +52,13 @@ export const Demos: Story = {
       return { transcript, turns, appendTurn };
     },
     template: `
-      <main style="display: grid; gap: 2rem; padding: 1rem;">
-        <section aria-label="Conversation" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Conversation</h2>
-          <div style="display: flex; gap: 0.5rem;">
+      <main class="wui-story wui-story-demos">
+        <Heading :level="1">ChatTranscript demos</Heading>
+        <Text>Scrollable conversation layout with smart auto-scroll and an empty state.</Text>
+
+        <section aria-label="Conversation" class="wui-story-demo-stack">
+          <Heading :level="2">Conversation</Heading>
+          <div class="wui-story-row">
             <Button size="small" variant="outlined" @click="appendTurn">Append message</Button>
             <Button size="small" variant="subtle" @click="transcript?.scrollToBottom()">Scroll to bottom</Button>
           </div>
@@ -60,30 +66,31 @@ export const Demos: Story = {
             ref="transcript"
             label="Conversation"
             jump-to-latest-label="Jump to latest"
-            style="block-size: 24rem; border: 1px solid var(--wui-color-border); border-radius: var(--wui-radius-control);"
+            style="block-size: 24rem; border: var(--wui-border-width) solid var(--wui-color-border); border-radius: var(--wui-radius-control);"
           >
             <article
               v-for="turn in turns"
               :key="turn.id"
-              style="padding: 0.75rem 1rem; border-radius: var(--wui-radius-control); background: var(--wui-color-surface-subtle);"
+              class="wui-story-demo-panel"
+              style="padding: var(--wui-space-3) var(--wui-space-4); border-radius: var(--wui-radius-control); background: var(--wui-color-surface-subtle);"
             >
-              <strong>{{ turn.role }}</strong>
-              <p style="margin: 0.25rem 0 0;">{{ turn.text }}</p>
+              <Text weight="semibold">{{ turn.role }}</Text>
+              <Text>{{ turn.text }}</Text>
             </article>
           </ChatTranscript>
         </section>
 
-        <section aria-label="Empty state" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Empty state</h2>
+        <section aria-label="Empty state" class="wui-story-demo-stack">
+          <Heading :level="2">Empty state</Heading>
           <ChatTranscript
             label="Empty conversation"
             empty
-            style="block-size: 20rem; border: 1px solid var(--wui-color-border); border-radius: var(--wui-radius-control);"
+            style="block-size: 20rem; border: var(--wui-border-width) solid var(--wui-color-border); border-radius: var(--wui-radius-control);"
           >
             <template #empty>
-              <div style="text-align: center; max-inline-size: 24rem;">
-                <p style="margin: 0; font-weight: 600;">Start a conversation</p>
-                <p style="margin: 0.5rem 0 0;">Ask a question below to begin.</p>
+              <div class="wui-story-demo-panel" style="text-align: center; max-inline-size: 24rem;">
+                <Text weight="semibold">Start a conversation</Text>
+                <Text>Ask a question below to begin.</Text>
               </div>
             </template>
           </ChatTranscript>
@@ -95,19 +102,22 @@ export const Demos: Story = {
 
 export const Playground: Story = {
   render: (args) => ({
-    components: { ChatTranscript },
+    components: { ChatTranscript, Heading, Text },
     setup: () => ({ args }),
     template: `
-      <ChatTranscript
-        v-bind="args"
-        style="block-size: 20rem; border: 1px solid var(--wui-color-border); border-radius: var(--wui-radius-control);"
-      >
-        <template #empty>
-          <p style="margin: 0;">No messages yet.</p>
-        </template>
-        <p style="margin: 0;">First message in the conversation.</p>
-        <p style="margin: 0;">Second message with additional details.</p>
-      </ChatTranscript>
+      <main class="wui-story">
+        <Heading :level="1">ChatTranscript playground</Heading>
+        <ChatTranscript
+          v-bind="args"
+          style="block-size: 20rem; border: var(--wui-border-width) solid var(--wui-color-border); border-radius: var(--wui-radius-control);"
+        >
+          <template #empty>
+            <Text>No messages yet.</Text>
+          </template>
+          <Text>First message in the conversation.</Text>
+          <Text>Second message with additional details.</Text>
+        </ChatTranscript>
+      </main>
     `,
   }),
 };
