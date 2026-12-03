@@ -7,9 +7,11 @@ import { tokensWithPrefix } from './token-reference';
 
 # Colors
 
-Warm ocean teal is the default primary, with seafoam surfaces, neutral charcoal
-text and neutral gray disabled colors. These swatches read `@warmsea/ui-tokens` source directly; this page does
-not maintain a second palette.
+Ocean blue (`#007fa3`) is the default primary and warm persimmon (`#c9481a`) is
+the default accent, paired with subtle tinted surfaces (`#f3fbfd`), neutral
+charcoal text and neutral gray disabled colors. These swatches read
+`@warmsea/ui-tokens` source directly; this page does not maintain a second
+palette.
 
 <div className="wui-docs-token-grid">
   {tokensWithPrefix('--wui-color-').map(({ name, value }) => (
@@ -29,8 +31,10 @@ not maintain a second palette.
 
 The primary color token supplies Button's solid `primary` appearance and
 brand-tinted `default` appearance. `outlined` and transparent `subtle` use
-ordinary text color. Surface, text, border, focus, and disabled tokens have
-separate roles.
+ordinary text color. The accent token group (`--wui-color-accent`,
+`--wui-color-on-accent`, and its hover, active and container states) mirrors
+primary for secondary emphasis. Surface, text, border, focus, and disabled
+tokens have separate roles.
 
 Input uses `--wui-color-error` for invalid boundaries and error text. Validation
 messages and ARIA state provide non-color cues. Consumer error-color overrides

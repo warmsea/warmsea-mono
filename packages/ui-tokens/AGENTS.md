@@ -10,8 +10,9 @@
   documentation and development dependencies.
 - Prefer installed Roboto, then Segoe UI, system-ui and sans-serif.
   Specify names only: no font assets, font loading, CDN imports or @font-face.
-- Keep the warm ocean teal default `#0f766e` and preserve deliberate consumer
-  overrides. Use M3 as a design reference where applicable.
+- Keep the ocean primary default `#007fa3`, warm persimmon accent `#c9481a`,
+  and preserve deliberate consumer overrides. Use M3 as a design reference where
+  applicable.
 - Keep default text, disabled text and disabled surfaces neutral, not brand-tinted.
 - Use `--wui-color-error` for error text and invalid boundaries; retain scoped
   overrides and check contrast against the local surface.

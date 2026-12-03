@@ -248,7 +248,7 @@ test(
       });
     expect(marker).toEqual({
       width: '3px',
-      color: 'rgb(15, 118, 110)',
+      color: 'rgb(0, 127, 163)',
       height: '20px',
       right: '0px',
     });
@@ -419,9 +419,9 @@ test(
     await page
       .getByTestId('app-bar-outer')
       .evaluate((element) =>
-        element.style.setProperty('--wui-color-primary', '#0f766e'),
+        element.style.setProperty('--wui-color-primary', '#007fa3'),
       );
-    await expect(current).toHaveCSS('color', 'rgb(15, 118, 110)');
+    await expect(current).toHaveCSS('color', 'rgb(0, 127, 163)');
     await expect(inner.locator('.wui-app-bar__indicator')).toHaveCSS(
       'border-inline-start-color',
       'rgb(159, 18, 57)',

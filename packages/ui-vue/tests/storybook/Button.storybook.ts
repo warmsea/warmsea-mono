@@ -41,7 +41,7 @@ test('Playground Controls update one Button while contract fixtures stay hidden'
   });
   await expect(
     interactive.getByRole('button', { name: 'Set sail', exact: true }),
-  ).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+  ).toHaveCSS('background-color', 'rgb(0, 127, 163)');
   await expect(preview.getByRole('heading')).toHaveText(['Button playground']);
   await expect(preview.getByRole('button')).toHaveCount(1);
   await expect(

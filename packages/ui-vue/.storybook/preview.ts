@@ -43,7 +43,7 @@ const preview: Preview = {
     backgrounds: {
       options: {
         white: { name: 'White', value: '#ffffff' },
-        seafoam: { name: 'Seafoam', value: '#f0fdfa' },
+        subtle: { name: 'Subtle', value: '#f3fbfd' },
       },
     },
   },

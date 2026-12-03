@@ -39,6 +39,18 @@
       .active {
         background: var(--wui-color-primary-active);
       }
+      .accent {
+        color: var(--wui-color-on-accent);
+        background: var(--wui-color-accent);
+      }
+      .accent-hover {
+        color: var(--wui-color-on-accent);
+        background: var(--wui-color-accent-hover);
+      }
+      .accent-active {
+        color: var(--wui-color-on-accent);
+        background: var(--wui-color-accent-active);
+      }
       .state-swatches .swatch {
         color: var(--wui-color-text);
       }
@@ -129,15 +141,23 @@
     <main>
       <h1>Warmsea tokens</h1>
       <p>
-        Warm ocean teal, seafoam surfaces, neutral text and disabled colors, and
-        restrained scales. These examples use only HTML and CSS.
+        Ocean blue primary, warm persimmon accent, subtle tinted surfaces,
+        neutral text and disabled colors, and restrained scales. These examples
+        use only HTML and CSS.
       </p>
       <section aria-labelledby="default">
-        <h2 id="default">Default ocean</h2>
+        <h2 id="default">Default ocean and accent</h2>
         <div class="swatches">
           <span class="swatch" data-testid="default-base">Primary</span>
           <span class="swatch hover" data-testid="default-hover">Hover</span>
           <span class="swatch active" data-testid="default-active">Active</span>
+          <span class="swatch accent" data-testid="accent-base">Accent</span>
+          <span class="swatch accent-hover" data-testid="accent-hover"
+            >Accent hover</span
+          >
+          <span class="swatch accent-active" data-testid="accent-active"
+            >Accent active</span
+          >
         </div>
       </section>
       <section class="custom" aria-labelledby="custom">
@@ -177,6 +197,21 @@
             class="swatch"
             style="background: var(--wui-color-primary-container-active)"
             >Container active</span
+          >
+          <span
+            class="swatch"
+            style="background: var(--wui-color-accent-container)"
+            >Accent container</span
+          >
+          <span
+            class="swatch"
+            style="background: var(--wui-color-accent-container-hover)"
+            >Accent container hover</span
+          >
+          <span
+            class="swatch"
+            style="background: var(--wui-color-accent-container-active)"
+            >Accent container active</span
           >
           <span
             class="swatch"

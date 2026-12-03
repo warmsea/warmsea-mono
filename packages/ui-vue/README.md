@@ -2,8 +2,8 @@
 
 Native-first Vue 3 components. Vue `^3.5.0` is a peer dependency; tokens are a
 framework-independent package dependency. There are no third-party UI runtime
-libraries. M3 is a design reference, and warm ocean teal `#0f766e` is the default
-primary. Consumers own their colors.
+libraries. M3 is a design reference, and ocean blue `#007fa3` is the default
+primary (paired with warm persimmon accent `#c9481a`). Consumers own their colors.
 The packages are not yet published; the imports below describe the built contract.
 
 ## Use

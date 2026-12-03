@@ -30,6 +30,9 @@ describe('token contract', () => {
     ['error', 'surface', 4.5],
     ['error', 'surface-subtle', 4.5],
     ['on-primary', 'primary', 4.5],
+    ['on-accent', 'accent', 4.5],
+    ['accent', 'surface', 4.5],
+    ['accent', 'surface-subtle', 4.5],
     ['border', 'surface', 3],
     ['border', 'surface-subtle', 3],
     ['focus', 'surface', 3],
@@ -63,6 +66,13 @@ describe('token contract', () => {
         'color-primary-container-hover',
         'color-primary-container-active',
         'color-on-primary',
+        'color-accent',
+        'color-accent-hover',
+        'color-accent-active',
+        'color-accent-container',
+        'color-accent-container-hover',
+        'color-accent-container-active',
+        'color-on-accent',
         'color-surface',
         'color-surface-hover',
         'color-surface-active',
@@ -120,6 +130,7 @@ describe('token contract', () => {
     expect(manifest.exports).toEqual({ './style.css': './dist/style.css' });
     expect(manifest.dependencies).toBeUndefined();
     expect(manifest.peerDependencies).toBeUndefined();
-    expect(css).toContain('--wui-color-primary: #0f766e');
+    expect(css).toContain('--wui-color-primary: #007fa3');
+    expect(css).toContain('--wui-color-accent: #c9481a');
   });
 });

@@ -26,7 +26,10 @@ function tokenArchive() {
       }),
     ],
     ['package/README.md', 'Token package'],
-    ['package/dist/style.css', ':root { --wui-color-primary: #0f766e; }'],
+    [
+      'package/dist/style.css',
+      ':root { --wui-color-primary: #007fa3; --wui-color-accent: #c9481a; }',
+    ],
   ]);
 }
 
@@ -226,7 +229,7 @@ describe('packed artifacts', () => {
     const files = vueArchive();
     files.set(
       'package/dist/style.css',
-      `${files.get('package/dist/style.css')} :root { --wui-color-primary: #0f766e; }`,
+      `${files.get('package/dist/style.css')} :root { --wui-color-primary: #007fa3; }`,
     );
     expect(() => checkArchive(files, '@warmsea/ui-vue', '0.1.0')).toThrow();
   });
