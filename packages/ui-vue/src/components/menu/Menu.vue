@@ -59,6 +59,7 @@ const openSubmenuIds = ref<string[]>([]);
 const submenuEls = new Map<number, HTMLElement>();
 let invoker: HTMLElement | undefined;
 let observer: ResizeObserver | undefined;
+let mutationObserver: MutationObserver | undefined;
 let focusedPath: { depth: number; id: string } | undefined;
 let generation = 0;
 let frame: number | undefined;
@@ -226,12 +227,22 @@ function position() {
     setStyle(subEl, 'top', `${subTop}px`);
   }
 }
-function track(current: number) {
-  if (current !== generation || !opened.value) return;
-  frame = undefined;
-  position();
-  if (current === generation && opened.value)
-    frame = window.requestAnimationFrame(() => track(current));
+function isOwnedPopupNode(node: Node): boolean {
+  if (menu.value && (node === menu.value || menu.value.contains(node)))
+    return true;
+  for (const subEl of submenuEls.values()) {
+    if (node === subEl || subEl.contains(node)) return true;
+  }
+  return false;
+}
+function schedulePosition() {
+  if (!opened.value || frame !== undefined) return;
+  const current = generation;
+  frame = window.requestAnimationFrame(() => {
+    if (current !== generation || !opened.value) return;
+    frame = undefined;
+    position();
+  });
 }
 function close(focus = true) {
   generation++;
@@ -244,12 +255,14 @@ function close(focus = true) {
   focusedPath = undefined;
   observer?.disconnect();
   observer = undefined;
+  mutationObserver?.disconnect();
+  mutationObserver = undefined;
   document.removeEventListener('pointerdown', outside, true);
   document.removeEventListener('focusin', outside);
-  window.removeEventListener('resize', position);
-  window.removeEventListener('scroll', position, true);
-  window.visualViewport?.removeEventListener('resize', position);
-  window.visualViewport?.removeEventListener('scroll', position);
+  window.removeEventListener('resize', schedulePosition);
+  window.removeEventListener('scroll', schedulePosition, true);
+  window.visualViewport?.removeEventListener('resize', schedulePosition);
+  window.visualViewport?.removeEventListener('scroll', schedulePosition);
   menu.value?.hidePopover?.();
   if (focus && invoker?.isConnected && !isDisabledElement(invoker))
     invoker.focus();
@@ -273,21 +286,38 @@ async function open(event: Event, last = false) {
   if (current !== generation || !opened.value) return;
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('focusin', outside);
-  window.addEventListener('resize', position);
-  window.addEventListener('scroll', position, true);
-  window.visualViewport?.addEventListener('resize', position);
-  window.visualViewport?.addEventListener('scroll', position);
+  window.addEventListener('resize', schedulePosition);
+  window.addEventListener('scroll', schedulePosition, true);
+  window.visualViewport?.addEventListener('resize', schedulePosition);
+  window.visualViewport?.addEventListener('scroll', schedulePosition);
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => {
-      if (current === generation) position();
+      if (current === generation) schedulePosition();
     });
     observer.observe(invoker);
     observer.observe(menu.value);
   }
+  if (typeof MutationObserver !== 'undefined') {
+    const observedRoot =
+      root.value?.getRootNode() instanceof ShadowRoot
+        ? (root.value.getRootNode() as ShadowRoot)
+        : document.documentElement;
+    if (observedRoot) {
+      mutationObserver = new MutationObserver((records) => {
+        if (current !== generation) return;
+        if (records.every((record) => isOwnedPopupNode(record.target))) return;
+        schedulePosition();
+      });
+      mutationObserver.observe(observedRoot, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'dir', 'hidden', 'disabled'],
+        childList: true,
+        subtree: true,
+      });
+    }
+  }
   const targets = buttons();
   ((last ? targets.at(-1) : targets[0]) ?? menu.value)?.focus();
-  if (current === generation && opened.value)
-    frame = window.requestAnimationFrame(() => track(current));
 }
 async function openSubmenu(depth: number, item: MenuItem, focusFirst = false) {
   if (!opened.value || props.disabled || item.disabled || !hasSubmenu(item))

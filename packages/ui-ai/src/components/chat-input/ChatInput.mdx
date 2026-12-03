@@ -92,12 +92,13 @@ The exposed `focus()` targets the textarea; mounting never focuses it.
 
 ## Sizing and styles
 
-Input uses embedded Textarea with its native `@warmsea/ui-vue` control
-typography (`--wui-font-size-control` / `--wui-line-height-control`, 14px / 20px
-at a 16px root); UI-vue retains control states. Supporting help and validation
-error text use `--wui-font-size-control-small` (0.75rem / 12px at a 16px root).
-The textarea grows and shrinks with the model, composition, width and font changes.
-It scrolls above the default 10rem cap; override
+Input uses embedded `Textarea` with `autoResize` and `errorRole="alert"` from
+`@warmsea/ui-vue`, preserving its native control typography
+(`--wui-font-size-control` / `--wui-line-height-control`, 14px / 20px at a 16px
+root) and control states without downstream CSS overrides. Supporting help and
+validation error text use `--wui-font-size-control-small` (0.75rem / 12px at a
+16px root). The textarea grows and shrinks with the model, composition, width
+and font changes. It scrolls above the default 10rem cap; override
 `--wui-chat-input-max-block-size` in a consumer scope. The minimum is 3.5rem.
 Action bar controls use the small control size (`variant="primary"` and
 `size="small"` on the built-in circular submit `IconButton`, 24px × 24px, and

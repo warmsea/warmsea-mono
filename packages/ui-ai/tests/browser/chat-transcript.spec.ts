@@ -42,9 +42,14 @@ test.describe('ChatTranscript', () => {
     await viewport.evaluate((el) => {
       el.scrollTop = 0;
     });
-    const jumpButton = page.getByRole('button', { name: 'Jump to latest' });
+    const jumpSurface = page.locator('.wui-chat-transcript__jump-surface');
+    const jumpButton = jumpSurface.getByRole('button', {
+      name: 'Jump to latest',
+    });
     await expect(jumpButton).toBeVisible();
     await expect(jumpButton).toHaveClass(/wui-button--small/);
+    await expect(jumpSurface).not.toHaveCSS('box-shadow', 'none');
+    await expect(jumpButton).toHaveCSS('box-shadow', 'none');
 
     // Appending while scrolled up does NOT pull the user back to bottom
     await page.getByRole('button', { name: 'Append message' }).click();

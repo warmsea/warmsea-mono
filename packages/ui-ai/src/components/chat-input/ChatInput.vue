@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -14,7 +13,6 @@ import {
   Button,
   IconButton,
   Menu,
-  Text,
   Textarea,
   type MenuItem,
 } from '@warmsea/ui-vue';
@@ -179,12 +177,10 @@ function describedBy() {
     .split(/\s+/)
     .filter(Boolean);
   if (props.keyboardHint) ids.push(`${id}-hint`);
-  if (props.errorText) ids.push(`${id}-error`);
   return [...new Set(ids)].join(' ') || undefined;
 }
 function control() {
-  return field.value?.$el?.querySelector('textarea') as
-    HTMLTextAreaElement | undefined;
+  return field.value?.element;
 }
 function refreshFieldset() {
   const input = control();
@@ -220,26 +216,6 @@ function keydown(event: KeyboardEvent) {
   event.preventDefault();
   submit();
 }
-function resize() {
-  const input = control();
-  if (!input) return;
-  input.style.height = 'auto';
-  const style = getComputedStyle(input);
-  input.style.height = `${input.scrollHeight + parseFloat(style.borderTopWidth || '0') + parseFloat(style.borderBottomWidth || '0')}px`;
-}
-let pendingResize = false;
-let disposed = false;
-function scheduleResize() {
-  if (pendingResize || disposed) return;
-  pendingResize = true;
-  void nextTick(async () => {
-    await nextTick();
-    pendingResize = false;
-    if (!disposed) resize();
-  });
-}
-watch(() => props.modelValue, scheduleResize, { flush: 'post' });
-let dimensions: ResizeObserver | undefined;
 let ancestors: MutationObserver | undefined;
 let observedAncestors: HTMLElement[] = [];
 function observeAncestors() {
@@ -266,33 +242,17 @@ function observeAncestors() {
 }
 onMounted(() => {
   refreshFieldset();
-  resize();
-  if (typeof ResizeObserver !== 'undefined' && surface.value) {
-    let width = -1;
-    dimensions = new ResizeObserver(([entry]) => {
-      if (entry && entry.contentRect.width !== width) {
-        width = entry.contentRect.width;
-        scheduleResize();
-      }
-    });
-    dimensions.observe(surface.value);
-  }
   if (typeof MutationObserver !== 'undefined') {
     ancestors = new MutationObserver(() => {
       observeAncestors();
       refreshFieldset();
-      scheduleResize();
     });
     observeAncestors();
   }
-  document.fonts?.addEventListener('loadingdone', scheduleResize);
 });
 onBeforeUnmount(() => {
-  disposed = true;
-  dimensions?.disconnect();
   ancestors?.disconnect();
   observedAncestors = [];
-  document.fonts?.removeEventListener('loadingdone', scheduleResize);
 });
 defineExpose({ focus: () => field.value?.focus() });
 </script>
@@ -313,31 +273,22 @@ defineExpose({ focus: () => field.value?.focus() });
       v-bind="nativeAttrs()"
       class="wui-chat-input__field"
       appearance="embedded"
+      auto-resize
+      error-role="alert"
       :model-value="modelValue"
       :aria-label="label"
       :aria-describedby="describedBy()"
-      :help-text="errorText ? undefined : helpText"
-      :invalid="Boolean(errorText)"
+      :help-text="helpText"
+      :error-text="errorText"
       :placeholder="placeholder"
       :rows="attrs.rows ?? 2"
       :disabled="disabled"
       :readonly="readonly"
       @update:model-value="emit('update:modelValue', $event)"
-      @input="scheduleResize"
       @compositionstart="composing = true"
-      @compositionend="
-        composing = false;
-        scheduleResize();
-      "
+      @compositionend="composing = false"
       @keydown="keydown"
     />
-    <Text
-      v-if="errorText"
-      :id="`${id}-error`"
-      role="alert"
-      class="wui-chat-input__error"
-      >{{ errorText }}</Text
-    >
     <div class="wui-chat-input__actions">
       <Menu
         v-if="hasConfigOptions"
@@ -401,12 +352,8 @@ defineExpose({ focus: () => field.value?.focus() });
 }
 .wui-chat-input__field {
   inline-size: 100%;
-}
-.wui-chat-input__field textarea {
-  resize: none;
-  min-block-size: 3.5rem;
-  max-block-size: var(--wui-chat-input-max-block-size, 10rem);
-  overflow: auto;
+  --wui-textarea-min-block-size: 3.5rem;
+  --wui-textarea-max-block-size: var(--wui-chat-input-max-block-size, 10rem);
 }
 .wui-chat-input__actions,
 .wui-chat-input__extra-actions {
@@ -431,11 +378,6 @@ defineExpose({ focus: () => field.value?.focus() });
   flex: none;
   inline-size: 0.875rem;
   block-size: 0.875rem;
-}
-.wui-chat-input__error {
-  color: var(--wui-color-error);
-  font-size: var(--wui-font-size-control-small);
-  overflow-wrap: anywhere;
 }
 .wui-chat-input__sr-only {
   position: absolute;

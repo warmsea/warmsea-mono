@@ -301,6 +301,14 @@ describe('packed token references', () => {
     ).toThrow(/is not exported/);
   });
 
+  it('accepts documented component custom properties', () => {
+    const componentCss =
+      '.wui-textarea--auto-resize .wui-textarea__native { min-block-size: var(--wui-textarea-min-block-size, 4.5rem); max-block-size: var(--wui-textarea-max-block-size, 12rem); }';
+    expect(() =>
+      checkTokenReferences(tokenCss, componentCss, ''),
+    ).not.toThrow();
+  });
+
   it('accepts only known runtime properties present in the packed JavaScript', () => {
     const componentCss =
       '.component { max-width: var(--wui-tooltip-available-width, 100vi); padding: var(--wui-tooltip-bridge); }';

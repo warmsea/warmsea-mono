@@ -96,11 +96,14 @@ inherited. There is no Teleport, backdrop, modal behavior, focus trap, UI librar
 or positioning dependency.
 
 Positioning follows the actual trigger through scrolling, resize, transforms,
-and layout shifts while open. Content wraps at approximately 20rem or the
-available viewport width, with no ellipsis. The current trigger must be visible;
-a fully scrolled-out or removed control closes its hint. Keyboard focus can
-wait for the browser's native scroll into view without an opening timer.
-Closed, inactive hints do not poll or observe layout.
+and layout shifts while open using single-frame coalesced `requestAnimationFrame`
+updates driven by scroll, resize, `visualViewport`, `ResizeObserver`, and DOM
+mutation observers—never continuous per-frame polling. Content wraps at
+approximately 20rem or the available viewport width, with no ellipsis. The
+current trigger must be visible; a fully scrolled-out or removed control closes
+its hint. Keyboard focus can wait for the browser's native scroll into view
+without an opening timer. Closed, inactive hints release all observers,
+listeners, and pending frames.
 
 If no non-overlapping placement fits, the custom surface stays closed; bound
 accessible descriptions remain available. Use persistent help for essential or

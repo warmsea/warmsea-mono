@@ -173,8 +173,12 @@ describe('ChatTranscript', () => {
     // User scrolls up
     metrics.setScrollTop(200);
     await viewport.trigger('scroll');
-    const jumpButton = wrapper.get('button');
+    const jumpSurface = wrapper.get('.wui-chat-transcript__jump-surface');
+    const jumpButton = jumpSurface.get('button');
     expect(jumpButton.classes()).toContain('wui-button--small');
+    expect(jumpButton.classes()).not.toContain(
+      'wui-chat-transcript__jump-button',
+    );
     expect(jumpButton.text()).toBe('Jump to latest');
 
     // New content arrives while paused: should NOT auto-scroll

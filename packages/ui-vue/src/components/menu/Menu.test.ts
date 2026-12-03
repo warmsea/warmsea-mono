@@ -174,7 +174,7 @@ it('keeps an open first-legend menu enabled until its own disabled prop changes'
   }
 });
 
-it('tracks geometry only while open and ignores stale frames across reopen and unmount', async () => {
+it('coalesces geometry updates into single frames while open and ignores stale frames across reopen and unmount', async () => {
   const callbacks = new Map<number, FrameRequestCallback>();
   let id = 0;
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
@@ -189,30 +189,39 @@ it('tracks geometry only while open and ignores stale frames across reopen and u
   const menu = wrapper.get<HTMLDivElement>('[role="menu"]');
   expect(callbacks.size).toBe(0);
   await trigger.trigger('click');
-  expect(callbacks.size).toBe(1);
-  const first = callbacks.get(id)!;
-  callbacks.delete(id);
+  // Opening does not start a perpetual rAF polling loop
+  expect(callbacks.size).toBe(0);
+  // Multiple scroll/resize events coalesce into a single rAF
   vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(
     new DOMRect(100, 200, 80, 32),
   );
+  window.dispatchEvent(new Event('scroll'));
+  window.dispatchEvent(new Event('resize'));
+  expect(callbacks.size).toBe(1);
+  const first = callbacks.get(id)!;
+  callbacks.delete(id);
   first(0);
   expect(menu.element.style.top).toBe('236px');
+  expect(callbacks.size).toBe(0);
+  // Queue a frame, then close before it runs -> cancelled & stale callback ignored on reopen
+  window.dispatchEvent(new Event('resize'));
   expect(callbacks.size).toBe(1);
   const stale = callbacks.get(id)!;
   await menu.trigger('keydown', { key: 'Escape' });
   expect(callbacks.size).toBe(0);
   await trigger.trigger('click');
-  expect(callbacks.size).toBe(1);
-  const current = callbacks.get(id)!;
+  expect(callbacks.size).toBe(0);
   stale(0);
-  expect(callbacks.size).toBe(1);
-  expect(callbacks.get(id)).toBe(current);
+  expect(callbacks.size).toBe(0);
   expect(trigger.attributes('aria-expanded')).toBe('true');
   const fieldset = document.createElement('fieldset');
   document.body.append(fieldset);
   fieldset.append(wrapper.element);
   try {
     fieldset.disabled = true;
+    await wrapper.vm.$nextTick();
+    expect(callbacks.size).toBe(1);
+    const current = callbacks.get(id)!;
     callbacks.delete(id);
     current(0);
     await wrapper.vm.$nextTick();
@@ -225,8 +234,7 @@ it('tracks geometry only while open and ignores stale frames across reopen and u
     expect(document.activeElement).toBe(
       wrapper.get('[role="menuitem"]').element,
     );
-    expect(callbacks.size).toBe(1);
-    current(0);
+    window.dispatchEvent(new Event('resize'));
     expect(callbacks.size).toBe(1);
     const reopened = callbacks.get(id)!;
     wrappers.splice(wrappers.indexOf(wrapper), 1);

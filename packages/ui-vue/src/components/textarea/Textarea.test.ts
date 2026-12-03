@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { h, nextTick } from 'vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import Textarea from './Textarea.vue';
@@ -161,5 +161,54 @@ describe('Textarea', () => {
     control.element.focus();
     await nextTick();
     expect(control.classes()).toContain('wui-textarea__native--pointer-focus');
+  });
+
+  it('applies errorRole only when errorText is present and exposes the native element', async () => {
+    const wrapper = mount(Textarea, {
+      props: {
+        modelValue: '',
+        helpText: 'Helpful hint',
+        errorRole: 'alert',
+      },
+    });
+    wrappers.push(wrapper);
+    const control = wrapper.get('textarea');
+    expect(wrapper.vm.element).toBe(control.element);
+    expect(
+      wrapper.get('.wui-textarea__description').attributes('role'),
+    ).toBeUndefined();
+
+    await wrapper.setProps({ errorText: 'Required' });
+    const description = wrapper.get('.wui-textarea__description');
+    expect(description.attributes('role')).toBe('alert');
+    expect(description.text()).toBe('Required');
+  });
+
+  it('auto-resizes when enabled, preserves height on rejected edits, and resets height when disabled', async () => {
+    const wrapper = mount(Textarea, {
+      props: { modelValue: '', autoResize: true },
+    });
+    wrappers.push(wrapper);
+    expect(wrapper.classes()).toContain('wui-textarea--auto-resize');
+    const control = wrapper.get('textarea');
+    Object.defineProperty(control.element, 'scrollHeight', {
+      configurable: true,
+      get: () => (control.element.value.length > 20 ? 120 : 40),
+    });
+
+    await wrapper.setProps({ modelValue: 'A'.repeat(30) });
+    await flushPromises();
+    expect(control.element.style.height).toBe('120px');
+
+    // Rejected edit restores both value and measured height
+    await control.setValue('');
+    await flushPromises();
+    expect(control.element.value).toBe('A'.repeat(30));
+    expect(control.element.style.height).toBe('120px');
+
+    // Disabling autoResize clears inline height
+    await wrapper.setProps({ autoResize: false });
+    expect(wrapper.classes()).not.toContain('wui-textarea--auto-resize');
+    expect(control.element.style.height).toBe('');
   });
 });

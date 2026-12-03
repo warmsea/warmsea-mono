@@ -163,7 +163,7 @@ describe('Tooltip', () => {
     expect(new Set(ids).size).toBe(2);
   });
 
-  it('opens immediately, measures top placement, and releases all work when hover ends', async () => {
+  it('opens immediately, measures top placement, coalesces repositioning into one frame, and releases all work when hover ends', async () => {
     const wrapper = render();
     await nextTick();
     expect(wrapper.attributes('title')).toBeUndefined();
@@ -173,14 +173,29 @@ describe('Tooltip', () => {
     expect(surface.attributes('data-side')).toBe('top');
     expect(surface.element.style.left).toBe('180px');
     expect(surface.element.style.top).toBe('160px');
-    expect(frames.size).toBe(1);
+    // No perpetual rAF polling while idle
+    expect(frames.size).toBe(0);
     expect(observe).toHaveBeenCalledExactlyOnceWith(
       wrapper.find('button').element,
     );
+    // Multiple scroll/resize events coalesce into a single rAF
+    document.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('resize'));
+    expect(frames.size).toBe(1);
+    const callback = [...frames.values()][0]!;
+    frames.clear();
+    callback(0);
+    // Does not re-schedule another rAF after running
+    expect(frames.size).toBe(0);
+    // Queue another frame and close before it runs -> cancels frame & releases listeners
+    window.dispatchEvent(new Event('resize'));
+    expect(frames.size).toBe(1);
     await wrapper.trigger('pointerleave');
     expect(popovers.has(surface.element)).toBe(false);
     expect(frames.size).toBe(0);
     expect(disconnect).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event('resize'));
+    expect(frames.size).toBe(0);
   });
 
   it('keeps combined keyboard focus and hover until both end', async () => {
@@ -282,6 +297,7 @@ describe('Tooltip', () => {
       await nextTick();
       const surface = wrapper.find('[role="tooltip"]').element;
       const staleIntersection = intersect;
+      window.dispatchEvent(new Event('resize'));
       const staleFrame = [...frames.values()][0];
       if (state === 'dismissed') {
         await wrapper.find('button').trigger('keydown', { key: 'Escape' });
@@ -308,7 +324,7 @@ describe('Tooltip', () => {
       );
       staleFrame?.(0);
       expect(popovers.has(surface)).toBe(true);
-      expect(frames.size).toBe(1);
+      expect(frames.size).toBe(0);
       wrapper.find('button').element.blur();
       await nextTick();
       expect(frames.size).toBe(0);
@@ -331,7 +347,7 @@ describe('Tooltip', () => {
       await nextTick();
       expect(popovers.has(wrapper.find('[role="tooltip"]').element)).toBe(true);
       expect(observe).toHaveBeenLastCalledWith(replacement);
-      expect(frames.size).toBe(1);
+      expect(frames.size).toBe(0);
       replacement.blur();
       await nextTick();
       expect(frames.size).toBe(0);
@@ -348,7 +364,7 @@ describe('Tooltip', () => {
     expect(onClick.mock.calls[0]?.[0].defaultPrevented).toBe(true);
   });
 
-  it('handles opposite-side collisions, RTL, content changes and frame-based layout shifts', async () => {
+  it('handles opposite-side collisions, RTL, content changes and event-driven layout shifts', async () => {
     const wrapper = render();
     targetRect = new DOMRect(200, 0, 80, 40);
     await wrapper.trigger('pointerenter', { pointerType: 'mouse' });
@@ -358,13 +374,14 @@ describe('Tooltip', () => {
     wrapper.find('button').element.style.direction = 'rtl';
     targetRect = new DOMRect(300, 200, 80, 40);
     surfaceRect = new DOMRect(0, 0, 160, 48);
+    expect(frames.size).toBe(1);
     const callback = [...frames.values()][0]!;
     frames.clear();
     callback(0);
     expect(surface.attributes('data-side')).toBe('left');
     expect(surface.element.style.left).toBe('132px');
     expect(surface.element.style.top).toBe('196px');
-    expect(frames.size).toBe(1);
+    expect(frames.size).toBe(0);
   });
 
   it('keeps oversized or empty content closed without dangling associations or clipping', async () => {
@@ -376,8 +393,10 @@ describe('Tooltip', () => {
     expect(frames.size).toBe(0);
     await wrapper.setProps({ text: 'Help' });
     await nextTick();
-    expect(frames.size).toBe(1);
+    expect(popovers.has(wrapper.find('[role="tooltip"]').element)).toBe(true);
+    expect(frames.size).toBe(0);
     await wrapper.setProps({ text: '' });
+    expect(popovers.has(wrapper.find('[role="tooltip"]').element)).toBe(false);
     expect(frames.size).toBe(0);
     surfaceRect = new DOMRect(0, 0, 900, 900);
     await wrapper.setProps({ text: 'Too large' });
@@ -417,6 +436,8 @@ describe('Tooltip', () => {
       const button = wrapper.find('button').element;
       if (state === 'hidden') button.style.visibility = 'hidden';
       else button.remove();
+      await nextTick();
+      expect(frames.size).toBe(1);
       const callback = [...frames.values()][0]!;
       frames.clear();
       callback(0);
