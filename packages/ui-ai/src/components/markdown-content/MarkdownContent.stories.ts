@@ -4,53 +4,81 @@ import { Button } from '@warmsea/ui-vue';
 import AgentTurn from '../agent-turn/AgentTurn.vue';
 import MarkdownContent from './MarkdownContent.vue';
 
-const defaultMarkdown = [
-  '## Verification summary',
+const richProseMarkdown = [
+  '## Latency investigation',
   '',
-  'All checks passed with **zero warnings**, *strict typing*, ~~legacy shims~~, and `bun run check`.',
+  'Checkout p95 latency dropped from **420ms** to **118ms** after enabling *connection pooling*, removing ~~duplicate session lookups~~, and caching `GET /v1/rates`.',
   '',
-  '- Updated `MarkdownContent.vue`',
-  '  - Added safe AST renderer',
-  '  - Added token-based styles',
-  '- Verified [documentation](https://example.com/docs)',
+  '- Key findings:',
+  '  - Database handshakes accounted for 64% of tail latency',
+  '  - Retry backoff was triggered on cold serverless instances',
+  '- See the [caching guide](https://example.com/docs/caching) for TTL defaults',
   '',
-  '> Raw HTML and unsafe protocols are never executed.',
+  '> Monitor error rates for 24 hours before raising the cache TTL above 5 minutes.',
 ].join('\n');
 
 const codeAndListsMarkdown = [
-  '### Implementation steps',
+  '### Adding request retries',
   '',
-  '1. Parse block and inline Markdown into a typed AST.',
-  '2. Render nodes through Vue `h()` without `v-html`.',
-  '3. Style with `@warmsea/ui-tokens`.',
+  '1. Wrap transient `5xx` responses in a bounded retry loop.',
+  '2. Pass an `AbortSignal` so callers can cancel in-flight requests.',
+  '3. Increase the delay between attempts to avoid overwhelming upstream APIs.',
   '',
   '```ts',
-  'export interface MarkdownContentProps {',
-  '  content: string;',
+  'export async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {',
+  '  for (let i = 0; i < attempts; i += 1) {',
+  '    const response = await fetch(url);',
+  '    if (response.ok || response.status < 500) return response;',
+  '  }',
+  '  throw new Error(`Request failed after ${attempts} attempts`);',
   '}',
   '```',
   '',
   '---',
   '',
-  'Need help? Email [support](mailto:team@example.com).',
+  'Questions about rate limits? Contact [API support](mailto:api-support@example.com).',
 ].join('\n');
 
+const streamingStages = [
+  {
+    label: 'Unclosed bold delimiter',
+    content: 'Investigating **database timeout',
+  },
+  {
+    label: 'Unclosed inline code',
+    content: 'Investigating **database timeout** in `pool.query',
+  },
+  {
+    label: 'Open fenced code block',
+    content:
+      'Investigating **database timeout** in `pool.query`.\n\n```sql\nSELECT pid, now() - query_start AS duration',
+  },
+  {
+    label: 'Complete response',
+    content:
+      "Investigating **database timeout** in `pool.query`.\n\n```sql\nSELECT pid, now() - query_start AS duration\nFROM pg_stat_activity\nWHERE state = 'active';\n```",
+  },
+] as const;
+
 const securityMarkdown = [
-  'Raw HTML is escaped as plain text:',
+  'Here is the untrusted snippet returned by the external webhook:',
   '',
   '<script>alert("xss")</script>',
   '',
   '<img src="x" onerror="alert(1)" />',
   '',
-  'Unsafe links are neutralized: [Blocked](javascript:alert(1)) and [Data](data:text/html,hi).',
+  'Suspicious links from the payload: [Open invoice](javascript:alert(1)) and [Preview](data:text/html,hi).',
 ].join('\n');
 
 const meta = {
   title: 'Components/MarkdownContent',
   id: 'warmsea-ai-markdown-content',
   component: MarkdownContent,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
-    content: defaultMarkdown,
+    content: richProseMarkdown,
   },
 } satisfies Meta<typeof MarkdownContent>;
 
@@ -66,58 +94,109 @@ export const Demos: Story = {
   render: () => ({
     components: { AgentTurn, Button, MarkdownContent },
     setup() {
-      const stages = [
-        'Checking **workspace',
-        'Checking **workspace** exports and `packages/ui-ai',
-        'Checking **workspace** exports and `packages/ui-ai`.\n\n```ts\nexport { default as MarkdownContent }',
-        'Checking **workspace** exports and `packages/ui-ai`.\n\n```ts\nexport { default as MarkdownContent } from "./components/markdown-content/MarkdownContent.vue";\n```',
-      ];
-      const index = ref(0);
-      const currentStage = computed(() => stages[index.value] ?? '');
-      const next = () => {
-        index.value = (index.value + 1) % stages.length;
+      const stageIndex = ref(0);
+      const activeStage = computed(
+        () => streamingStages[stageIndex.value] ?? streamingStages[0],
+      );
+      const isStreaming = computed(
+        () => stageIndex.value < streamingStages.length - 1,
+      );
+      const nextStage = () => {
+        stageIndex.value = (stageIndex.value + 1) % streamingStages.length;
+      };
+      const resetStage = () => {
+        stageIndex.value = 0;
       };
       return {
-        defaultMarkdown,
+        richProseMarkdown,
         codeAndListsMarkdown,
         securityMarkdown,
-        stages,
-        index,
-        currentStage,
-        next,
+        stageCount: streamingStages.length,
+        stageIndex,
+        activeStage,
+        isStreaming,
+        nextStage,
+        resetStage,
       };
     },
     template: `
-      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
-        <section aria-label="Default markdown" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Default</h2>
-          <AgentTurn>
-            <MarkdownContent :content="defaultMarkdown" />
-          </AgentTurn>
-        </section>
+      <main class="wui-story wui-story-demos">
+        <h1>MarkdownContent demos</h1>
+        <p>Compare supported Markdown constructs, incremental streaming, and XSS sanitization on one page. These examples stay fixed; use the separate Playground to experiment with Controls.</p>
 
-        <section aria-label="Code and lists" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Code and lists</h2>
-          <AgentTurn>
-            <MarkdownContent :content="codeAndListsMarkdown" />
-          </AgentTurn>
-        </section>
-
-        <section aria-label="Streaming markdown" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Streaming</h2>
-          <div>
-            <Button size="small" variant="outlined" @click="next">
-              Next streaming chunk ({{ index + 1 }}/{{ stages.length }})
-            </Button>
+        <section id="markdown-rich-prose" aria-label="Rich prose">
+          <h2>Rich prose</h2>
+          <p>Renders headings, bold, italic, strikethrough, inline code, nested bullet lists, safe external links, and blockquotes inside an AgentTurn.</p>
+          <div class="wui-story-demo-frame">
+            <AgentTurn>
+              <MarkdownContent :content="richProseMarkdown" />
+            </AgentTurn>
           </div>
-          <AgentTurn :streaming="index < stages.length - 1">
-            <MarkdownContent :content="currentStage" />
-          </AgentTurn>
         </section>
 
-        <section aria-label="Security" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Security</h2>
-          <MarkdownContent :content="securityMarkdown" />
+        <section id="markdown-code-and-lists" aria-label="Code blocks and lists">
+          <h2>Code blocks and lists</h2>
+          <p>Renders ordered lists, fenced code blocks with a language header, thematic breaks, and mailto links.</p>
+          <div class="wui-story-demo-frame">
+            <AgentTurn>
+              <MarkdownContent :content="codeAndListsMarkdown" />
+            </AgentTurn>
+          </div>
+        </section>
+
+        <section id="markdown-streaming" aria-label="Streaming markdown">
+          <h2>Streaming markdown</h2>
+          <p>Step through partial chunks to verify that unclosed inline formatting and open code fences render safely while content streams in.</p>
+          <div class="wui-story-demo-stack">
+            <div class="wui-story-row">
+              <Button size="small" variant="outlined" @click="nextStage">
+                Next chunk
+              </Button>
+              <Button
+                size="small"
+                variant="subtle"
+                :disabled="stageIndex === 0"
+                @click="resetStage"
+              >
+                Reset
+              </Button>
+              <span class="wui-story-demo-status" aria-live="polite">
+                Stage {{ stageIndex + 1 }} of {{ stageCount }} — {{ activeStage.label }}
+              </span>
+            </div>
+
+            <div class="wui-story-demo-panel">
+              <p class="wui-story-demo-label">Streamed input</p>
+              <pre class="wui-story-demo-source" tabindex="0"><code>{{ activeStage.content }}</code></pre>
+            </div>
+
+            <div class="wui-story-demo-panel">
+              <p class="wui-story-demo-label">Rendered output</p>
+              <div class="wui-story-demo-frame">
+                <AgentTurn :streaming="isStreaming">
+                  <MarkdownContent :content="activeStage.content" />
+                </AgentTurn>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="markdown-security" aria-label="Sanitization and security">
+          <h2>Sanitization and security</h2>
+          <p>Raw HTML tags render as escaped text and disallowed URL schemes such as javascript: and data: are neutralized without creating links.</p>
+          <div class="wui-story-demo-stack">
+            <div class="wui-story-demo-panel">
+              <p class="wui-story-demo-label">Untrusted Markdown input</p>
+              <pre class="wui-story-demo-source" tabindex="0"><code>{{ securityMarkdown }}</code></pre>
+            </div>
+
+            <div class="wui-story-demo-panel">
+              <p class="wui-story-demo-label">Rendered output</p>
+              <div class="wui-story-demo-frame">
+                <MarkdownContent :content="securityMarkdown" />
+              </div>
+            </div>
+          </div>
         </section>
       </main>
     `,
@@ -129,9 +208,15 @@ export const Playground: Story = {
     components: { MarkdownContent },
     setup: () => ({ args }),
     template: `
-      <div style="max-inline-size: 46rem; padding: 1rem;">
-        <MarkdownContent v-bind="args" />
-      </div>
+      <main class="wui-story">
+        <h1>MarkdownContent playground</h1>
+        <p>Edit the Markdown content prop in Controls to inspect live AST rendering and sanitization.</p>
+        <section aria-label="Interactive MarkdownContent">
+          <div class="wui-story-demo-frame">
+            <MarkdownContent :content="args.content" />
+          </div>
+        </section>
+      </main>
     `,
   }),
 };
