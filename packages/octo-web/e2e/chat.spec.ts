@@ -179,12 +179,12 @@ test('streams replies, persists across reload, handles approval and cancel', asy
   await expect(textarea).toBeVisible();
 
   // 0. Verify model/effort/context-window selector works before turn 1
-  const configTrigger = page.locator('.wui-chat-input__config-trigger');
+  const configTrigger = page.locator('.wui-chat-input__config > button');
   await expect(configTrigger).toBeVisible();
   await expect(configTrigger).toContainText('GPT-5 · Medium');
   await configTrigger.click();
-  await page.locator('[data-option-id="model"]').click();
-  await page.locator('[data-choice-value="claude-sonnet-4"]').click();
+  await page.getByRole('menuitem', { name: /Model/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Claude Sonnet 4' }).click();
   await expect(configTrigger).toContainText('Claude Sonnet 4 · Medium');
 
   // 1. Verify empty transcript, send message, and verify UserMessage + AgentTurn + MarkdownContent
