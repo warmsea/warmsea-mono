@@ -23,7 +23,7 @@ test('index exposes public Button pages and keeps contract fixtures private', as
   const contracts = Object.values(entries).filter((entry: unknown) =>
     (entry as { id: string }).id.startsWith('wui-contract-'),
   ) as { type: string; tags: string[] }[];
-  expect(contracts).toHaveLength(9);
+  expect(contracts).toHaveLength(10);
   for (const entry of contracts) {
     expect(entry.type).toBe('story');
     expect(entry.tags).not.toContain('dev');

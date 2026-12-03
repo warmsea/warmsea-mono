@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, useSlots } from 'vue';
+import { ChevronRight } from '@lucide/vue';
 import { hasRenderableSlotContent } from '../../utils/slots';
 
 export type ToolActivityStatus = 'running' | 'completed' | 'error';
@@ -86,22 +87,13 @@ function toggle() {
       :aria-controls="panelId"
       @click="toggle"
     >
-      <svg
+      <ChevronRight
         class="wui-tool-activity__chevron"
-        viewBox="0 0 12 12"
-        width="12"
-        height="12"
-        fill="none"
+        :size="12"
+        :stroke-width="2"
         aria-hidden="true"
-      >
-        <path
-          d="M4.5 2.5L8 6L4.5 9.5"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
+        focusable="false"
+      />
       <span
         v-if="status"
         class="wui-tool-activity__status"
