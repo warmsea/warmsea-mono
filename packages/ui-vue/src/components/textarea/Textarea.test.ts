@@ -20,6 +20,10 @@ describe('Textarea', () => {
     expect(control.attributes('aria-label')).toBe('Message');
     expect(control.attributes('aria-invalid')).toBe('true');
     expect(control.attributes('aria-describedby')).toContain('hint');
+    expect(wrapper.get('.wui-textarea__description').text()).toBe('Required');
+    await wrapper.setProps({ errorText: undefined, invalid: true });
+    expect(wrapper.classes()).toContain('wui-textarea--embedded');
+    expect(control.attributes('aria-invalid')).toBe('true');
     await control.setValue('Edited');
     expect(wrapper.emitted('update:modelValue')).toEqual([['Edited']]);
     await wrapper.setProps({ disabled: true });

@@ -95,7 +95,10 @@ The exposed `focus()` targets the textarea; mounting never focuses it.
 Input uses embedded `Textarea` with `autoResize` and `errorRole="alert"` from
 `@warmsea/ui-vue`, preserving its native control typography
 (`--wui-font-size-control` / `--wui-line-height-control`, 14px / 20px at a 16px
-root) and control states without downstream CSS overrides. Supporting help and
+root) and borderless control states without downstream CSS overrides. When
+`errorText` is present, the outer `.wui-chat-input` container applies the error
+border (`--wui-color-error`) while the inner embedded `Textarea` remains
+borderless. Supporting help and
 validation error text use `--wui-font-size-control-small` (0.75rem / 12px at a
 16px root). The textarea grows and shrinks with the model, composition, width
 and font changes. It scrolls above the default 10rem cap; override

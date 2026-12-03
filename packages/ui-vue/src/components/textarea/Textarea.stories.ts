@@ -49,6 +49,9 @@ export const Demos: Story = {
       <section style="padding: 1rem; border: var(--wui-border-width) solid var(--wui-color-border); border-radius: var(--wui-radius-control)">
         <Textarea v-model="notes" appearance="embedded" label="Embedded notes" help-text="A field inside a consumer-owned surface." />
       </section>
+      <section style="padding: 1rem; border: var(--wui-border-width) solid var(--wui-color-error); border-radius: var(--wui-radius-control)">
+        <Textarea model-value="" appearance="embedded" label="Embedded invalid notes" error-text="Outer surface owns the error border." />
+      </section>
     </main>`,
   }),
 };

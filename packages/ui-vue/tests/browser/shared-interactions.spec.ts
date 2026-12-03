@@ -68,7 +68,7 @@ test('native modal contains focus, closes with Escape and restores the pointer i
   await expect(invoker).toBeFocused();
 });
 test(
-  'embedded fields keep visible focus, invalid and forced-color boundaries',
+  'embedded fields stay borderless in all states while keeping focus and forced-color boundaries',
   { tag: '@chromium-only' },
   async ({ page }) => {
     await page.goto(
@@ -99,11 +99,21 @@ test(
       name: 'Embedded invalid notes',
     });
     await expect(invalid).toHaveAttribute('aria-invalid', 'true');
-    expect(
-      await invalid.evaluate(
-        (element) => getComputedStyle(element).borderTopColor,
-      ),
-    ).not.toBe('rgba(0, 0, 0, 0)');
+    const invalidColors = await invalid.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.borderTopColor, style.backgroundColor];
+    });
+    expect(invalidColors).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    await invalid.hover();
+    await invalid.focus();
+    const invalidActiveColors = await invalid.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.borderTopColor, style.backgroundColor];
+    });
+    expect(invalidActiveColors).toEqual([
+      'rgba(0, 0, 0, 0)',
+      'rgba(0, 0, 0, 0)',
+    ]);
     await expect(
       page.getByRole('textbox', { name: 'Embedded disabled notes' }),
     ).toBeDisabled();

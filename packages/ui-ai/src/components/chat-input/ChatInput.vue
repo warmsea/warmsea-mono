@@ -261,7 +261,7 @@ defineExpose({ focus: () => field.value?.focus() });
   <form
     ref="surface"
     class="wui-chat-input"
-    :class="attrs.class"
+    :class="[attrs.class, { 'wui-chat-input--invalid': Boolean(errorText) }]"
     :style="attrs.style"
     :dir="attrs.dir == null ? undefined : String(attrs.dir)"
     @submit.prevent="submit"
@@ -349,6 +349,9 @@ defineExpose({ focus: () => field.value?.focus() });
   border: var(--wui-border-width) solid var(--wui-color-border);
   border-radius: calc(var(--wui-radius-control) * 2.5);
   background: var(--wui-color-surface);
+}
+.wui-chat-input--invalid {
+  border-color: var(--wui-color-error);
 }
 .wui-chat-input__field {
   inline-size: 100%;
