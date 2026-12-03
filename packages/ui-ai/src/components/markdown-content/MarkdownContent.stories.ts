@@ -5,16 +5,16 @@ import AgentTurn from '../agent-turn/AgentTurn.vue';
 import MarkdownContent from './MarkdownContent.vue';
 
 const richProseMarkdown = [
-  '## Weekend in Kyoto',
+  '## Weekend in Shanghai',
   '',
-  'Plan **two relaxed days** around *early morning* temple visits, skipping ~~rush-hour buses~~ in favor of the express train from `KIX`.',
+  'Plan **two relaxed days** around *early morning* neighborhood walks, skipping ~~rush-hour taxis~~ in favor of the Maglev and Metro from `PVG`.',
   '',
   '- Saturday highlights:',
-  '  - Walk Fushimi Inari before 8:00 AM for quieter trails',
-  '  - Stop in Uji for roasted green tea and lunch by the river',
-  '- Check the [regional rail map](https://example.com/kyoto-transit) for last-train times',
+  '  - Stroll the tree-lined streets of the Former French Concession for morning coffee',
+  '  - Visit Yu Garden in the afternoon and watch the skyline light up along the Bund',
+  '- Check the [Shanghai Metro map](https://example.com/shanghai-transit) for last-train times',
   '',
-  '> Pack comfortable walking shoes—most historic alleys are stone-paved and car-free.',
+  '> Set up a transit QR code before landing—subway gates and most cafes are cashless.',
 ].join('\n');
 
 const codeAndListsMarkdown = [
