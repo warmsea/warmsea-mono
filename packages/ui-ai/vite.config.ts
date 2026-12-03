@@ -17,7 +17,7 @@ export default defineConfig({
       cssFileName: 'style',
     },
     rolldownOptions: {
-      external: ['vue', '@warmsea/ui-vue', '@warmsea/ui-tokens'],
+      external: ['vue', '@lucide/vue', '@warmsea/ui-vue', '@warmsea/ui-tokens'],
     },
   },
 });

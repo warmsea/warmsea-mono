@@ -41,7 +41,7 @@ function submit(value: string) {
 
 Load tokens, ui-vue CSS, ui-ai CSS, then consumer overrides. JavaScript imports
 never mutate the document or install a theme. ESM and declarations use public
-exports; Vue is a peer and Vue/ui-vue/ui-tokens are external to the build.
+exports; Vue is a peer and Vue/@lucide/vue/ui-vue/ui-tokens are external to the build.
 Neither base package may depend on ui-ai, even through development dependencies.
 No backend runtime, AI SDK, networking, attachment encoding, session state,
 automatic trimming, or draft clearing belongs here. `ChatInput` accepts optional

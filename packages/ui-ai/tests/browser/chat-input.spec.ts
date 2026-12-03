@@ -390,7 +390,7 @@ test('uncapped inherited font changes grow and restore the draft without vertica
   await expect(input).toHaveValue(draft);
 });
 
-test('action bar controls render at 24px small control height and align across trigger, slotted and submit buttons', async ({
+test('action bar controls render at 24px small control height and align across trigger, slotted and submit icon buttons', async ({
   page,
 }) => {
   await page.goto('/?native&config');
@@ -398,15 +398,22 @@ test('action bar controls render at 24px small control height and align across t
   const reset = page.getByRole('button', { name: 'Reset draft', exact: true });
   const send = page.getByRole('button', { name: 'Native send', exact: true });
 
-  await expect(send).toHaveClass(/wui-button--small/);
+  await expect(send).toHaveClass(/wui-icon-button--primary/);
+  await expect(send).toHaveClass(/wui-icon-button--small/);
+  await expect(send.locator('.wui-icon-button__icon svg')).toBeVisible();
   await expect(reset).toHaveClass(/wui-button--small/);
 
-  for (const control of [trigger, reset, send]) {
+  for (const control of [trigger, reset]) {
     await expect(control).toHaveCSS('font-size', '12px');
     await expect(control).toHaveCSS('line-height', '16px');
     await expect(control).toHaveCSS('border-radius', '6px');
     expect((await control.boundingBox())!.height).toBe(24);
   }
+
+  await expect(send).toHaveCSS('border-radius', '9999px');
+  const sendBox = (await send.boundingBox())!;
+  expect(sendBox.width).toBe(24);
+  expect(sendBox.height).toBe(24);
 
   await trigger.click();
   await page.getByRole('menuitem', { name: /Effort/ }).click();

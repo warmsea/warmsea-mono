@@ -35,6 +35,7 @@ export function checkArchive(files) {
   assert.equal(manifest.type, 'module');
   assert.deepEqual(Object.keys(manifest.exports).sort(), ['.', './style.css']);
   assert.deepEqual(Object.keys(manifest.dependencies).sort(), [
+    '@lucide/vue',
     '@warmsea/ui-tokens',
     '@warmsea/ui-vue',
   ]);

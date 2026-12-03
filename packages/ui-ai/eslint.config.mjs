@@ -51,7 +51,7 @@ const boundary = {
         /^@warmsea\/[^/]+\/(?:src|dist)(?:[/?#]|$)/.test(value) ||
         (production &&
           !target &&
-          !/^(?:vue|@warmsea\/ui-vue|@warmsea\/ui-tokens)(?:$|\/style\.css$)/.test(
+          !/^(?:vue|@lucide\/vue|@warmsea\/ui-vue|@warmsea\/ui-tokens)(?:$|\/style\.css$)/.test(
             value,
           ))
       )

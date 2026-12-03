@@ -18,6 +18,7 @@ function fixture() {
       './style.css': './dist/style.css',
     },
     dependencies: {
+      '@lucide/vue': '1.0.0',
       '@warmsea/ui-vue': '0.0.0',
       '@warmsea/ui-tokens': '0.0.0',
     },

@@ -23,6 +23,7 @@ it.each([
 });
 it.each([
   "import { ref } from 'vue';",
+  "import { SendHorizontal } from '@lucide/vue';",
   "import { Textarea } from '@warmsea/ui-vue';",
   "import '@warmsea/ui-tokens/style.css';",
   "export { default as ChatInput } from './components/chat-input/ChatInput.vue';",

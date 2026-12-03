@@ -21,8 +21,9 @@
     "**/*.css"
   ],
   "dependencies": {
-    "@warmsea/ui-vue": "workspace:^",
-    "@warmsea/ui-tokens": "workspace:^"
+    "@lucide/vue": "^1.81.0",
+    "@warmsea/ui-tokens": "workspace:^",
+    "@warmsea/ui-vue": "workspace:^"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
