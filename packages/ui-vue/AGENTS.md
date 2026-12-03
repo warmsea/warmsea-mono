@@ -16,10 +16,14 @@
 - Menu, AppBar, Button, IconButton, Dialog, Heading, Input, Select, Text, Textarea and Tooltip are approved components. Do not add a theme/configuration
   workspace, UI runtime dependency, breaking API or publishing automation.
 - Use native elements and `<script setup lang="ts">`; keep public props exported.
-- Menu owns a subtle native Button trigger and plain action items, not
-  links or nested menus. Preserve disabled-item skipping, empty-menu Escape/Tab,
-  dynamic focus repair, outside dismissal and focus return before selection.
-  Keep native popovers in the inherited scope and geometry listeners open-only.
+- Menu owns a subtle native Button trigger (with optional `size?: 'medium' | 'small'`,
+  default `'medium'`) and action items supporting optional submenus (`children`,
+  `value`), checked radio items (`checked` -> `role="menuitemradio"` with
+  `aria-checked` and reserved check column), and `description` text, not links.
+  Preserve disabled-item skipping, empty-menu Escape/Tab, RTL-aware submenu
+  keyboard/hover navigation, dynamic focus repair, outside dismissal and focus
+  return before leaf selection. Keep native popovers in the inherited scope and
+  geometry listeners open-only.
 - Preserve Button's documented four variants, visible keyboard focus and
   forced-color system boundaries for all.
 - Preserve Select's documented controlled native model, prompt, attribute/form
@@ -68,7 +72,7 @@
   on close/unmount; let native focus scrolling finish before revealing a hint.
 - Preserve Heading's documented native rank/typography and Text's closed p/span
   choice, zero margins and consumer-owned spacing; no arbitrary polymorphic roots.
-- Text has no size prop. Button, Select and Input support
+- Text has no size prop. Button, Select, Input and Menu support
   `size?: 'medium' | 'small'` (default `'medium'`). Body text uses
   `--wui-font-size` (1rem) and `--wui-line-height` (1.25). Medium controls use
   `--wui-font-size-control` (0.875rem) and `--wui-line-height-control`

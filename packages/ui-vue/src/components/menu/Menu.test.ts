@@ -222,3 +222,212 @@ it('tracks geometry only while open and ignores stale frames across reopen and u
     fieldset.remove();
   }
 });
+
+it('forwards trigger size to Button with medium default', () => {
+  const medium = fixture();
+  expect(medium.get('button').classes()).not.toContain('wui-button--small');
+
+  const small = mount(Menu, {
+    attachTo: document.body,
+    props: {
+      label: 'Small actions',
+      size: 'small',
+      items: [{ id: 'rename', label: 'Rename' }],
+    },
+  });
+  wrappers.push(small);
+  expect(small.get('button').classes()).toContain('wui-button--small');
+});
+
+it('renders menuitemradio with aria-checked, reserves a check column per level, and renders descriptions', async () => {
+  const flat = fixture();
+  await flat.get('button').trigger('click');
+  expect(flat.findAll('.wui-menu__check')).toHaveLength(0);
+
+  const wrapper = mount(Menu, {
+    attachTo: document.body,
+    props: {
+      label: 'Select model',
+      items: [
+        {
+          id: 'sonnet',
+          label: 'Sonnet',
+          description: 'Balanced speed and reasoning',
+          checked: true,
+        },
+        {
+          id: 'opus',
+          label: 'Opus',
+          description: 'Deep reasoning',
+          checked: false,
+        },
+        { id: 'more', label: 'More info' },
+      ],
+    },
+  });
+  wrappers.push(wrapper);
+  vi.spyOn(
+    wrapper.get('button').element,
+    'getBoundingClientRect',
+  ).mockReturnValue(new DOMRect(100, 100, 80, 32));
+  vi.spyOn(
+    wrapper.get('[role="menu"]').element,
+    'getBoundingClientRect',
+  ).mockReturnValue(new DOMRect(100, 136, 220, 140));
+
+  await wrapper.get('button').trigger('click');
+  const radios = wrapper.findAll('[role="menuitemradio"]');
+  expect(radios).toHaveLength(2);
+  expect(radios[0].attributes('aria-checked')).toBe('true');
+  expect(radios[1].attributes('aria-checked')).toBe('false');
+  expect(radios[0].find('.wui-menu__check svg').exists()).toBe(true);
+  expect(radios[1].find('.wui-menu__check svg').exists()).toBe(false);
+  expect(radios[0].get('.wui-menu__description').text()).toBe(
+    'Balanced speed and reasoning',
+  );
+  // Check column is reserved for non-checked siblings in the same menu.
+  const plain = wrapper.get('[role="menuitem"]');
+  expect(plain.attributes('aria-checked')).toBeUndefined();
+  expect(plain.find('.wui-menu__check').exists()).toBe(true);
+  expect(plain.find('.wui-menu__check svg').exists()).toBe(false);
+});
+
+it('supports submenu keyboard navigation (LTR and RTL), hover switching, leaf selection, and dynamic repair', async () => {
+  const wrapper = mount(Menu, {
+    attachTo: document.body,
+    props: {
+      label: 'Settings',
+      items: [
+        {
+          id: 'model',
+          label: 'Model',
+          value: 'Sonnet',
+          children: [
+            { id: 'sonnet', label: 'Sonnet', checked: true },
+            { id: 'opus', label: 'Opus', checked: false },
+          ],
+        },
+        {
+          id: 'effort',
+          label: 'Effort',
+          value: 'Medium',
+          children: [{ id: 'high', label: 'High', checked: false }],
+        },
+        {
+          id: 'locked',
+          label: 'Locked',
+          disabled: true,
+          children: [{ id: 'hidden', label: 'Hidden' }],
+        },
+        { id: 'reset', label: 'Reset' },
+      ],
+    },
+  });
+  wrappers.push(wrapper);
+  vi.spyOn(
+    wrapper.get('button').element,
+    'getBoundingClientRect',
+  ).mockReturnValue(new DOMRect(100, 100, 80, 32));
+  vi.spyOn(
+    wrapper.get('[role="menu"]').element,
+    'getBoundingClientRect',
+  ).mockReturnValue(new DOMRect(100, 136, 200, 140));
+
+  const trigger = wrapper.get('button');
+  await trigger.trigger('keydown', { key: 'ArrowDown' });
+  const modelItem = wrapper.get<HTMLButtonElement>(
+    '[data-wui-menu-item-id="model"]',
+  );
+  expect(modelItem.attributes('aria-haspopup')).toBe('menu');
+  expect(modelItem.attributes('aria-expanded')).toBe('false');
+  expect(modelItem.get('.wui-menu__value').text()).toBe('Sonnet');
+  expect(document.activeElement).toBe(modelItem.element);
+
+  // Open via ArrowRight in LTR
+  await modelItem.trigger('keydown', { key: 'ArrowRight' });
+  await wrapper.vm.$nextTick();
+  expect(modelItem.attributes('aria-expanded')).toBe('true');
+  const submenu = wrapper.findAll('[role="menu"]')[1];
+  expect(submenu).toBeDefined();
+  const sonnet = submenu.get('[data-wui-menu-item-id="sonnet"]');
+  expect(document.activeElement).toBe(sonnet.element);
+
+  // Close via ArrowLeft returns focus to parent without closing root
+  await sonnet.trigger('keydown', { key: 'ArrowLeft' });
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(modelItem.element);
+  expect(trigger.attributes('aria-expanded')).toBe('true');
+
+  // Open via click and close via Escape returns focus to parent
+  await modelItem.trigger('click');
+  await wrapper.vm.$nextTick();
+  const submenuAgain = wrapper.findAll('[role="menu"]')[1];
+  expect(document.activeElement).toBe(
+    submenuAgain.get('[data-wui-menu-item-id="sonnet"]').element,
+  );
+  await submenuAgain.trigger('keydown', { key: 'Escape' });
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(modelItem.element);
+  expect(trigger.attributes('aria-expanded')).toBe('true');
+
+  // Hover opens submenu, hovering another sibling switches/closes it, disabled parent does not open
+  await modelItem.trigger('pointerenter', { pointerType: 'mouse' });
+  await wrapper.vm.$nextTick();
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(2);
+  await wrapper
+    .get('[data-wui-menu-item-id="effort"]')
+    .trigger('pointerenter', { pointerType: 'mouse' });
+  await wrapper.vm.$nextTick();
+  expect(
+    wrapper.findAll('[role="menu"]')[1].get('[data-wui-menu-item-id="high"]'),
+  ).toBeDefined();
+  await wrapper
+    .get('[data-wui-menu-item-id="reset"]')
+    .trigger('pointerenter', { pointerType: 'mouse' });
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(1);
+  await wrapper
+    .get('[data-wui-menu-item-id="locked"]')
+    .trigger('pointerenter', { pointerType: 'mouse' });
+  await wrapper.get('[data-wui-menu-item-id="locked"]').trigger('click');
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(1);
+
+  // RTL ArrowLeft opens and ArrowRight closes
+  const rootMenu = wrapper.get('[role="menu"]');
+  rootMenu.element.setAttribute('style', 'direction: rtl');
+  modelItem.element.focus();
+  await modelItem.trigger('keydown', { key: 'ArrowLeft' });
+  await wrapper.vm.$nextTick();
+  const rtlSub = wrapper.findAll('[role="menu"]')[1];
+  expect(rtlSub).toBeDefined();
+  rtlSub.element.setAttribute('style', 'direction: rtl');
+  const rtlSonnet = rtlSub.get('[data-wui-menu-item-id="sonnet"]');
+  expect(document.activeElement).toBe(rtlSonnet.element);
+  await rtlSonnet.trigger('keydown', { key: 'ArrowRight' });
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(modelItem.element);
+
+  // Leaf selection emits leaf item, closes all menus, restores trigger focus
+  await modelItem.trigger('click');
+  await wrapper.vm.$nextTick();
+  await wrapper
+    .findAll('[role="menu"]')[1]
+    .get('[data-wui-menu-item-id="opus"]')
+    .trigger('click');
+  expect(wrapper.emitted('select')).toEqual([
+    [{ id: 'opus', label: 'Opus', checked: false }],
+  ]);
+  expect(trigger.attributes('aria-expanded')).toBe('false');
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(trigger.element);
+
+  // Dynamic removal of open submenu parent closes submenu and repairs focus
+  await trigger.trigger('click');
+  await wrapper.get('[data-wui-menu-item-id="model"]').trigger('click');
+  await wrapper.vm.$nextTick();
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(2);
+  await wrapper.setProps({ items: [{ id: 'reset', label: 'Reset' }] });
+  expect(wrapper.findAll('[role="menu"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(
+    wrapper.get('[data-wui-menu-item-id="reset"]').element,
+  );
+});

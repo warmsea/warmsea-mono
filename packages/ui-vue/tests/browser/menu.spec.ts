@@ -139,10 +139,14 @@ test('disabling an ancestor fieldset dismisses without focus restoration and per
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(trigger).not.toBeFocused();
   await expect(
-    page.locator('.wui-menu__popup [role="menuitem"]').first(),
+    page
+      .getByTestId('menu-fixture')
+      .locator('.wui-menu__popup [role="menuitem"]')
+      .first(),
   ).not.toBeFocused();
   expect(
     await page
+      .getByTestId('menu-fixture')
       .locator('.wui-menu__popup')
       .evaluate((element) => element.matches(':popover-open')),
   ).toBe(false);
@@ -401,5 +405,133 @@ test(
     await expect(archive).toBeFocused();
     await expect(archive).toHaveCSS('outline-style', 'solid');
     await expect(page.getByRole('menu')).toHaveCSS('border-top-style', 'solid');
+  },
+);
+
+test('small trigger, submenus, checked radio items, descriptions and keyboard/hover flows', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+  );
+  const trigger = page.getByRole('button', {
+    name: 'Chat settings',
+    exact: true,
+  });
+  await expect(trigger).toHaveClass(/wui-button--small/);
+  expect((await trigger.boundingBox())!.height).toBeCloseTo(24, 1);
+
+  await trigger.focus();
+  await page.keyboard.press('ArrowDown');
+  const rootMenu = page.getByRole('menu', { name: 'Chat settings' });
+  const modelItem = rootMenu.locator('[data-wui-menu-item-id="model"]');
+  await expect(modelItem).toBeFocused();
+  await expect(modelItem).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(modelItem).toHaveAttribute('aria-expanded', 'false');
+  await expect(modelItem.locator('.wui-menu__value')).toHaveText('Sonnet');
+
+  // Open submenu via ArrowRight and verify anchored beside parent item
+  await page.keyboard.press('ArrowRight');
+  const subMenu = page.getByRole('menu', { name: 'Model' });
+  await expect(subMenu).toBeVisible();
+  await expect(modelItem).toHaveAttribute('aria-expanded', 'true');
+  const sonnet = subMenu.getByRole('menuitemradio', { name: /Sonnet/ });
+  const opus = subMenu.getByRole('menuitemradio', { name: /Opus/ });
+  await expect(sonnet).toBeFocused();
+  await expect(sonnet).toHaveAttribute('aria-checked', 'true');
+  await expect(opus).toHaveAttribute('aria-checked', 'false');
+
+  // Description typography: 12px muted beneath 14px label
+  await expect(sonnet.locator('.wui-menu__label')).toHaveCSS(
+    'font-size',
+    '14px',
+  );
+  await expect(sonnet.locator('.wui-menu__description')).toHaveCSS(
+    'font-size',
+    '12px',
+  );
+
+  // Submenu positioned to the right of root menu in LTR
+  const rootBox = (await rootMenu.boundingBox())!;
+  const subBox = (await subMenu.boundingBox())!;
+  expect(subBox.x).toBeGreaterThanOrEqual(rootBox.x + rootBox.width);
+
+  // Escape closes submenu and returns focus to parent item
+  await page.keyboard.press('Escape');
+  await expect(subMenu).toBeHidden();
+  await expect(modelItem).toBeFocused();
+  await expect(rootMenu).toBeVisible();
+
+  // Hover opens submenu, hovering non-submenu sibling closes it
+  await modelItem.hover();
+  await expect(subMenu).toBeVisible();
+  await rootMenu.locator('[data-wui-menu-item-id="reset"]').hover();
+  await expect(subMenu).toBeHidden();
+
+  // Click opens submenu and selecting a leaf emits it and restores trigger focus
+  await modelItem.click();
+  await expect(subMenu).toBeVisible();
+  await opus.click();
+  await expect(subMenu).toBeHidden();
+  await expect(rootMenu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.getByTestId('selected-submenu')).toHaveText('opus');
+});
+
+test('RTL submenu opens with ArrowLeft on the inline-end side and closes with ArrowRight', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+  );
+  await page.getByTestId('submenu-fixture').evaluate((element) => {
+    element.setAttribute('dir', 'rtl');
+  });
+  const trigger = page.getByRole('button', {
+    name: 'Chat settings',
+    exact: true,
+  });
+  await trigger.focus();
+  await page.keyboard.press('ArrowDown');
+  const rootMenu = page.getByRole('menu', { name: 'Chat settings' });
+  const modelItem = rootMenu.locator('[data-wui-menu-item-id="model"]');
+  await expect(modelItem).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  const subMenu = page.getByRole('menu', { name: 'Model' });
+  await expect(subMenu).toBeVisible();
+  const rootBox = (await rootMenu.boundingBox())!;
+  const subBox = (await subMenu.boundingBox())!;
+  expect(subBox.x + subBox.width).toBeLessThanOrEqual(rootBox.x);
+  await page.keyboard.press('ArrowRight');
+  await expect(subMenu).toBeHidden();
+  await expect(modelItem).toBeFocused();
+});
+
+test(
+  'open submenu with checked items and descriptions has no axe violations and preserves forced colors',
+  { tag: '@chromium-only' },
+  async ({ page }) => {
+    await page.goto(
+      '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+    );
+    await page
+      .getByRole('button', { name: 'Chat settings', exact: true })
+      .click();
+    await page.locator('[data-wui-menu-item-id="model"]').click();
+    const subMenu = page.getByRole('menu', { name: 'Model' });
+    await expect(subMenu).toBeVisible();
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('[data-testid="submenu-fixture"]')
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.keyboard.press('ArrowDown');
+    const opus = subMenu.getByRole('menuitemradio', { name: /Opus/ });
+    await expect(opus).toBeFocused();
+    await expect(subMenu).toHaveCSS('border-top-style', 'solid');
+    await expect(opus).toHaveCSS('outline-style', 'solid');
   },
 );

@@ -231,10 +231,31 @@ export function checkDeclarations(
   const source = `
   import { Menu, type MenuProps, type MenuItem } from './index.js';
   const menuComponent: import('vue').Component = Menu;
-  const menuProps: MenuProps = { label: 'Actions', items: [{ id: 'rename', label: 'Rename', disabled: true }] };
+  const menuProps: MenuProps = {
+    label: 'Actions',
+    size: 'small',
+    items: [
+      {
+        id: 'model',
+        label: 'Model',
+        value: 'Sonnet',
+        children: [
+          {
+            id: 'sonnet',
+            label: 'Sonnet',
+            description: 'Balanced speed and reasoning',
+            checked: true,
+          },
+        ],
+      },
+      { id: 'rename', label: 'Rename', disabled: true },
+    ],
+  };
   // @ts-expect-error An accessible trigger label is required.
   const missingMenuLabel: MenuProps = { items: [] };
-  void [menuComponent, menuProps, missingMenuLabel];
+  // @ts-expect-error Menu size uses the closed union.
+  const invalidMenuSize: MenuProps = { label: 'Actions', items: [], size: 'large' };
+  void [menuComponent, menuProps, missingMenuLabel, invalidMenuSize];
   import { Dialog, Textarea, type DialogProps, type TextareaProps } from './index.js';
   const dialogComponent: import('vue').Component = Dialog;
   const textareaComponent: import('vue').Component = Textarea;
