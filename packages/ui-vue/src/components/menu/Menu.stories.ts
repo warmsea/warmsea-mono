@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { computed, ref } from 'vue';
 import Menu, { type MenuItem } from './Menu.vue';
+import Button from '../button/Button.vue';
+import IconButton from '../icon-button/IconButton.vue';
 import Text from '../text/Text.vue';
 import Heading from '../heading/Heading.vue';
 
@@ -8,15 +10,8 @@ const meta = {
   title: 'Components/Menu',
   id: 'warmsea-menu',
   component: Menu,
-  argTypes: {
-    size: {
-      control: 'inline-radio',
-      options: ['medium', 'small'],
-    },
-  },
   args: {
     label: 'Conversation actions',
-    size: 'medium',
     disabled: false,
     items: [
       { id: 'rename', label: 'Rename' },
@@ -46,7 +41,19 @@ const meta = {
 } satisfies Meta<typeof Menu>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Playground: Story = {};
+export const Playground: Story = {
+  render: (args) => ({
+    components: { Menu, Button },
+    setup() {
+      return { args };
+    },
+    template: `<Menu v-bind="args">
+      <template #trigger="{ triggerProps }">
+        <Button variant="subtle" v-bind="triggerProps">{{ args.label }}</Button>
+      </template>
+    </Menu>`,
+  }),
+};
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -54,11 +61,16 @@ export const Demos: Story = {
     interactions: { disable: true },
   },
   render: () => ({
-    components: { Menu, Text, Heading },
+    components: { Menu, Button, IconButton, Text, Heading },
     setup() {
       const selectedAction = ref('None');
       const selectedModel = ref('sonnet');
       const selectedEffort = ref('medium');
+      const basicItems: MenuItem[] = [
+        { id: 'rename', label: 'Rename' },
+        { id: 'archive', label: 'Archive' },
+        { id: 'delete', label: 'Delete', disabled: true },
+      ];
       const modelLabels: Record<string, string> = {
         sonnet: 'Sonnet',
         opus: 'Opus',
@@ -134,6 +146,7 @@ export const Demos: Story = {
         selectedAction.value = item.label;
       }
       return {
+        basicItems,
         selectedAction,
         selectedModel,
         modelLabels,
@@ -145,20 +158,41 @@ export const Demos: Story = {
     template: `<main style="display:flex;flex-direction:column;gap:1.5rem">
       <Heading :level="1">Menu demos</Heading>
       <section style="display:flex;flex-direction:column;gap:0.5rem">
-        <Heading :level="2">Trigger sizes</Heading>
+        <Heading :level="2">Triggers</Heading>
         <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
           <Menu
-            label="Medium menu"
-            size="medium"
-            :items="[{id:'rename',label:'Rename'},{id:'archive',label:'Archive'},{id:'delete',label:'Delete',disabled:true}]"
+            label="Subtle button menu"
+            :items="basicItems"
             @select="selectedAction=$event.label"
-          >Medium trigger</Menu>
+          >
+            <template #trigger="{ triggerProps }">
+              <Button variant="subtle" v-bind="triggerProps">Subtle button</Button>
+            </template>
+          </Menu>
           <Menu
-            label="Small menu"
-            size="small"
-            :items="[{id:'rename',label:'Rename'},{id:'archive',label:'Archive'},{id:'delete',label:'Delete',disabled:true}]"
+            label="Outlined small button menu"
+            :items="basicItems"
             @select="selectedAction=$event.label"
-          >Small trigger</Menu>
+          >
+            <template #trigger="{ triggerProps }">
+              <Button variant="outlined" size="small" v-bind="triggerProps">Small outlined</Button>
+            </template>
+          </Menu>
+          <Menu
+            label="More conversation actions"
+            :items="basicItems"
+            @select="selectedAction=$event.label"
+          >
+            <template #trigger="{ triggerProps }">
+              <IconButton label="More conversation actions" v-bind="triggerProps">
+                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <circle cx="8" cy="3" r="1.25" />
+                  <circle cx="8" cy="8" r="1.25" />
+                  <circle cx="8" cy="13" r="1.25" />
+                </svg>
+              </IconButton>
+            </template>
+          </Menu>
         </div>
       </section>
       <section style="display:flex;flex-direction:column;gap:0.5rem">
@@ -168,7 +202,11 @@ export const Demos: Story = {
             label="Select model"
             :items="checkedItems"
             @select="selectedModel=$event.id; selectedAction=$event.label"
-          >Model: {{ modelLabels[selectedModel] }}</Menu>
+          >
+            <template #trigger="{ triggerProps }">
+              <Button variant="subtle" v-bind="triggerProps">Model: {{ modelLabels[selectedModel] }}</Button>
+            </template>
+          </Menu>
         </div>
       </section>
       <section style="display:flex;flex-direction:column;gap:0.5rem">
@@ -176,10 +214,13 @@ export const Demos: Story = {
         <div>
           <Menu
             label="Chat settings"
-            size="small"
             :items="settingsItems"
             @select="selectSetting"
-          >Chat settings</Menu>
+          >
+            <template #trigger="{ triggerProps }">
+              <Button variant="subtle" size="small" v-bind="triggerProps">Chat settings</Button>
+            </template>
+          </Menu>
         </div>
       </section>
       <Text>Selected: {{ selectedAction }}</Text>

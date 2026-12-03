@@ -25,9 +25,10 @@ error text in another live region.
 ### Controlled model, effort and context-window selector
 
 When `configOptions: readonly ChatInputConfigOption[]` contains at least one
-option with `options.length > 0`, `ChatInput` renders a `<Menu size="small">`
-from `@warmsea/ui-vue` at the start of `.wui-chat-input__actions` (before
-`#actions-start`). When only one option is populated, its choices render
+option with `options.length > 0`, `ChatInput` renders a `<Menu>` from
+`@warmsea/ui-vue` with a subtle small `Button` in its `#trigger` slot at the
+start of `.wui-chat-input__actions` (before `#actions-start`). When only one
+option is populated, its choices render
 directly as `menuitemradio` items in the root menu; when multiple options are
 populated, each option renders as a submenu parent displaying its current value
 with `menuitemradio` choices inside its submenu. When `configOptions` is omitted
@@ -100,8 +101,9 @@ It scrolls above the default 10rem cap; override
 `--wui-chat-input-max-block-size` in a consumer scope. The minimum is 3.5rem.
 Action bar controls use the small control size (`variant="primary"` and
 `size="small"` on the built-in circular submit `IconButton`, 24px × 24px, and
-`size="small"` on the `@warmsea/ui-vue` `Menu` config selector, 24px nominal
-height at a 16px root) and may grow. Slotted controls in
+`variant="subtle"` `size="small"` on the `@warmsea/ui-vue` `Button` trigger
+inside the `Menu` config selector, 24px nominal height at a 16px root) and may
+grow. Slotted controls in
 `ChatInput` should also use `size="small"`. All ordinary token overrides remain
 inherited, including nested primary, error, surface and typography roles.
 

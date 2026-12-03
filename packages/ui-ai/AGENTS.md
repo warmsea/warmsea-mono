@@ -49,7 +49,7 @@
   Consumers own eligibility, attachment processing and conditional clearing.
 - Share submission guards across button, form and Enter; preserve IME,
   Shift+Enter, readonly and disabled-fieldset behavior.
-- Use embedded Textarea, native IconButton and Menu from `@warmsea/ui-vue`. Preserve their editing/control states,
+- Use embedded Textarea, native Button, IconButton and Menu from `@warmsea/ui-vue`. Preserve their editing/control states,
   description merging and visible focus. Slot owners must honor exposed state.
 - Keep public props/types, implementation, unit tests, MDX and stories colocated.
   Use wui-* classes and existing tokens; no new global theme or UI runtime.

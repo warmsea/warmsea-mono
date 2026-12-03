@@ -535,3 +535,40 @@ test(
     await expect(opus).toHaveCSS('outline-style', 'solid');
   },
 );
+
+test(
+  'IconButton trigger opens, selects, restores focus and has no axe violations',
+  { tag: '@chromium-only' },
+  async ({ page }) => {
+    await page.goto(
+      '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+    );
+    const trigger = page.getByRole('button', {
+      name: 'More actions',
+      exact: true,
+    });
+    await expect(trigger).toHaveClass(/wui-icon-button/);
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await trigger.focus();
+    await page.keyboard.press('ArrowDown');
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    await expect(menu).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('[data-testid="icon-trigger-fixture"]')
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    await page
+      .getByRole('menuitem', { name: 'Duplicate', exact: true })
+      .click();
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.getByTestId('selected-icon-action')).toHaveText(
+      'Duplicate',
+    );
+  },
+);
