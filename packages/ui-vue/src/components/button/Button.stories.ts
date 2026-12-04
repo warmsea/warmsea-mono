@@ -53,26 +53,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {
-  render: (args) => ({
-    components: { Button },
-    setup: () => ({ args }),
-    template: `
-      <main class="wui-story">
-        <h1>Button playground</h1>
-        <p>Change props, slot text, and the explicit local token palette in Controls. Supply complete state groups as described in Foundations / Customization; no local colors are derived automatically. Native clicks appear in Actions.</p>
-        <section aria-label="Interactive Button">
-          <div :style="args.palette">
-            <Button :variant="args.variant" :size="args.size" :disabled="args.disabled" :type="args.type" @click="args.onClick">
-              {{ args.label }}
-            </Button>
-          </div>
-        </section>
-      </main>
-    `,
-  }),
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -128,6 +108,26 @@ export const Demos: Story = {
           </div>
         </section>
 
+      </main>
+    `,
+  }),
+};
+
+export const Playground: Story = {
+  render: (args) => ({
+    components: { Button },
+    setup: () => ({ args }),
+    template: `
+      <main class="wui-story">
+        <h1>Button playground</h1>
+        <p>Change props, slot text, and the explicit local token palette in Controls. Supply complete state groups as described in Foundations / Customization; no local colors are derived automatically. Native clicks appear in Actions.</p>
+        <section aria-label="Interactive Button">
+          <div :style="args.palette">
+            <Button :variant="args.variant" :size="args.size" :disabled="args.disabled" :type="args.type" @click="args.onClick">
+              {{ args.label }}
+            </Button>
+          </div>
+        </section>
       </main>
     `,
   }),

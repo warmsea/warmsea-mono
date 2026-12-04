@@ -52,36 +52,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {
-  render: (args) => ({
-    components: { IconButton },
-    setup: () => ({ args }),
-    template: `
-      <main class="wui-story">
-        <h1>IconButton playground</h1>
-        <p>Change props and the explicit local token palette in Controls. Supply complete state groups as described in Foundations / Customization; no local colors are derived automatically. Native clicks appear in Actions.</p>
-        <section aria-label="Interactive IconButton">
-          <div :style="args.palette">
-            <IconButton
-              :label="args.label"
-              :variant="args.variant"
-              :size="args.size"
-              :disabled="args.disabled"
-              :type="args.type"
-              @click="args.onClick"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 19V5" />
-                <path d="m5 12 7-7 7 7" />
-              </svg>
-            </IconButton>
-          </div>
-        </section>
-      </main>
-    `,
-  }),
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -186,6 +156,36 @@ export const Demos: Story = {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                 <path d="M3 3v5h5" />
+              </svg>
+            </IconButton>
+          </div>
+        </section>
+      </main>
+    `,
+  }),
+};
+
+export const Playground: Story = {
+  render: (args) => ({
+    components: { IconButton },
+    setup: () => ({ args }),
+    template: `
+      <main class="wui-story">
+        <h1>IconButton playground</h1>
+        <p>Change props and the explicit local token palette in Controls. Supply complete state groups as described in Foundations / Customization; no local colors are derived automatically. Native clicks appear in Actions.</p>
+        <section aria-label="Interactive IconButton">
+          <div :style="args.palette">
+            <IconButton
+              :label="args.label"
+              :variant="args.variant"
+              :size="args.size"
+              :disabled="args.disabled"
+              :type="args.type"
+              @click="args.onClick"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 19V5" />
+                <path d="m5 12 7-7 7 7" />
               </svg>
             </IconButton>
           </div>

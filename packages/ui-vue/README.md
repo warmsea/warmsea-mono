@@ -44,15 +44,15 @@ Do not maintain another detailed API reference in this README or AGENTS.
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | [AppBar][app-bar-docs]         | Native icon-only navigation rail; required `items` and decorative `icon` slot, optional `bottomItems` and `activeId`; application-owned navigation and selection.                                               | `AppBarProps`, `AppBarItem`                                         |
 | [Button][button-docs]          | Native button; `variant` is `primary` (default), `default`, `outlined` or `subtle`; `size` is `medium` (default) or `small`; `type` defaults to `button`.                                                       | `ButtonProps`                                                       |
-| [IconButton][icon-button-docs] | Circular icon-only native button; required `label` (`aria-label`); `variant` defaults to `subtle`; `size` is `medium` (32px, default) or `small` (24px); tooltip-free.                                          | `IconButtonProps`                                                   |
+| [Dialog][dialog-docs]          | Controlled native modal with required title, content/footer slots and focus restoration.                                                                                                                        | `DialogProps`                                                       |
 | [Heading][heading-docs]        | Required numeric `level` 1-6 chooses the native heading and matching typography.                                                                                                                                | `HeadingProps`                                                      |
+| [IconButton][icon-button-docs] | Circular icon-only native button; required `label` (`aria-label`); `variant` defaults to `subtle`; `size` is `medium` (32px, default) or `small` (24px); tooltip-free.                                          | `IconButtonProps`                                                   |
 | [Input][input-docs]            | Required string `v-model`; text, password, email, search, tel or url; `size` is `medium` (default) or `small`; optional label, help/error text and clear action.                                                | `InputProps`, `InputType`                                           |
+| [Menu][menu-docs]              | Labelled action popup with a required `#trigger` scoped slot (`{ triggerProps, opened }`), submenus (`children`, `value`), checked radio items, descriptions, keyboard navigation and consumer-owned selection. | `MenuProps`, `MenuItem`, `MenuTriggerProps`, `MenuTriggerSlotProps` |
 | [Select][select-docs]          | Native single-choice select; required `options` and string-or-null `v-model`; `size` is `medium` (default) or `small`; null/unknown values show a disabled prompt.                                              | `SelectProps`, `SelectOption`                                       |
 | [Text][text-docs]              | `as` is `p` (default) or `span`; `weight` is `regular` (default) or `semibold`.                                                                                                                                 | `TextProps`                                                         |
-| [Tooltip][tooltip-docs]        | Required plain `text` and one enabled focusable trigger; scoped `describedBy`, logical placement and optional description mode.                                                                                 | `TooltipProps`, `TooltipPlacement`                                  |
 | [Textarea][textarea-docs]      | Controlled string-only multiline native field, descriptions and native form attributes.                                                                                                                         | `TextareaProps`                                                     |
-| [Dialog][dialog-docs]          | Controlled native modal with required title, content/footer slots and focus restoration.                                                                                                                        | `DialogProps`                                                       |
-| [Menu][menu-docs]              | Labelled action popup with a required `#trigger` scoped slot (`{ triggerProps, opened }`), submenus (`children`, `value`), checked radio items, descriptions, keyboard navigation and consumer-owned selection. | `MenuProps`, `MenuItem`, `MenuTriggerProps`, `MenuTriggerSlotProps` |
+| [Tooltip][tooltip-docs]        | Required plain `text` and one enabled focusable trigger; scoped `describedBy`, logical placement and optional description mode.                                                                                 | `TooltipProps`, `TooltipPlacement`                                  |
 
 All components and types are named exports from `@warmsea/ui-vue`.
 Native attributes/listeners reach each component's native root, except Input and
@@ -395,12 +395,12 @@ assistive-technology review is claimed.
 [customization-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/docs/Customization.mdx
 [app-bar-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/app-bar/AppBar.mdx
 [button-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/button/Button.mdx
-[icon-button-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/icon-button/IconButton.mdx
+[dialog-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/dialog/Dialog.mdx
 [heading-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/heading/Heading.mdx
+[icon-button-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/icon-button/IconButton.mdx
 [input-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/input/Input.mdx
+[menu-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/menu/Menu.mdx
 [select-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/select/Select.mdx
 [text-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/text/Text.mdx
-[tooltip-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/tooltip/Tooltip.mdx
 [textarea-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/textarea/Textarea.mdx
-[dialog-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/dialog/Dialog.mdx
-[menu-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/menu/Menu.mdx
+[tooltip-docs]: https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-vue/src/components/tooltip/Tooltip.mdx

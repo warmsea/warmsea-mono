@@ -65,54 +65,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {
-  render: (args) => ({
-    components: { AppBar },
-    setup() {
-      const destinations = computed(() => [
-        ...args.items,
-        ...(args.bottomItems ?? []),
-      ]);
-      const selected = ref(args.activeId);
-      watch(
-        () => args.activeId,
-        (value) => {
-          selected.value = value;
-        },
-      );
-      function syncLocation() {
-        const destination = [...args.items, ...(args.bottomItems ?? [])].find(
-          (item) => item.href === window.location.hash,
-        );
-        if (destination) selected.value = destination.id;
-      }
-      onMounted(() => {
-        syncLocation();
-        window.addEventListener('hashchange', syncLocation);
-      });
-      onUnmounted(() => window.removeEventListener('hashchange', syncLocation));
-      return { args, selected, destinations };
-    },
-    template: `
-      <main class="wui-story">
-        <h1>AppBar playground</h1>
-        <p>Change destinations, current item, or local primary color in Controls. Hover an icon for its label. This example owns fragment navigation and selection.</p>
-        <div class="wui-story-app-shell" :style="{ '--wui-color-primary': args.primaryColor }">
-          <AppBar aria-label="Primary apps" :items="args.items" :bottom-items="args.bottomItems" :active-id="selected">
-            ${icon}
-          </AppBar>
-          <div class="wui-story-app-content" role="region" aria-label="App content" tabindex="0">
-            <div v-for="item in destinations" :key="item.id" :id="item.href.slice(1)">
-              <h2>{{ item.label }}</h2>
-              <p>{{ item.label }} destination</p>
-            </div>
-          </div>
-        </div>
-      </main>
-    `,
-  }),
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -164,6 +116,54 @@ export const Demos: Story = {
             <AppBar aria-label="Overflow apps" :items="overflowItems" :bottom-items="bottomItems" :active-id="selected.overflow" @activate="(item, event) => selectDemo('overflow', item, event)">${icon}</AppBar>
           </div>
         </section>
+      </main>
+    `,
+  }),
+};
+
+export const Playground: Story = {
+  render: (args) => ({
+    components: { AppBar },
+    setup() {
+      const destinations = computed(() => [
+        ...args.items,
+        ...(args.bottomItems ?? []),
+      ]);
+      const selected = ref(args.activeId);
+      watch(
+        () => args.activeId,
+        (value) => {
+          selected.value = value;
+        },
+      );
+      function syncLocation() {
+        const destination = [...args.items, ...(args.bottomItems ?? [])].find(
+          (item) => item.href === window.location.hash,
+        );
+        if (destination) selected.value = destination.id;
+      }
+      onMounted(() => {
+        syncLocation();
+        window.addEventListener('hashchange', syncLocation);
+      });
+      onUnmounted(() => window.removeEventListener('hashchange', syncLocation));
+      return { args, selected, destinations };
+    },
+    template: `
+      <main class="wui-story">
+        <h1>AppBar playground</h1>
+        <p>Change destinations, current item, or local primary color in Controls. Hover an icon for its label. This example owns fragment navigation and selection.</p>
+        <div class="wui-story-app-shell" :style="{ '--wui-color-primary': args.primaryColor }">
+          <AppBar aria-label="Primary apps" :items="args.items" :bottom-items="args.bottomItems" :active-id="selected">
+            ${icon}
+          </AppBar>
+          <div class="wui-story-app-content" role="region" aria-label="App content" tabindex="0">
+            <div v-for="item in destinations" :key="item.id" :id="item.href.slice(1)">
+              <h2>{{ item.label }}</h2>
+              <p>{{ item.label }} destination</p>
+            </div>
+          </div>
+        </div>
       </main>
     `,
   }),

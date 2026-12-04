@@ -38,22 +38,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {
-  render: (args) => ({
-    components: { Text },
-    setup: () => ({ args }),
-    template: `
-      <main class="wui-story">
-        <h1>Text playground</h1>
-        <p>Change the HTML element, weight, slot content, or local text color in Controls.</p>
-        <section aria-label="Interactive Text" :style="{ '--wui-color-text': args.textColor }">
-          <Text :as="args.as" :weight="args.weight">{{ args.label }}</Text>
-        </section>
-      </main>
-    `,
-  }),
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -78,6 +62,22 @@ export const Demos: Story = {
           <p>The as prop chooses p for a paragraph or span for inline text.</p>
           <Text>A native paragraph for a complete thought.</Text>
           <p>Native inline text: <Text as="span" weight="semibold">part of this sentence</Text>.</p>
+        </section>
+      </main>
+    `,
+  }),
+};
+
+export const Playground: Story = {
+  render: (args) => ({
+    components: { Text },
+    setup: () => ({ args }),
+    template: `
+      <main class="wui-story">
+        <h1>Text playground</h1>
+        <p>Change the HTML element, weight, slot content, or local text color in Controls.</p>
+        <section aria-label="Interactive Text" :style="{ '--wui-color-text': args.textColor }">
+          <Text :as="args.as" :weight="args.weight">{{ args.label }}</Text>
         </section>
       </main>
     `,

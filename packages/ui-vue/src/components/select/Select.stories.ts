@@ -40,31 +40,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {
-  render: (args) => {
-    const [, updateArgs] = useArgs();
-    return {
-      components: { Select, Heading, Text },
-      setup: () => ({
-        args,
-        update: (value: string | null) => updateArgs({ modelValue: value }),
-      }),
-      template: `
-        <main class="wui-story wui-story-select">
-          <Heading :level="1">Select playground</Heading>
-          <Text>Choose one option using the browser's native picker. Use Controls to change the configuration.</Text>
-          <div class="wui-story-select__field">
-            <label for="select-playground">Destination</label>
-            <Select id="select-playground" v-bind="args" aria-describedby="select-playground-help" @update:model-value="update" />
-            <Text id="select-playground-help">Reef is unavailable. The prompt is not a selectable option.</Text>
-          </div>
-          <Text>Selected value: <output>{{ args.modelValue ?? 'None' }}</output></Text>
-        </main>
-      `,
-    };
-  },
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -82,8 +57,10 @@ export const Demos: Story = {
         scoped: ref<string | null>('coast'),
         rtl: ref<string | null>('ocean'),
         long: ref<string | null>('long'),
-        layoutSelection: ref<string | null>('ocean'),
-        layoutApplied: ref('Not applied'),
+        fixedSelection: ref<string | null>('ocean'),
+        fixedApplied: ref('Not applied'),
+        smallSelection: ref<string | null>('ocean'),
+        smallApplied: ref('Not applied'),
         longOptions: [
           {
             value: 'long',
@@ -157,20 +134,46 @@ export const Demos: Story = {
           <div class="wui-story-select__controls">
             <div class="wui-story-select__field">
               <label for="select-demo-layout">Fixed choice</label>
-              <Select id="select-demo-layout" v-model="layoutSelection" :options="options" />
+              <Select id="select-demo-layout" v-model="fixedSelection" :options="options" />
             </div>
-            <Button @click="layoutApplied = layoutSelection ?? 'None'">Apply choice</Button>
+            <Button @click="fixedApplied = fixedSelection ?? 'None'">Apply choice</Button>
           </div>
+          <Text role="status" aria-label="Applied fixed choice">{{ fixedApplied }}</Text>
           <div class="wui-story-select__controls">
             <div class="wui-story-select__field">
               <label for="select-demo-layout-small">Small choice</label>
-              <Select id="select-demo-layout-small" v-model="layoutSelection" :options="options" size="small" />
+              <Select id="select-demo-layout-small" v-model="smallSelection" :options="options" size="small" />
             </div>
-            <Button size="small" @click="layoutApplied = layoutSelection ?? 'None'">Apply small</Button>
+            <Button size="small" @click="smallApplied = smallSelection ?? 'None'">Apply small</Button>
           </div>
-          <Text role="status" aria-label="Applied choices">{{ layoutApplied }}</Text>
+          <Text role="status" aria-label="Applied small choice">{{ smallApplied }}</Text>
         </section>
       </main>
     `,
   }),
+};
+
+export const Playground: Story = {
+  render: (args) => {
+    const [, updateArgs] = useArgs();
+    return {
+      components: { Select, Heading, Text },
+      setup: () => ({
+        args,
+        update: (value: string | null) => updateArgs({ modelValue: value }),
+      }),
+      template: `
+        <main class="wui-story wui-story-select">
+          <Heading :level="1">Select playground</Heading>
+          <Text>Choose one option using the browser's native picker. Use Controls to change the configuration.</Text>
+          <div class="wui-story-select__field">
+            <label for="select-playground">Destination</label>
+            <Select id="select-playground" v-bind="args" aria-describedby="select-playground-help" @update:model-value="update" />
+            <Text id="select-playground-help">Reef is unavailable. The prompt is not a selectable option.</Text>
+          </div>
+          <Text>Selected value: <output>{{ args.modelValue ?? 'None' }}</output></Text>
+        </main>
+      `,
+    };
+  },
 };

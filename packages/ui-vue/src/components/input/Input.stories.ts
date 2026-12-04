@@ -62,22 +62,6 @@ export const FormExample: Story = {
   }),
 };
 
-export const Playground: Story = {
-  render: (args) => {
-    const [, updateArgs] = useArgs();
-    return {
-      components: { Input, Heading, Text },
-      setup: () => ({
-        args,
-        update: (value: string) => updateArgs({ modelValue: value }),
-      }),
-      template: `<main class="wui-story"><Heading :level="1">Input playground</Heading>
-        <Input v-bind="args" @update:model-value="update" />
-        <Text>Current value: <output>{{ args.modelValue }}</output></Text></main>`,
-    };
-  },
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -97,7 +81,10 @@ export const Demos: Story = {
         email: ref(''),
         telephone: ref(''),
         website: ref(''),
-        account: ref('warmsea'),
+        smallDestination: ref('Ocean'),
+        invalidDestination: ref('Unknown'),
+        rtlAccount: ref('warmsea'),
+        scopedAccount: ref('warmsea'),
         submit: (event: Event) => {
           submitted.value = String(
             new FormData(event.currentTarget as HTMLFormElement).get(
@@ -130,8 +117,8 @@ export const Demos: Story = {
       <section aria-label="Input states">
         <Heading :level="2">Input states</Heading>
         <div class="wui-story-input-grid">
-          <Input model-value="Ocean" label="Small destination" size="small" clearable />
-          <Input model-value="Unknown" label="Invalid destination" help-text="Choose carefully." error-text="This destination is unavailable." />
+          <Input v-model="smallDestination" label="Small destination" size="small" clearable />
+          <Input v-model="invalidDestination" label="Invalid destination" help-text="Choose carefully." error-text="This destination is unavailable." />
           <Input model-value="Ocean" label="Readonly destination" readonly clearable />
           <Input model-value="Ocean" label="Disabled destination" disabled clearable />
         </div>
@@ -139,10 +126,26 @@ export const Demos: Story = {
       <section aria-label="Layout and direction">
         <Heading :level="2">Layout and direction</Heading>
         <div class="wui-story-input-grid">
-          <Input v-model="account" label="RTL account" dir="rtl" />
-          <Input v-model="account" label="Scoped account" invalid style="--wui-color-error: #9f1239" />
+          <Input v-model="rtlAccount" label="RTL account" dir="rtl" />
+          <Input v-model="scopedAccount" label="Scoped account" invalid style="--wui-color-error: #9f1239" />
         </div>
       </section>
     </main>`,
   }),
+};
+
+export const Playground: Story = {
+  render: (args) => {
+    const [, updateArgs] = useArgs();
+    return {
+      components: { Input, Heading, Text },
+      setup: () => ({
+        args,
+        update: (value: string) => updateArgs({ modelValue: value }),
+      }),
+      template: `<main class="wui-story"><Heading :level="1">Input playground</Heading>
+        <Input v-bind="args" @update:model-value="update" />
+        <Text>Current value: <output>{{ args.modelValue }}</output></Text></main>`,
+    };
+  },
 };

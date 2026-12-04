@@ -14,23 +14,6 @@ const meta = {
 } satisfies Meta<typeof Dialog>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Playground: Story = {
-  render: (args) => {
-    const [, updateArgs] = useArgs();
-    return {
-      components: { Dialog, Button, Heading, Text },
-      setup: () => ({
-        args,
-        update: (modelValue: boolean) => updateArgs({ modelValue }),
-      }),
-      template: `<main class="wui-story"><Heading :level="1">Dialog playground</Heading>
-        <Button @click="update(true)">Open dialog</Button>
-        <Dialog v-bind="args" @update:model-value="update"><Text>Review the destination before continuing.</Text>
-          <template #footer><Button variant="default" @click="update(false)">Close dialog</Button></template>
-        </Dialog></main>`,
-    };
-  },
-};
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -47,4 +30,21 @@ export const Demos: Story = {
         <template #footer><Button variant="default" @click="open = false">Return to destinations</Button></template>
       </Dialog></main>`,
   }),
+};
+export const Playground: Story = {
+  render: (args) => {
+    const [, updateArgs] = useArgs();
+    return {
+      components: { Dialog, Button, Heading, Text },
+      setup: () => ({
+        args,
+        update: (modelValue: boolean) => updateArgs({ modelValue }),
+      }),
+      template: `<main class="wui-story"><Heading :level="1">Dialog playground</Heading>
+        <Button @click="update(true)">Open dialog</Button>
+        <Dialog v-bind="args" @update:model-value="update"><Text>Review the destination before continuing.</Text>
+          <template #footer><Button variant="default" @click="update(false)">Close dialog</Button></template>
+        </Dialog></main>`,
+    };
+  },
 };
