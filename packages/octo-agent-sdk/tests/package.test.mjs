@@ -38,6 +38,11 @@ async function checkPackage() {
       join(temp, 'node_modules', 'zod'),
       { recursive: true },
     );
+    await cp(
+      dirname(require.resolve('@warmsea/reef/package.json')),
+      join(temp, 'node_modules', '@warmsea', 'reef'),
+      { recursive: true },
+    );
     await writeFile(join(temp, 'package.json'), '{"type":"module"}');
     const example = await readFile('examples/text-provider.ts', 'utf8');
     await writeFile(join(temp, 'consumer.ts'), example);
@@ -61,8 +66,22 @@ async function checkPackage() {
       join(temp, 'surface.mjs'),
       `import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-const hook=registerHooks({resolve(specifier,context,next){if(specifier.includes('/bridge'))throw Error('unexpected bridge import');return next(specifier,context)}});
-await import('@warmsea/octo-agent-sdk');hook.deregister();
+const hook=registerHooks({resolve(specifier,context,next){
+  if(specifier.includes('/bridge'))throw Error('unexpected bridge import: '+specifier);
+  if(specifier==='@warmsea/reef'||specifier.startsWith('@warmsea/reef/'))throw Error('unexpected reef import: '+specifier);
+  if(specifier.startsWith('node:'))throw Error('unexpected node:* import: '+specifier);
+  return next(specifier,context);
+}});
+const rootMod=await import('@warmsea/octo-agent-sdk');
+hook.deregister();
+assert.equal(typeof rootMod.AgentProviderRegistry,'function');
+assert.equal(typeof rootMod.NoAgentProviderLoadedError,'function');
+assert.equal(typeof rootMod.AgentProviderNotFoundError,'function');
+assert.equal(typeof rootMod.AgentProviderUnavailableError,'function');
+const pluginMod=await import('@warmsea/octo-agent-sdk/plugin');
+assert.equal(pluginMod.agentProviderSlot.id,'octo:agent-provider');
+assert.equal(pluginMod.agentRegistryService.id,'octo:agent-registry');
+assert.equal(pluginMod.agentAdapterPlugin.id,'agent-sdk');
 const {connectProvider}=await import('@warmsea/octo-agent-sdk/bridge');
 assert.equal(typeof connectProvider,'function');
 const {default:s}=await import('@warmsea/octo-agent-sdk/schemas/octo.agent.json',{with:{type:'json'}});

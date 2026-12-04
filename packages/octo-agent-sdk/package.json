@@ -16,12 +16,17 @@
       "types": "./dist/bridge/index.d.ts",
       "import": "./dist/bridge/index.js"
     },
+    "./plugin": {
+      "types": "./dist/plugin/index.d.ts",
+      "import": "./dist/plugin/index.js"
+    },
     "./schemas/octo.agent.json": "./dist/schemas/octo.agent.json"
   },
   "scripts": {
     "build": "node scripts/check-workspace.mjs build",
     "build:self": "node scripts/check-workspace.mjs build-self",
     "build:implementation": "tsc -p tsconfig.build.json && node scripts/schema.mjs",
+    "build:dependencies": "bun run --filter @warmsea/reef build",
     "typecheck": "node scripts/check-workspace.mjs typecheck",
     "typecheck:prepared": "node scripts/check-workspace.mjs typecheck",
     "typecheck:implementation": "tsc --noEmit",
@@ -43,6 +48,7 @@
     "test:package": "bun tests/package.test.mjs"
   },
   "dependencies": {
+    "@warmsea/reef": "workspace:^",
     "zod": "4.6.7"
   },
   "devDependencies": {

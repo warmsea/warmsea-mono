@@ -27,6 +27,8 @@ async function inspect() {
     'index.d.ts',
     'bridge/index.js',
     'bridge/index.d.ts',
+    'plugin/index.js',
+    'plugin/index.d.ts',
     'schemas/octo.agent.json',
   ];
   return {
@@ -58,7 +60,7 @@ await packageEntry({
     const full = [...pre, unit, ['test:package']];
     return {
       'build-self': [['build:implementation']],
-      'legacy-prepare': [['build:self']],
+      'legacy-prepare': [['build:dependencies'], ['build:self']],
       local: [...pre, focused],
       focused: [focused],
       test: [unit],
