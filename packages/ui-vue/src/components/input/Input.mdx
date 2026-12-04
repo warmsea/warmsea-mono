@@ -52,7 +52,9 @@ Other native attributes/listeners target the input, including `form`,
 autocomplete, inputmode, pattern, maxlength, and ARIA naming. The component owns
 type, value, ID linkage, role, and invalid state. Name, required, disabled, and
 readonly preserve native submission and validity semantics, including disabled
-fieldsets. Invalid styling does not call `setCustomValidity`.
+fieldsets. Invalid styling does not call `setCustomValidity`. The exposed
+`focus()` focuses the native field, and `element` exposes the underlying
+`HTMLInputElement` ref.
 
 Reset is parent-owned: use `@reset.prevent="value = ''"` on the form.
 Native reset alone does not synchronize Vue state. There are no modifiers,

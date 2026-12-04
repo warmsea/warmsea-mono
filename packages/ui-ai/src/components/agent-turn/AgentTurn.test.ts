@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { h } from 'vue';
+import { createCommentVNode, createTextVNode, h } from 'vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as library from '../../index';
 import AgentTurn from './AgentTurn.vue';
@@ -75,6 +75,38 @@ describe('AgentTurn', () => {
       'Assistant · 12:00',
     );
     expect(full.get('footer.wui-agent-turn__footer').text()).toBe('Copy');
+  });
+
+  it('omits header and footer wrappers when slots contain only comments or whitespace', () => {
+    const commentSlots = render(
+      {},
+      {
+        header: () => createCommentVNode('v-if'),
+        default: () => h('p', 'Body only'),
+        footer: () => createCommentVNode('v-if'),
+      },
+    );
+    expect(commentSlots.find('header.wui-agent-turn__header').exists()).toBe(
+      false,
+    );
+    expect(commentSlots.find('footer.wui-agent-turn__footer').exists()).toBe(
+      false,
+    );
+
+    const whitespaceSlots = render(
+      {},
+      {
+        header: () => createTextVNode('   \n  '),
+        default: () => h('p', 'Body only'),
+        footer: () => createTextVNode(' \t '),
+      },
+    );
+    expect(whitespaceSlots.find('header.wui-agent-turn__header').exists()).toBe(
+      false,
+    );
+    expect(whitespaceSlots.find('footer.wui-agent-turn__footer').exists()).toBe(
+      false,
+    );
   });
 
   it('toggles aria-busy, data-streaming, and streaming class with the streaming prop', async () => {

@@ -228,4 +228,12 @@ describe('Input', () => {
     await nextTick();
     expect(control.classes()).toContain('wui-input__control--pointer-focus');
   });
+
+  it('exposes focus() and the underlying native input element', () => {
+    const wrapper = render({ modelValue: 'Ocean', label: 'Destination' });
+    const input = wrapper.get('input');
+    expect(wrapper.vm.element).toBe(input.element);
+    wrapper.vm.focus();
+    expect(document.activeElement).toBe(input.element);
+  });
 });

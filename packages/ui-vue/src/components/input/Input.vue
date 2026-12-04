@@ -157,6 +157,7 @@ onMounted(() => {
   }
 });
 onUnmounted(() => observer?.disconnect());
+defineExpose({ focus: () => control.value?.focus(), element: control });
 </script>
 
 <template>
