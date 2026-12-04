@@ -826,6 +826,137 @@ describe('createChatPlugin routes', () => {
           }
         ).payload.snapshot.conversation.id,
       ).toBe(convId);
+      expect(
+        'providerBindingJson' in
+          (
+            replayed[0].data as {
+              payload: { snapshot: { conversation: Record<string, unknown> } };
+            }
+          ).payload.snapshot.conversation,
+      ).toBe(false);
+    } finally {
+      await plugin.stop?.();
+    }
+  });
+
+  it('strips internal providerBindingJson from all HTTP JSON conversation responses and SSE events', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'octo-chat-wire-dto-'));
+    tempDirs.push(dir);
+    const provider = makeFakeProvider();
+    const plugin = createChatPlugin({
+      dataDir: dir,
+      logger: { info() {}, warn() {}, error() {} },
+      providers: {
+        async list() {
+          return [
+            { id: 'fake', label: 'Fake', capabilities: caps, available: true },
+          ];
+        },
+        get(id) {
+          return id === 'fake' ? provider : undefined;
+        },
+        async getDescriptor(id) {
+          return id === 'fake'
+            ? { id: 'fake', label: 'Fake', capabilities: caps, available: true }
+            : undefined;
+        },
+      },
+    });
+    await plugin.start?.();
+    try {
+      const findRoute = (method: string, pattern: string) => {
+        const route = plugin.routes.find(
+          (r) => r.method === method && r.pattern === pattern,
+        );
+        if (!route) throw new Error(`Missing route ${method} ${pattern}`);
+        return route;
+      };
+
+      const createRes = (await findRoute('POST', '/conversations').handle(
+        makeReq({
+          method: 'POST',
+          path: '/conversations',
+          body: { providerId: 'fake' },
+        }),
+      )) as HostJsonResponse;
+      expect(createRes.status).toBe(201);
+      const createdConv = (
+        createRes.body as { conversation: Record<string, unknown> }
+      ).conversation;
+      expect('providerBindingJson' in createdConv).toBe(false);
+      const convId = String(createdConv.id);
+
+      const listRes = (await findRoute('GET', '/conversations').handle(
+        makeReq({ method: 'GET', path: '/conversations' }),
+      )) as HostJsonResponse;
+      expect(listRes.status).toBe(200);
+      const listed = (
+        listRes.body as { conversations: Array<Record<string, unknown>> }
+      ).conversations;
+      expect(listed).toHaveLength(1);
+      expect('providerBindingJson' in listed[0]).toBe(false);
+
+      const getRes = (await findRoute('GET', '/conversations/:id').handle(
+        makeReq({
+          method: 'GET',
+          path: `/conversations/${convId}`,
+          params: { id: convId },
+        }),
+      )) as HostJsonResponse;
+      expect(getRes.status).toBe(200);
+      expect(
+        'providerBindingJson' in
+          (getRes.body as { conversation: Record<string, unknown> })
+            .conversation,
+      ).toBe(false);
+
+      // Submit a turn so conversation.updated is emitted when title is derived
+      await findRoute('POST', '/conversations/:id/turns').handle(
+        makeReq({
+          method: 'POST',
+          path: `/conversations/${convId}/turns`,
+          params: { id: convId },
+          body: { text: 'Summarize quarterly report', clientRequestId: 'r-1' },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 80));
+
+      const sseRes = (await findRoute(
+        'GET',
+        '/conversations/:id/events',
+      ).handle(
+        makeReq({
+          method: 'GET',
+          path: `/conversations/${convId}/events`,
+          params: { id: convId },
+          query: { afterSeq: '0' },
+        }),
+      )) as HostSseResponse;
+      const replayed: HostSseEvent[] = [];
+      let closeSse: (() => void) | undefined;
+      await sseRes.stream({
+        send(ev) {
+          replayed.push(ev);
+        },
+        comment() {},
+        close() {},
+        onClose(cb) {
+          closeSse = cb;
+        },
+      });
+      closeSse?.();
+
+      const updatedEvent = replayed.find(
+        (ev) => ev.event === 'conversation.updated',
+      );
+      expect(updatedEvent).toBeDefined();
+      const updatedPayload = (
+        updatedEvent!.data as {
+          payload: { conversation?: Record<string, unknown> };
+        }
+      ).payload;
+      expect(updatedPayload.conversation).toBeDefined();
+      expect('providerBindingJson' in updatedPayload.conversation!).toBe(false);
     } finally {
       await plugin.stop?.();
     }

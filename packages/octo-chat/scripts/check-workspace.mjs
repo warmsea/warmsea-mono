@@ -22,7 +22,7 @@ async function inspect() {
     }
   }
   await walk(directory, '');
-  const required = ['index.js', 'index.d.ts'];
+  const required = ['index.js', 'index.d.ts', 'protocol.js', 'protocol.d.ts'];
   return {
     inputs: hashRecords(inputs),
     outputs: hashRecords(outputs),
@@ -49,7 +49,7 @@ await packageEntry({
     const pre = [['format:check'], ['lint'], ['typecheck:implementation']];
     const unit = ['test:implementation'],
       focused = [...unit, ...selected];
-    const full = [...pre, unit];
+    const full = [...pre, unit, ['test:package']];
     return {
       'build-self': [['build:implementation']],
       'legacy-prepare': [['build:dependencies'], ['build:self']],

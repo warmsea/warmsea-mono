@@ -15,6 +15,11 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 - `POST /api/chat/approvals/:approvalId/decision` — record a verbatim approval decision.
 - `GET /api/chat/conversations/:id/events` — SSE event stream with bounded `Last-Event-ID` / `afterSeq` replay (falling back to `conversation.snapshot` when missed events exceed the replay limit), ephemeral `turn.delta` streaming, and persisted lifecycle events (`session.state`, `session.config`, `conversation.updated`, etc.).
 
+## Exports
+
+- `@warmsea/octo-chat` — server-side `chat` plugin (`createChatPlugin`, `ChatRuntime`, `ChatStorage`, host interfaces).
+- `@warmsea/octo-chat/protocol` — browser-safe Zod schemas, wire DTO types (`ConversationDto`, `MessageDto`, `TurnDto`, `ApprovalDto`, `ConversationSnapshotDto`, request DTOs), and SSE event contracts (`CHAT_SSE_EVENT_TYPES`, `ChatSseEvent`).
+
 ## Boundary
 
 Depends only on `@warmsea/octo-agent-sdk` and narrow host interfaces (`HostPlugin`, `PluginContext`, `HostProviderRegistry`). Does not import concrete provider adapters or HTTP servers.

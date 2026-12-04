@@ -1,5 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import type {
+  ApprovalDto,
+  ChatSseEvent,
+  ConversationDto,
+  ConversationSnapshotDto,
+  MessageDto,
+  ProviderDescriptorDto,
+  SessionConfigOptionDto,
+  ToolStatusDto,
+  TurnDto,
+  TurnStatus,
+} from '@warmsea/octo-chat/protocol';
 import {
   AgentTurn,
   ApprovalCard,
@@ -12,18 +24,12 @@ import {
   type ToolActivityItem,
 } from '@warmsea/ui-ai';
 import { Button, IconButton, Select, type SelectOption } from '@warmsea/ui-vue';
-import {
-  createChatApiClient,
-  type ApprovalRecord,
-  type ChatApiClient,
-  type ChatEventEnvelope,
-  type ConversationRecord,
-  type MessageRecord,
-  type ProviderDescriptor,
-  type SessionConfigOption,
-  type ToolStatusRecord,
-  type TurnRecord,
-} from '../api/client.js';
+import { createChatApiClient, type ChatApiClient } from '../api/client.js';
+
+type ClientTurnStatus = TurnStatus | 'waiting_approval';
+type ClientTurnViewModel = Omit<TurnDto, 'status'> & {
+  status: ClientTurnStatus;
+};
 
 const props = defineProps<{
   apiClient?: ChatApiClient;
@@ -31,17 +37,17 @@ const props = defineProps<{
 
 const client: ChatApiClient = props.apiClient ?? createChatApiClient();
 
-const providers = ref<ProviderDescriptor[]>([]);
+const providers = ref<ProviderDescriptorDto[]>([]);
 const selectedProviderId = ref<string | null>(null);
-const conversations = ref<ConversationRecord[]>([]);
+const conversations = ref<ConversationDto[]>([]);
 const activeConversationId = ref<string | null>(null);
-const activeConversation = ref<ConversationRecord | null>(null);
-const messages = ref<MessageRecord[]>([]);
-const activeTurn = ref<TurnRecord | null>(null);
+const activeConversation = ref<ConversationDto | null>(null);
+const messages = ref<MessageDto[]>([]);
+const activeTurn = ref<ClientTurnViewModel | null>(null);
 const streamingText = ref<string>('');
-const toolStatuses = ref<ToolStatusRecord[]>([]);
-const pendingApprovals = ref<ApprovalRecord[]>([]);
-const configOptions = ref<SessionConfigOption[]>([]);
+const toolStatuses = ref<ToolStatusDto[]>([]);
+const pendingApprovals = ref<ApprovalDto[]>([]);
+const configOptions = ref<SessionConfigOptionDto[]>([]);
 const updatingConfig = ref<boolean>(false);
 const draft = ref<string>('');
 const isSubmitting = ref<boolean>(false);
@@ -139,15 +145,45 @@ function cancelPendingSelection() {
   }
 }
 
-function applyEvent(event: ChatEventEnvelope) {
+function applySnapshot(snapshot: ConversationSnapshotDto) {
+  activeConversation.value = snapshot.conversation;
+  conversations.value = conversations.value.map((conv) =>
+    conv.id === snapshot.conversation.id
+      ? { ...conv, ...snapshot.conversation }
+      : conv,
+  );
+  messages.value = snapshot.messages;
+  activeTurn.value = snapshot.activeTurn
+    ? {
+        ...snapshot.activeTurn,
+        status:
+          snapshot.pendingApprovals.length > 0
+            ? 'waiting_approval'
+            : snapshot.activeTurn.status,
+      }
+    : null;
+  pendingApprovals.value = snapshot.pendingApprovals;
+  streamingText.value = snapshot.streamingText ?? '';
+  toolStatuses.value = snapshot.toolStatuses ?? [];
+  configOptions.value =
+    snapshot.conversation.sessionState === 'session_lost'
+      ? []
+      : (snapshot.configOptions ?? []);
+  lastSeq.value = snapshot.latestSeq;
+}
+
+function applyEvent(event: ChatSseEvent) {
   if (event.conversationId !== activeConversationId.value) return;
   if (event.seq <= lastSeq.value) return;
   lastSeq.value = event.seq;
 
   switch (event.type) {
+    case 'conversation.snapshot': {
+      applySnapshot(event.payload.snapshot);
+      break;
+    }
     case 'conversation.updated': {
-      const updated = event.payload.conversation as
-        ConversationRecord | undefined;
+      const updated = event.payload.conversation;
       const nextTitle =
         typeof event.payload.title === 'string'
           ? event.payload.title
@@ -178,31 +214,24 @@ function applyEvent(event: ChatEventEnvelope) {
       break;
     }
     case 'message.created': {
-      const msg = event.payload.message as MessageRecord | undefined;
-      if (msg && !messages.value.some((m) => m.id === msg.id)) {
+      const msg = event.payload.message;
+      if (!messages.value.some((m) => m.id === msg.id)) {
         messages.value = [...messages.value, msg];
       }
       break;
     }
     case 'turn.started': {
-      const turn = event.payload.turn as TurnRecord | undefined;
-      if (turn) {
-        activeTurn.value = turn;
-      }
+      activeTurn.value = event.payload.turn;
       streamingText.value = '';
       toolStatuses.value = [];
       break;
     }
     case 'turn.delta': {
-      const delta = event.payload.text;
-      if (typeof delta === 'string') {
-        streamingText.value += delta;
-      }
+      streamingText.value += event.payload.text;
       break;
     }
     case 'turn.tool': {
-      const toolId = String(event.payload.toolId ?? '');
-      const description = String(event.payload.description ?? 'Running tool');
+      const { toolId, description } = event.payload;
       const next = [...toolStatuses.value];
       const idx = next.findIndex((t) => t.toolId === toolId);
       if (idx >= 0) {
@@ -214,11 +243,8 @@ function applyEvent(event: ChatEventEnvelope) {
       break;
     }
     case 'approval.requested': {
-      const approval = event.payload.approval as ApprovalRecord | undefined;
-      if (
-        approval &&
-        !pendingApprovals.value.some((a) => a.id === approval.id)
-      ) {
+      const approval = event.payload.approval;
+      if (!pendingApprovals.value.some((a) => a.id === approval.id)) {
         pendingApprovals.value = [...pendingApprovals.value, approval];
       }
       if (activeTurn.value) {
@@ -227,18 +253,15 @@ function applyEvent(event: ChatEventEnvelope) {
       break;
     }
     case 'approval.resolved': {
-      const approval = event.payload.approval as ApprovalRecord | undefined;
-      if (approval) {
-        pendingApprovals.value = pendingApprovals.value.filter(
-          (a) => a.id !== approval.id,
-        );
-      }
+      const approval = event.payload.approval;
+      pendingApprovals.value = pendingApprovals.value.filter(
+        (a) => a.id !== approval.id,
+      );
       break;
     }
     case 'session.state': {
-      const state = event.payload.sessionState as
-        ConversationRecord['sessionState'] | undefined;
-      if (state && activeConversation.value) {
+      const state = event.payload.sessionState;
+      if (activeConversation.value) {
         activeConversation.value = {
           ...activeConversation.value,
           sessionState: state,
@@ -250,25 +273,21 @@ function applyEvent(event: ChatEventEnvelope) {
       break;
     }
     case 'session.config': {
-      const next = event.payload.configOptions;
-      if (Array.isArray(next)) {
-        configOptions.value =
-          activeConversation.value?.sessionState === 'session_lost'
-            ? []
-            : (next as SessionConfigOption[]);
-      }
+      configOptions.value =
+        activeConversation.value?.sessionState === 'session_lost'
+          ? []
+          : event.payload.configOptions;
       break;
     }
     case 'turn.completed':
     case 'turn.cancelled':
     case 'turn.failed':
     case 'turn.interrupted': {
-      const turn = event.payload.turn as TurnRecord | undefined;
-      if (turn?.id) {
+      const turn = event.payload.turn;
+      if (turn.id) {
         settledTurnIds.add(turn.id);
       }
-      const assistantMsg = event.payload.assistantMessage as
-        MessageRecord | undefined;
+      const assistantMsg = event.payload.assistantMessage;
       if (
         assistantMsg &&
         !messages.value.some((m) => m.id === assistantMsg.id)
@@ -276,9 +295,9 @@ function applyEvent(event: ChatEventEnvelope) {
         messages.value = [...messages.value, assistantMsg];
       }
       if (event.type === 'turn.failed' || event.type === 'turn.interrupted') {
-        const failureCode = turn?.failureCode;
+        const failureCode = turn.failureCode;
         const failureMsg =
-          turn?.failureMessage ??
+          turn.failureMessage ??
           (typeof event.payload.message === 'string'
             ? event.payload.message
             : '');
@@ -319,17 +338,7 @@ async function selectConversation(id: string) {
 
     selectionAbortController = null;
     activeConversationId.value = id;
-    activeConversation.value = snapshot.conversation;
-    messages.value = snapshot.messages;
-    activeTurn.value = snapshot.activeTurn;
-    pendingApprovals.value = snapshot.pendingApprovals;
-    streamingText.value = snapshot.streamingText ?? '';
-    toolStatuses.value = snapshot.toolStatuses ?? [];
-    configOptions.value =
-      snapshot.conversation.sessionState === 'session_lost'
-        ? []
-        : (snapshot.configOptions ?? []);
-    lastSeq.value = snapshot.latestSeq;
+    applySnapshot(snapshot);
 
     stopSubscription();
     unsubscribeEvents = client.subscribeEvents(
@@ -647,12 +656,7 @@ onBeforeUnmount(() => {
 
         <template v-for="msg in messages" :key="msg.id">
           <UserMessage v-if="msg.role === 'user'" :content="msg.text" />
-          <AgentTurn
-            v-else
-            :label="
-              msg.role === 'system' ? 'System message' : 'Assistant response'
-            "
-          >
+          <AgentTurn v-else label="Assistant response">
             <MarkdownContent :content="msg.text" />
           </AgentTurn>
         </template>

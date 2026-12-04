@@ -379,8 +379,10 @@ export class ChatRuntime {
           nextTitle,
         );
         if (updated) {
+          const { providerBindingJson: _omitted, ...conversationDto } = updated;
+          void _omitted;
           this.emitAndPersist(conv.id, 'conversation.updated', {
-            conversation: updated,
+            conversation: conversationDto,
             title: updated.title,
           });
         }

@@ -9,7 +9,7 @@
     "build": "node scripts/check-workspace.mjs build",
     "build:self": "node scripts/check-workspace.mjs build-self",
     "build:implementation": "vite build",
-    "build:dependencies": "bun run --filter @warmsea/ui-tokens --filter @warmsea/ui-vue --filter @warmsea/ui-ai build",
+    "build:dependencies": "bun run --filter @warmsea/ui-tokens --filter @warmsea/ui-vue --filter @warmsea/ui-ai --filter @warmsea/octo-chat build",
     "typecheck": "node scripts/check-workspace.mjs typecheck",
     "typecheck:prepared": "node scripts/check-workspace.mjs typecheck",
     "typecheck:implementation": "vue-tsc --noEmit -p tsconfig.json",
@@ -31,6 +31,7 @@
     "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {
+    "@warmsea/octo-chat": "workspace:^",
     "@warmsea/ui-ai": "workspace:^",
     "@warmsea/ui-tokens": "workspace:^",
     "@warmsea/ui-vue": "workspace:^",

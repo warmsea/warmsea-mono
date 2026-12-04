@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createChatApiClient,
-  type ChatEventEnvelope,
-  type SessionConfigOption,
+  type ChatSseEvent,
+  type ConversationSnapshotDto,
+  type SessionConfigOptionDto,
 } from '../src/api/client.js';
 
-const SAMPLE_CONFIG_OPTIONS: SessionConfigOption[] = [
+const SAMPLE_CONFIG_OPTIONS: SessionConfigOptionDto[] = [
   {
     id: 'model',
     category: 'model',
@@ -134,12 +135,12 @@ describe('ChatApiClient', () => {
       eventSourceFactory: () => fakeEventSource,
     });
 
-    const received: ChatEventEnvelope[] = [];
+    const received: ChatSseEvent[] = [];
     const unsubscribe = client.subscribeEvents('conv-1', 0, (ev) => {
       received.push(ev);
     });
 
-    const eventPayload: ChatEventEnvelope = {
+    const eventPayload: ChatSseEvent = {
       conversationId: 'conv-1',
       seq: 1,
       type: 'session.config',
@@ -160,6 +161,84 @@ describe('ChatApiClient', () => {
     expect(received).toEqual([eventPayload]);
     unsubscribe();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('subscribes to and delivers conversation.snapshot SSE events', () => {
+    const listeners = new Map<string, Set<EventListener>>();
+    const fakeEventSource = {
+      addEventListener: vi.fn((type: string, listener: EventListener) => {
+        let set = listeners.get(type);
+        if (!set) {
+          set = new Set();
+          listeners.set(type, set);
+        }
+        set.add(listener);
+      }),
+      removeEventListener: vi.fn((type: string, listener: EventListener) => {
+        listeners.get(type)?.delete(listener);
+      }),
+      close: vi.fn(),
+    } as unknown as EventSource;
+
+    const client = createChatApiClient({
+      eventSourceFactory: () => fakeEventSource,
+    });
+
+    const received: ChatSseEvent[] = [];
+    const unsubscribe = client.subscribeEvents('conv-1', 0, (ev) => {
+      received.push(ev);
+    });
+
+    const snapshot: ConversationSnapshotDto = {
+      conversation: {
+        id: 'conv-1',
+        providerId: 'copilot',
+        title: 'Replayed chat',
+        sessionState: 'ready',
+        tipTurnId: 't-1',
+        resumeToken: null,
+        latestSeq: 25,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:05Z',
+      },
+      messages: [
+        {
+          id: 'm-1',
+          conversationId: 'conv-1',
+          turnId: 't-1',
+          role: 'user',
+          text: 'Hello',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
+      ],
+      activeTurn: null,
+      pendingApprovals: [],
+      latestSeq: 25,
+      streamingText: '',
+      toolStatuses: [],
+      configOptions: SAMPLE_CONFIG_OPTIONS,
+    };
+
+    const snapshotEvent: ChatSseEvent = {
+      conversationId: 'conv-1',
+      seq: 25,
+      type: 'conversation.snapshot',
+      payload: { snapshot },
+      createdAt: '2026-01-01T00:00:05Z',
+    };
+
+    const snapshotListeners = listeners.get('conversation.snapshot');
+    expect(snapshotListeners?.size).toBe(1);
+    for (const listener of snapshotListeners ?? []) {
+      listener(
+        new MessageEvent('conversation.snapshot', {
+          data: JSON.stringify(snapshotEvent),
+        }),
+      );
+    }
+
+    expect(received).toEqual([snapshotEvent]);
+    unsubscribe();
   });
 
   it('forwards AbortSignal to getConversation and wires conversation.updated, onError, and onOpen', async () => {
@@ -217,7 +296,7 @@ describe('ChatApiClient', () => {
     await client.getConversation('conv-1', { signal: controller.signal });
     expect(capturedSignal).toBe(controller.signal);
 
-    const received: ChatEventEnvelope[] = [];
+    const received: ChatSseEvent[] = [];
     const onError = vi.fn();
     const onOpen = vi.fn();
     const unsubscribe = client.subscribeEvents(
@@ -228,7 +307,7 @@ describe('ChatApiClient', () => {
       onOpen,
     );
 
-    const titleEvent: ChatEventEnvelope = {
+    const titleEvent: ChatSseEvent = {
       conversationId: 'conv-1',
       seq: 2,
       type: 'conversation.updated',
