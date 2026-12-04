@@ -1,8 +1,18 @@
 import { join } from 'node:path';
-import { ProviderError } from '@warmsea/octo-agent-sdk';
+import {
+  AgentProviderNotFoundError,
+  AgentProviderUnavailableError,
+  NoAgentProviderLoadedError,
+  ProviderError,
+} from '@warmsea/octo-agent-sdk';
+import { PayloadTooLargeError } from '@warmsea/octo-core/server';
 import type {
+  HostHttpRequest,
+  HostJsonResponse,
   HostPlugin,
+  HostProviderRegistry,
   HostSseResponse,
+  HostSseWriter,
   PluginContext,
   PluginRoute,
 } from './host.js';
@@ -95,6 +105,64 @@ function toSseEvent(event: ChatEventRecord) {
   };
 }
 
+async function readJsonBody(
+  req: HostHttpRequest,
+): Promise<
+  { ok: true; value: unknown } | { ok: false; response: HostJsonResponse }
+> {
+  try {
+    return { ok: true, value: await req.json() };
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      throw error;
+    }
+    return {
+      ok: false,
+      response: {
+        status: 400,
+        body: { error: 'invalid_json', message: 'Invalid JSON body.' },
+      },
+    };
+  }
+}
+
+function checkProviderAvailable(
+  providers: HostProviderRegistry,
+  providerId: string,
+): HostJsonResponse | undefined {
+  if (
+    'requireProvider' in providers &&
+    typeof providers.requireProvider === 'function'
+  ) {
+    try {
+      (providers as { requireProvider(id: string): unknown }).requireProvider(
+        providerId,
+      );
+    } catch (error) {
+      if (error instanceof NoAgentProviderLoadedError) {
+        return {
+          status: 503,
+          body: { error: error.code, message: error.message },
+        };
+      }
+      if (error instanceof AgentProviderNotFoundError) {
+        return {
+          status: 404,
+          body: { error: error.code, message: error.message },
+        };
+      }
+      if (error instanceof AgentProviderUnavailableError) {
+        return {
+          status: 503,
+          body: { error: error.code, message: error.message },
+        };
+      }
+      throw error;
+    }
+  }
+  return undefined;
+}
+
 export interface ChatPluginOptions extends ChatRuntimeOptions {
   dbPath?: string;
   heartbeatMs?: number;
@@ -113,6 +181,7 @@ export function createChatPlugin(
   );
   const storage = new ChatStorage(dbPath);
   const runtime = new ChatRuntime(storage, ctx.providers, ctx.logger, options);
+  const activeSseWriters = new Set<HostSseWriter>();
 
   const routes: PluginRoute[] = [
     {
@@ -139,16 +208,9 @@ export function createChatPlugin(
       method: 'POST',
       pattern: '/conversations',
       async handle(req) {
-        let raw: unknown;
-        try {
-          raw = await req.json();
-        } catch {
-          return {
-            status: 400,
-            body: { error: 'invalid_json', message: 'Invalid JSON body.' },
-          };
-        }
-        const parsed = createConversationRequestDtoSchema.safeParse(raw);
+        const body = await readJsonBody(req);
+        if (!body.ok) return body.response;
+        const parsed = createConversationRequestDtoSchema.safeParse(body.value);
         if (!parsed.success) {
           return {
             status: 400,
@@ -158,6 +220,11 @@ export function createChatPlugin(
             },
           };
         }
+        const providerError = checkProviderAvailable(
+          ctx.providers,
+          parsed.data.providerId,
+        );
+        if (providerError) return providerError;
         const descriptor = await ctx.providers.getDescriptor(
           parsed.data.providerId,
         );
@@ -210,16 +277,9 @@ export function createChatPlugin(
       method: 'PATCH',
       pattern: '/conversations/:id/config',
       async handle(req) {
-        let raw: unknown;
-        try {
-          raw = await req.json();
-        } catch {
-          return {
-            status: 400,
-            body: { error: 'invalid_json', message: 'Invalid JSON body.' },
-          };
-        }
-        const parsed = updateConfigRequestDtoSchema.safeParse(raw);
+        const body = await readJsonBody(req);
+        if (!body.ok) return body.response;
+        const parsed = updateConfigRequestDtoSchema.safeParse(body.value);
         if (!parsed.success) {
           return {
             status: 400,
@@ -307,16 +367,9 @@ export function createChatPlugin(
       method: 'POST',
       pattern: '/conversations/:id/turns',
       async handle(req) {
-        let raw: unknown;
-        try {
-          raw = await req.json();
-        } catch {
-          return {
-            status: 400,
-            body: { error: 'invalid_json', message: 'Invalid JSON body.' },
-          };
-        }
-        const parsed = submitTurnRequestDtoSchema.safeParse(raw);
+        const body = await readJsonBody(req);
+        if (!body.ok) return body.response;
+        const parsed = submitTurnRequestDtoSchema.safeParse(body.value);
         if (!parsed.success) {
           return {
             status: 400,
@@ -326,6 +379,28 @@ export function createChatPlugin(
             },
           };
         }
+        const existingConv = storage.getConversation(req.params.id);
+        if (!existingConv) {
+          return {
+            status: 404,
+            body: { error: 'not_found', message: 'Conversation not found.' },
+          };
+        }
+        if (existingConv.sessionState === 'session_lost') {
+          return {
+            status: 409,
+            body: {
+              error: 'session_lost',
+              message:
+                'Provider session context is unavailable. Start a new conversation to continue.',
+            },
+          };
+        }
+        const providerError = checkProviderAvailable(
+          ctx.providers,
+          existingConv.providerId,
+        );
+        if (providerError) return providerError;
         const result = runtime.submitTurn({
           conversationId: req.params.id,
           clientRequestId: parsed.data.clientRequestId,
@@ -407,16 +482,9 @@ export function createChatPlugin(
       method: 'POST',
       pattern: '/approvals/:approvalId/decision',
       async handle(req) {
-        let raw: unknown;
-        try {
-          raw = await req.json();
-        } catch {
-          return {
-            status: 400,
-            body: { error: 'invalid_json', message: 'Invalid JSON body.' },
-          };
-        }
-        const parsed = decideApprovalRequestDtoSchema.safeParse(raw);
+        const body = await readJsonBody(req);
+        if (!body.ok) return body.response;
+        const parsed = decideApprovalRequestDtoSchema.safeParse(body.value);
         if (!parsed.success) {
           return {
             status: 400,
@@ -511,6 +579,7 @@ export function createChatPlugin(
         const sseResponse: HostSseResponse = {
           kind: 'sse',
           stream(writer) {
+            activeSseWriters.add(writer);
             let lastSentSeq = afterSeq;
             const buffered: ChatEventRecord[] = [];
             let replaying = true;
@@ -566,6 +635,7 @@ export function createChatPlugin(
             timer.unref?.();
 
             writer.onClose(() => {
+              activeSseWriters.delete(writer);
               clearInterval(timer);
               unsub();
             });
@@ -584,6 +654,14 @@ export function createChatPlugin(
       runtime.start();
     },
     async stop() {
+      for (const writer of [...activeSseWriters]) {
+        try {
+          writer.close();
+        } catch {
+          // ignore writer close errors
+        }
+      }
+      activeSseWriters.clear();
       await runtime.stop();
     },
   };

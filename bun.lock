@@ -66,6 +66,8 @@
       "version": "0.1.0",
       "dependencies": {
         "@warmsea/octo-agent-sdk": "workspace:^",
+        "@warmsea/octo-core": "workspace:^",
+        "@warmsea/reef": "workspace:^",
         "zod": "4.6.7",
       },
       "devDependencies": {
