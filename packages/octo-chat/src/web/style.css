@@ -1,0 +1,193 @@
+.octo-chat-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.octo-chat-sidebar {
+  border-right: var(--wui-border-width) solid var(--wui-color-border-subtle);
+  padding: var(--wui-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wui-space-4);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.octo-chat-sidebar-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wui-space-3);
+}
+
+.octo-chat-brand {
+  margin: 0;
+  font-size: var(--wui-font-size-heading-6);
+  line-height: var(--wui-line-height-heading);
+}
+
+.octo-chat-new-chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--wui-space-2);
+}
+
+.octo-chat-conv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wui-space-1);
+}
+
+.octo-chat-conv-item {
+  display: flex;
+  align-items: center;
+  gap: var(--wui-space-1);
+  padding-inline-end: var(--wui-space-1);
+  border-radius: var(--wui-radius-control-small);
+}
+
+.octo-chat-conv-item.is-active {
+  background: var(--wui-color-surface-subtle);
+}
+
+.octo-chat-conv-select {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--wui-color-text);
+  font-family: inherit;
+  padding: var(--wui-space-2);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.octo-chat-conv-select:focus-visible {
+  outline: var(--wui-focus-width) solid var(--wui-color-focus);
+  outline-offset: var(--wui-focus-offset);
+  border-radius: var(--wui-radius-control-small);
+}
+
+.octo-chat-conv-title {
+  font-weight: var(--wui-font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.octo-chat-conv-meta {
+  font-size: var(--wui-font-size-control-small);
+  color: var(--wui-color-text-muted);
+}
+
+.octo-chat-main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.octo-chat-banner {
+  padding: var(--wui-space-3) var(--wui-space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wui-space-4);
+  border-bottom: var(--wui-border-width) solid var(--wui-color-border-subtle);
+  font-size: var(--wui-font-size-control);
+}
+
+.octo-chat-banner-info {
+  background: var(--wui-color-primary-container);
+  color: var(--wui-color-text);
+}
+
+.octo-chat-banner-warning {
+  background: var(--wui-color-accent-container);
+  color: var(--wui-color-text);
+}
+
+.octo-chat-transcript-pane {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.octo-chat-empty-state {
+  text-align: center;
+  padding: var(--wui-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wui-space-1);
+}
+
+.octo-chat-empty-title {
+  margin: 0;
+  font-weight: var(--wui-font-weight-semibold);
+  color: var(--wui-color-text);
+}
+
+.octo-chat-empty-subtitle {
+  margin: 0;
+  font-size: var(--wui-font-size-control);
+  color: var(--wui-color-text-muted);
+}
+
+.octo-chat-composer {
+  border-top: var(--wui-border-width) solid var(--wui-color-border-subtle);
+  padding: var(--wui-space-4) var(--wui-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wui-space-2);
+}
+
+.octo-chat-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--wui-font-size-control);
+}
+
+.octo-chat-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .octo-chat-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .octo-chat-sidebar {
+    border-right: none;
+    border-bottom: var(--wui-border-width) solid var(--wui-color-border-subtle);
+    max-height: 12rem;
+    padding: var(--wui-space-3);
+    gap: var(--wui-space-2);
+  }
+
+  .octo-chat-conv-list {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: var(--wui-space-1);
+  }
+
+  .octo-chat-conv-item {
+    flex: 0 0 auto;
+    max-width: 14rem;
+  }
+}

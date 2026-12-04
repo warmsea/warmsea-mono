@@ -53,7 +53,24 @@ async function checkPackage() {
     await writeFile(
       join(temp, 'surface.mjs'),
       `import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { isBuiltin, registerHooks } from 'node:module';
+import { resolve } from 'node:path';
+
+const w2BrowserStubs = new Map([
+  [
+    'vue',
+    'export const Fragment = Symbol("Fragment"); export const computed = (fn) => ({ value: fn }); export const createBlock = () => ({}); export const createCommentVNode = () => ({}); export const createElementBlock = () => ({}); export const createElementVNode = () => ({}); export const createTextVNode = () => ({}); export const createVNode = () => ({}); export const defineComponent = (c) => c; export const normalizeClass = (c) => c; export const onActivated = () => {}; export const onBeforeUnmount = () => {}; export const onDeactivated = () => {}; export const onMounted = () => {}; export const openBlock = () => {}; export const ref = (v) => ({ value: v }); export const renderList = () => []; export const toDisplayString = (v) => String(v); export const unref = (v) => v; export const withCtx = (fn) => fn;',
+  ],
+  [
+    '@warmsea/ui-vue',
+    'export const Button = {}; export const IconButton = {}; export const Select = {};',
+  ],
+  [
+    '@warmsea/ui-ai',
+    'export const AgentTurn = {}; export const ApprovalCard = {}; export const ChatInput = {}; export const ChatTranscript = {}; export const MarkdownContent = {}; export const ToolActivity = {}; export const UserMessage = {};',
+  ],
+]);
 
 const hook = registerHooks({
   resolve(specifier, context, next) {
@@ -62,19 +79,43 @@ const hook = registerHooks({
       specifier === 'sqlite' ||
       isBuiltin(specifier)
     ) {
-      throw new Error('Unexpected Node builtin import from @warmsea/octo-chat/protocol: ' + specifier);
+      throw new Error('Unexpected Node builtin import from browser-safe entry: ' + specifier);
+    }
+    if (w2BrowserStubs.has(specifier)) {
+      return { url: 'virtual:w2/' + encodeURIComponent(specifier), shortCircuit: true };
     }
     return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (url.startsWith('virtual:w2/')) {
+      const specifier = decodeURIComponent(url.slice('virtual:w2/'.length));
+      return {
+        format: 'module',
+        source: w2BrowserStubs.get(specifier),
+        shortCircuit: true,
+      };
+    }
+    return next(url, context);
   },
 });
 
 const protocol = await import('@warmsea/octo-chat/protocol');
+const web = await import('@warmsea/octo-chat/web');
 hook.deregister();
 
 assert.ok(Array.isArray(protocol.CHAT_SSE_EVENT_TYPES));
 assert.ok(protocol.CHAT_SSE_EVENT_TYPES.includes('conversation.snapshot'));
 assert.equal(typeof protocol.conversationDtoSchema.parse, 'function');
 assert.equal(typeof protocol.chatSseEventSchema.parse, 'function');
+
+assert.equal(web.chatWebPlugin.id, 'chat');
+assert.equal(web.default, web.chatWebPlugin);
+assert.equal(typeof web.chatWebPlugin.activate, 'function');
+assert.equal(typeof web.createChatApiClient, 'function');
+assert.ok(
+  existsSync(resolve('node_modules', '@warmsea', 'octo-chat', 'dist', 'web', 'style.css')),
+  'Expected dist/web/style.css in packed tarball',
+);
 
 const server = await import('@warmsea/octo-chat/server');
 assert.equal(server.chatServerPlugin.id, 'chat');

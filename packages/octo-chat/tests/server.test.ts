@@ -155,6 +155,21 @@ describe('chatServerPlugin integration with OctoCore', () => {
 
     expect(existsSync(join(dataDir, 'plugins', 'chat', 'chat.db'))).toBe(true);
 
+    // Web bundle registration: chat plugin exposes dist/web/index.js & style.css via /api/plugins
+    const pluginsRes = await apiFetch(core, '/api/plugins');
+    expect(pluginsRes.status).toBe(200);
+    const pluginsBody = (await pluginsRes.json()) as {
+      plugins: Array<{
+        id: string;
+        web?: { jsUrl: string; cssUrl?: string };
+      }>;
+    };
+    const chatDescriptor = pluginsBody.plugins.find((p) => p.id === 'chat');
+    expect(chatDescriptor?.web).toMatchObject({
+      jsUrl: '/api/plugins/chat/web.js',
+      cssUrl: '/api/plugins/chat/web.css',
+    });
+
     // Zero providers: GET /api/chat/providers returns []
     const providersRes = await apiFetch(core, '/api/chat/providers');
     expect(providersRes.status).toBe(200);
