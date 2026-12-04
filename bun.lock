@@ -73,6 +73,22 @@
         "vitest": "5.0.4",
       },
     },
+    "packages/octo-core": {
+      "name": "@warmsea/octo-core",
+      "version": "0.1.0",
+      "dependencies": {
+        "@warmsea/reef": "workspace:^",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/node": "24.10.1",
+        "eslint": "10.12.0",
+        "prettier": "3.9.10",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.71.2",
+        "vitest": "5.0.4",
+      },
+    },
     "packages/octo-server": {
       "name": "@warmsea/octo-server",
       "version": "0.1.0",
@@ -708,6 +724,8 @@
     "@warmsea/octo-agent-sdk": ["@warmsea/octo-agent-sdk@workspace:packages/octo-agent-sdk"],
 
     "@warmsea/octo-chat": ["@warmsea/octo-chat@workspace:packages/octo-chat"],
+
+    "@warmsea/octo-core": ["@warmsea/octo-core@workspace:packages/octo-core"],
 
     "@warmsea/octo-server": ["@warmsea/octo-server@workspace:packages/octo-server"],
 

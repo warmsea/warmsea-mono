@@ -1,0 +1,629 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { definePlugin, PluginProtectedError } from '@warmsea/reef';
+import { createOctoCore, type OctoCore } from '../src/index.js';
+import {
+  HealthResponseDto,
+  PluginLifecycleEventDto,
+  PluginListResponseDto,
+} from '../src/protocol.js';
+import {
+  httpRouteSlot,
+  RouteValidationError,
+  staticAssetSlot,
+  webBundleSlot,
+  type HttpSseWriter,
+} from '../src/server.js';
+
+const cleanups: (() => Promise<void>)[] = [];
+
+async function makeTempDir(prefix = 'octo-core-test-'): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  cleanups.push(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  return dir;
+}
+
+async function startCore(
+  options: Parameters<typeof createOctoCore>[0] = {},
+): Promise<OctoCore> {
+  const dataDir = options?.dataDir ?? (await makeTempDir());
+  const core = await createOctoCore({ port: 0, ...options, dataDir });
+  cleanups.push(async () => {
+    await core.close();
+  });
+  return core;
+}
+
+function rawHttpRequest(options: {
+  port: number;
+  method?: string;
+  path: string;
+  headers?: Record<string, string>;
+  body?: string | Buffer;
+}): Promise<{
+  statusCode: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
+}> {
+  return new Promise((resolveReq, rejectReq) => {
+    const req = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port: options.port,
+        method: options.method ?? 'GET',
+        path: options.path,
+        headers: options.headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          resolveReq({
+            statusCode: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      },
+    );
+    req.on('error', rejectReq);
+    if (options.body !== undefined) {
+      req.write(options.body);
+    }
+    req.end();
+  });
+}
+
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop()!;
+    await fn();
+  }
+});
+
+describe('@warmsea/octo-core', () => {
+  it('enforces Host, Origin, and Sec-Fetch-Site security guards', async () => {
+    const mutPlugin = definePlugin({
+      id: 'mut',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/mut',
+          routes: [
+            {
+              method: 'POST',
+              pattern: '/echo',
+              async handle(req) {
+                return { status: 200, body: await req.json() };
+              },
+            },
+          ],
+        });
+      },
+    });
+    const core = await startCore({ plugins: [mutPlugin] });
+
+    const badHost = await rawHttpRequest({
+      port: core.port,
+      path: '/api/health',
+      headers: { host: 'evil.example:80' },
+    });
+    expect(badHost.statusCode).toBe(403);
+
+    const crossSite = await fetch(`${core.url}/api/health`, {
+      headers: { 'sec-fetch-site': 'cross-site' },
+    });
+    expect(crossSite.status).toBe(403);
+
+    const missingOrigin = await fetch(`${core.url}/api/mut/echo`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ a: 1 }),
+    });
+    expect(missingOrigin.status).toBe(403);
+
+    const wrongOrigin = await fetch(`${core.url}/api/mut/echo`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://evil.example',
+      },
+      body: JSON.stringify({ a: 1 }),
+    });
+    expect(wrongOrigin.status).toBe(403);
+
+    const allowed = await fetch(`${core.url}/api/mut/echo`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: core.url,
+      },
+      body: JSON.stringify({ ok: true }),
+    });
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toEqual({ ok: true });
+  });
+
+  it('enforces 413 PayloadTooLargeError and 400 InvalidJsonError', async () => {
+    const bodyPlugin = definePlugin({
+      id: 'body-cap',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/body',
+          routes: [
+            {
+              method: 'POST',
+              pattern: '/default',
+              async handle(req) {
+                const raw = await req.bytes();
+                return { status: 200, body: { size: raw.byteLength } };
+              },
+            },
+            {
+              method: 'POST',
+              pattern: '/small',
+              maxBodyBytes: 16,
+              async handle(req) {
+                return { status: 200, body: await req.json() };
+              },
+            },
+          ],
+        });
+      },
+    });
+    const core = await startCore({ plugins: [bodyPlugin] });
+
+    const tooLargeDefault = await fetch(`${core.url}/api/body/default`, {
+      method: 'POST',
+      headers: { origin: core.url },
+      body: 'x'.repeat(1024 * 1024 + 1),
+    });
+    expect(tooLargeDefault.status).toBe(413);
+
+    const tooLargeCustom = await fetch(`${core.url}/api/body/small`, {
+      method: 'POST',
+      headers: { origin: core.url, 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'more than sixteen bytes' }),
+    });
+    expect(tooLargeCustom.status).toBe(413);
+
+    const invalidJson = await fetch(`${core.url}/api/body/small`, {
+      method: 'POST',
+      headers: { origin: core.url, 'content-type': 'application/json' },
+      body: '{bad',
+    });
+    expect(invalidJson.status).toBe(400);
+    expect(await invalidJson.json()).toMatchObject({ error: 'invalid_json' });
+  });
+
+  it('supports PUT, HEAD, HttpRawResponse (string/Uint8Array/ReadableStream), and wildcard precedence', async () => {
+    const rawPlugin = definePlugin({
+      id: 'raw-ops',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/files',
+          routes: [
+            {
+              method: 'GET',
+              pattern: '/*path',
+              handle(req) {
+                return {
+                  kind: 'raw',
+                  status: 200,
+                  contentType: 'text/plain; charset=utf-8',
+                  body: `wild:${req.params.path}`,
+                };
+              },
+            },
+            {
+              method: 'GET',
+              pattern: '/:id',
+              handle(req) {
+                return {
+                  kind: 'raw',
+                  status: 200,
+                  contentType: 'application/octet-stream',
+                  body: new TextEncoder().encode(`param:${req.params.id}`),
+                };
+              },
+            },
+            {
+              method: 'GET',
+              pattern: '/stream',
+              handle() {
+                const stream = new ReadableStream<Uint8Array>({
+                  start(controller) {
+                    controller.enqueue(new TextEncoder().encode('chunk-1-'));
+                    controller.enqueue(new TextEncoder().encode('chunk-2'));
+                    controller.close();
+                  },
+                });
+                return {
+                  kind: 'raw',
+                  status: 200,
+                  contentType: 'text/plain; charset=utf-8',
+                  body: stream,
+                };
+              },
+            },
+            {
+              method: 'PUT',
+              pattern: '/upload',
+              async handle(req) {
+                const text = await req.text();
+                return { status: 200, body: { received: text } };
+              },
+            },
+            {
+              method: 'HEAD',
+              pattern: '/ping',
+              handle() {
+                return {
+                  status: 200,
+                  headers: { 'x-ping': 'pong' },
+                  body: { ignored: true },
+                };
+              },
+            },
+          ],
+        });
+      },
+    });
+    const core = await startCore({ plugins: [rawPlugin] });
+
+    const streamRes = await fetch(`${core.url}/api/files/stream`);
+    expect(streamRes.status).toBe(200);
+    expect(await streamRes.text()).toBe('chunk-1-chunk-2');
+
+    const paramRes = await fetch(`${core.url}/api/files/doc42`);
+    expect(paramRes.status).toBe(200);
+    expect(await paramRes.text()).toBe('param:doc42');
+
+    const wildRes = await fetch(`${core.url}/api/files/a/b/c.txt`);
+    expect(wildRes.status).toBe(200);
+    expect(await wildRes.text()).toBe('wild:a/b/c.txt');
+
+    const putRes = await fetch(`${core.url}/api/files/upload`, {
+      method: 'PUT',
+      headers: { origin: core.url },
+      body: 'hello put',
+    });
+    expect(putRes.status).toBe(200);
+    expect(await putRes.json()).toEqual({ received: 'hello put' });
+
+    const headRes = await fetch(`${core.url}/api/files/ping`, {
+      method: 'HEAD',
+    });
+    expect(headRes.status).toBe(200);
+    expect(headRes.headers.get('x-ping')).toBe('pong');
+    expect(await headRes.text()).toBe('');
+  });
+
+  it('rejects colliding routes on core.load() and keeps existing routes intact', async () => {
+    const firstPlugin = definePlugin({
+      id: 'first',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/shared',
+          routes: [
+            {
+              method: 'GET',
+              pattern: '/ping',
+              handle: () => ({ status: 200, body: { owner: 'first' } }),
+            },
+          ],
+        });
+      },
+    });
+
+    const collidingPlugin = definePlugin({
+      id: 'second',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/shared/sub',
+          routes: [
+            {
+              method: 'GET',
+              pattern: '/ping',
+              handle: () => ({ status: 200, body: { owner: 'second' } }),
+            },
+          ],
+        });
+      },
+    });
+
+    const core = await startCore({ plugins: [firstPlugin] });
+    await expect(core.load(collidingPlugin)).rejects.toBeInstanceOf(
+      RouteValidationError,
+    );
+    expect(core.reef.has('second')).toBe(false);
+
+    const res = await fetch(`${core.url}/api/shared/ping`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ owner: 'first' });
+  });
+
+  it('supports live core.load()/core.unload(), immediate SSE teardown, and /api/plugins/events notifications', async () => {
+    const core = await startCore();
+
+    // Protect minimumServerPlugin against unload
+    await expect(core.unload('server')).rejects.toBeInstanceOf(
+      PluginProtectedError,
+    );
+
+    // Subscribe to /api/plugins/events
+    const eventsController = new AbortController();
+    const eventsRes = await fetch(`${core.url}/api/plugins/events`, {
+      signal: eventsController.signal,
+    });
+    expect(eventsRes.status).toBe(200);
+    const eventsReader = eventsRes.body!.getReader();
+    const decoder = new TextDecoder();
+
+    async function readNextDataEvent(): Promise<unknown> {
+      let buffer = '';
+      while (true) {
+        const { done, value } = await eventsReader.read();
+        if (done) throw new Error('Events stream ended unexpectedly');
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+        for (const frame of frames) {
+          const dataLine = frame
+            .split('\n')
+            .find((line) => line.startsWith('data: '));
+          if (dataLine) {
+            return JSON.parse(dataLine.slice(6)) as unknown;
+          }
+        }
+      }
+    }
+
+    let seenDataDir: string | undefined;
+    let sseClosed = false;
+    let activeWriter: HttpSseWriter | undefined;
+
+    const livePlugin = definePlugin({
+      id: 'live',
+      name: 'Live Plugin',
+      version: '1.0.0',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        seenDataDir = ctx.dataDir;
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/live',
+          routes: [
+            {
+              method: 'GET',
+              pattern: '/hello',
+              handle: () => ({ status: 200, body: { hello: 'world' } }),
+            },
+            {
+              method: 'GET',
+              pattern: '/stream',
+              handle() {
+                return {
+                  kind: 'sse',
+                  stream(writer) {
+                    activeWriter = writer;
+                    writer.send({ event: 'ready', data: { ok: true } });
+                    writer.onClose(() => {
+                      sseClosed = true;
+                    });
+                  },
+                };
+              },
+            },
+          ],
+        });
+      },
+    });
+
+    await core.load(livePlugin);
+    expect(seenDataDir).toBe(join(core.dataDir, 'plugins', 'live'));
+
+    const loadedEvent = PluginLifecycleEventDto.parse(
+      await readNextDataEvent(),
+    );
+    expect(loadedEvent.type).toBe('plugin.loaded');
+    if (loadedEvent.type === 'plugin.loaded') {
+      expect(loadedEvent.plugin.id).toBe('live');
+      expect(loadedEvent.plugin.basePaths).toEqual(['/api/live']);
+    }
+
+    const helloRes = await fetch(`${core.url}/api/live/hello`);
+    expect(helloRes.status).toBe(200);
+    expect(await helloRes.json()).toEqual({ hello: 'world' });
+
+    // Open plugin SSE stream
+    const pluginSseRes = await fetch(`${core.url}/api/live/stream`);
+    expect(pluginSseRes.status).toBe(200);
+    const pluginSseReader = pluginSseRes.body!.getReader();
+    const firstChunk = await pluginSseReader.read();
+    expect(firstChunk.done).toBe(false);
+    expect(activeWriter).toBeDefined();
+
+    // Unload plugin: active SSE stream must terminate immediately & route must return 404
+    await core.unload('live');
+    expect(sseClosed).toBe(true);
+
+    // Drain to EOF quickly
+    let eof = false;
+    while (true) {
+      const next = await pluginSseReader.read();
+      if (next.done) {
+        eof = true;
+        break;
+      }
+    }
+    expect(eof).toBe(true);
+
+    const unloadedEvent = PluginLifecycleEventDto.parse(
+      await readNextDataEvent(),
+    );
+    expect(unloadedEvent.type).toBe('plugin.unloaded');
+    if (unloadedEvent.type === 'plugin.unloaded') {
+      expect(unloadedEvent.pluginId).toBe('live');
+    }
+
+    const afterUnload = await fetch(`${core.url}/api/live/hello`);
+    expect(afterUnload.status).toBe(404);
+
+    eventsController.abort();
+    await eventsReader.cancel().catch(() => {});
+  });
+
+  it('aggregates reef.health() in /api/health and serves web bundles & SPA fallback', async () => {
+    const tempDir = await makeTempDir();
+    const webDir = join(tempDir, 'web');
+    const staticDir = join(tempDir, 'static');
+    await mkdir(webDir, { recursive: true });
+    await mkdir(staticDir, { recursive: true });
+
+    const jsFile = join(webDir, 'bundle.js');
+    const cssFile = join(webDir, 'bundle.css');
+    await writeFile(jsFile, 'export const loaded = true;\n');
+    await writeFile(cssFile, 'body { color: teal; }\n');
+    await writeFile(join(staticDir, 'index.html'), '<html>SPA</html>');
+    await writeFile(join(staticDir, 'app.js'), 'console.log("app");');
+
+    const uiPlugin = definePlugin({
+      id: 'ui-ext',
+      name: 'UI Extension',
+      version: '0.2.0',
+      contributesTo: [webBundleSlot, staticAssetSlot],
+      activate(ctx) {
+        ctx.inject(webBundleSlot, { entryFile: jsFile, cssFile });
+        ctx.inject(staticAssetSlot, { dir: staticDir, spaFallback: true });
+      },
+      health() {
+        return { status: 'degraded', message: 'warming cache' };
+      },
+    });
+
+    const badBundlePlugin = definePlugin({
+      id: 'bad-bundle',
+      contributesTo: [webBundleSlot],
+      activate(ctx) {
+        ctx.inject(webBundleSlot, {
+          entryFile: join(webDir, '..', 'escape.js'),
+        });
+      },
+    });
+
+    const core = await startCore({
+      dataDir: join(tempDir, 'data'),
+      plugins: [uiPlugin, badBundlePlugin],
+    });
+
+    // /api/health aggregates plugin health
+    const healthRes = await fetch(`${core.url}/api/health`);
+    expect(healthRes.status).toBe(200);
+    const health = HealthResponseDto.parse(await healthRes.json());
+    expect(health.ok).toBe(true);
+    expect(health.status).toBe('degraded');
+    expect(health.plugins['ui-ext']?.status).toBe('degraded');
+
+    // /api/plugins lists descriptors with web bundle URLs & monotonic revision
+    const pluginsRes = await fetch(`${core.url}/api/plugins`);
+    expect(pluginsRes.status).toBe(200);
+    const pluginList = PluginListResponseDto.parse(await pluginsRes.json());
+    const uiDescriptor = pluginList.plugins.find((p) => p.id === 'ui-ext');
+    expect(uiDescriptor?.web).toEqual({
+      jsUrl: '/api/plugins/ui-ext/web.js',
+      cssUrl: '/api/plugins/ui-ext/web.css',
+      revision: expect.any(Number),
+    });
+
+    // Web bundle JS & CSS serving
+    const jsRes = await fetch(`${core.url}/api/plugins/ui-ext/web.js`);
+    expect(jsRes.status).toBe(200);
+    expect(jsRes.headers.get('content-type')).toContain('text/javascript');
+    expect(await jsRes.text()).toContain('export const loaded = true;');
+
+    const cssRes = await fetch(`${core.url}/api/plugins/ui-ext/web.css`);
+    expect(cssRes.status).toBe(200);
+    expect(cssRes.headers.get('content-type')).toContain('text/css');
+    expect(await cssRes.text()).toContain('color: teal');
+
+    // Path traversal rejection on URL
+    const traversalUrl = await rawHttpRequest({
+      port: core.port,
+      path: '/api/plugins/%2e%2e/web.js',
+      headers: { host: `127.0.0.1:${core.port}` },
+    });
+    expect(traversalUrl.statusCode).toBe(400);
+
+    const traversalDotDot = await rawHttpRequest({
+      port: core.port,
+      path: '/api/plugins/ui-ext/../secret/web.js',
+      headers: { host: `127.0.0.1:${core.port}` },
+    });
+    expect(traversalDotDot.statusCode).toBe(400);
+
+    // Non-existent plugin bundle returns 404
+    const missingBundle = await fetch(`${core.url}/api/plugins/unknown/web.js`);
+    expect(missingBundle.status).toBe(404);
+
+    // Static asset serving & SPA fallback
+    const staticAsset = await fetch(`${core.url}/app.js`);
+    expect(staticAsset.status).toBe(200);
+    expect(await staticAsset.text()).toContain('console.log("app")');
+
+    const spaRoute = await fetch(`${core.url}/nested/client/route`);
+    expect(spaRoute.status).toBe(200);
+    expect(await spaRoute.text()).toBe('<html>SPA</html>');
+  });
+
+  it('rejects registered web bundle path containing traversal segments', async () => {
+    const tempDir = await makeTempDir();
+    const traversalPlugin = definePlugin({
+      id: 'trav',
+      contributesTo: [webBundleSlot],
+      activate(ctx) {
+        ctx.inject(webBundleSlot, {
+          entryFile: `${tempDir}/sub/../secret.js`,
+        });
+      },
+    });
+    const core = await startCore({
+      dataDir: join(tempDir, 'data'),
+      plugins: [traversalPlugin],
+    });
+
+    const res = await fetch(`${core.url}/api/plugins/trav/web.js`);
+    expect(res.status).toBe(400);
+  });
+
+  it('rolls back startup cleanly on bind error (EADDRINUSE)', async () => {
+    const first = await startCore();
+    let secondActivated = false;
+
+    const afterServerPlugin = definePlugin({
+      id: 'after',
+      activate() {
+        secondActivated = true;
+      },
+    });
+
+    await expect(
+      createOctoCore({
+        host: '127.0.0.1',
+        port: first.port,
+        dataDir: await makeTempDir(),
+        plugins: [afterServerPlugin],
+      }),
+    ).rejects.toThrow();
+
+    expect(secondActivated).toBe(false);
+  });
+});
