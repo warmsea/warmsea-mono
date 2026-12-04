@@ -9,6 +9,13 @@ const provider = new CopilotAgentProvider({ cwd: process.cwd() });
 const session = await provider.open({ branch: 'local', start: 'fresh' });
 ```
 
+## Reef plugin (`./plugin`)
+
+Import `copilotPlugin` and `copilotPluginConfigSchema` from `@warmsea/octo-agent-copilot/plugin` to register configured Copilot provider instances into `@warmsea/octo-agent-sdk/plugin`'s `agentProviderSlot` inside a `@warmsea/reef` container. The root `.` export remains Reef-free.
+
+- `copilotPlugin` (`id: 'agent-copilot'`): injects each configured instance (defaulting to `[{ id: 'copilot', label: 'GitHub Copilot' }]`) into `agentProviderSlot`, logs a warning and injects an unavailable entry if per-instance construction fails, and removes all injected providers on unload.
+- `copilotPluginConfigSchema`: Zod schema for `{ cwd?: string; instances?: Array<{ id: string; label?: string; cwd?: string; executable?: string }> }`.
+
 ## Identity and trust
 
 Run the Octo server as the OS user who signed in to Copilot CLI, with access to that user's profile and credential store. The child inherits the host environment. The CLI resolves its credentials normally: existing Copilot login, supported environment tokens or `gh` fallback. An environment token or configured alternative model provider can change the effective identity/service; this adapter does not enforce a particular account. Never accept the executable, cwd, environment, or CLI arguments directly from a web client. This is trusted native execution, not a sandbox. Do not launch it from an untrusted `PATH`.
