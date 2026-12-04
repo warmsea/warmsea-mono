@@ -448,7 +448,7 @@ export interface InputProps {
   readonly?: boolean;
 }
 export declare const Input: import('vue').DefineComponent<
-  InputProps, {}, {}, {}, {}, import('vue').ComponentOptionsMixin,
+  InputProps, { focus: () => void; element: HTMLInputElement | undefined }, {}, {}, {}, import('vue').ComponentOptionsMixin,
   import('vue').ComponentOptionsMixin,
   { 'update:modelValue': (value: string) => void }
 >;

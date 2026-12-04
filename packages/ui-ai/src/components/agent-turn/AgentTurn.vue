@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { computed, useSlots } from 'vue';
+import { hasRenderableSlotContent } from '../../utils/slots';
+
 export interface AgentTurnProps {
   streaming?: boolean;
   label?: string;
@@ -14,6 +17,10 @@ defineSlots<{
   header?(): unknown;
   footer?(): unknown;
 }>();
+
+const slots = useSlots();
+const hasHeader = computed(() => hasRenderableSlotContent(slots.header));
+const hasFooter = computed(() => hasRenderableSlotContent(slots.footer));
 </script>
 
 <template>
@@ -24,13 +31,13 @@ defineSlots<{
     :aria-busy="streaming ? 'true' : undefined"
     :data-streaming="streaming ? 'true' : undefined"
   >
-    <header v-if="$slots.header" class="wui-agent-turn__header">
+    <header v-if="hasHeader" class="wui-agent-turn__header">
       <slot name="header" />
     </header>
     <div class="wui-agent-turn__body">
       <slot />
     </div>
-    <footer v-if="$slots.footer" class="wui-agent-turn__footer">
+    <footer v-if="hasFooter" class="wui-agent-turn__footer">
       <slot name="footer" />
     </footer>
   </article>

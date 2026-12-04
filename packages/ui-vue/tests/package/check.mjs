@@ -293,6 +293,9 @@ type NoInputRevealProps = Extract<keyof InputProps, 'revealable' | 'showPassword
 const noInputRevealProps: NoInputRevealProps = true;
 declare const inputInstance: InstanceType<typeof Input>;
 inputInstance.$emit('update:modelValue', '');
+const focusInput: () => void = inputInstance.focus;
+focusInput();
+const inputElement: HTMLInputElement | undefined = inputInstance.element;
 // @ts-expect-error Input is explicitly controlled.
 const missingInputModel: InputProps = {};
 // @ts-expect-error Input values are strings, never null.
@@ -569,7 +572,7 @@ const publicContracts = {
   IconButton: [iconButtonComponent, iconButtonProps, iconButtonDefaultProps, iconButtonPublic, invalidIconButtonPublic, missingIconButtonLabel, invalidIconButtonVariant, invalidIconButtonSize, invalidIconButtonType, invalidIconButtonDisabled],
   Dialog: [dialogPublic, invalidDialogPublic, invalidDialog, invalidDialogState, updateDialog, dialogSlots, emptyDialogSlots, invalidDialogSlots],
   Heading: [headingPublic, invalidHeadingPublic, levels, missingLevel, invalidLevel, stringLevel, headingSize],
-  Input: [inputPublic, invalidInputPublic, inputTypes, noInputRevealProps, missingInputModel, nullInputModel, invalidInputType, invalidInputClear],
+  Input: [inputPublic, invalidInputPublic, inputTypes, noInputRevealProps, missingInputModel, nullInputModel, invalidInputType, invalidInputClear, focusInput, inputElement],
   Select: [selectPublic, invalidSelectPublic, selectedSelect, updateSelect, missingSelectOptions, missingSelectModel, invalidSelectValue, missingSelectLabel, invalidSelectOption, invalidSelectRequired, invalidSelectDisabled, invalidSelectRow, invalidSelectName, invalidSelectPrompt, invalidSelectUpdate],
   Text: [textPublic, invalidTextPublic, roots, weights, defaultText, invalidRoot, invalidTextSize, invalidWeight, numericWeight],
   Textarea: [textareaPublic, invalidTextareaPublic, invalidTextareaAppearance, invalidTextarea, missingTextarea, updateTextarea, focusTextarea],

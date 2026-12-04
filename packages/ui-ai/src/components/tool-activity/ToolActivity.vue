@@ -228,7 +228,7 @@ function toggle() {
   transition: transform 120ms ease;
 }
 
-[dir='rtl'] .wui-tool-activity__chevron {
+.wui-tool-activity__chevron:dir(rtl) {
   transform: scaleX(-1);
 }
 
