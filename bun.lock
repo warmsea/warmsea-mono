@@ -124,6 +124,19 @@
         "vue-tsc": "3.3.13",
       },
     },
+    "packages/reef": {
+      "name": "@warmsea/reef",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/node": "24.10.1",
+        "eslint": "10.12.0",
+        "prettier": "3.9.10",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.71.2",
+        "vitest": "5.0.4",
+        "zod": "4.6.7",
+      },
+    },
     "packages/ui-ai": {
       "name": "@warmsea/ui-ai",
       "version": "0.1.0",
@@ -697,6 +710,8 @@
     "@warmsea/octo-server": ["@warmsea/octo-server@workspace:packages/octo-server"],
 
     "@warmsea/octo-web": ["@warmsea/octo-web@workspace:packages/octo-web"],
+
+    "@warmsea/reef": ["@warmsea/reef@workspace:packages/reef"],
 
     "@warmsea/ui-ai": ["@warmsea/ui-ai@workspace:packages/ui-ai"],
 
