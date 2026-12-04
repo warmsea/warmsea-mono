@@ -16,13 +16,17 @@
     "./protocol": {
       "types": "./dist/protocol.d.ts",
       "import": "./dist/protocol.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
     }
   },
   "scripts": {
     "build": "node scripts/check-workspace.mjs build",
     "build:self": "node scripts/check-workspace.mjs build-self",
     "build:implementation": "tsc -p tsconfig.build.json",
-    "build:dependencies": "bun run --filter @warmsea/octo-agent-sdk build",
+    "build:dependencies": "bun run --filter @warmsea/reef --filter @warmsea/octo-agent-sdk --filter @warmsea/octo-core build",
     "typecheck": "node scripts/check-workspace.mjs typecheck",
     "typecheck:prepared": "node scripts/check-workspace.mjs typecheck",
     "typecheck:implementation": "tsc --noEmit",
@@ -45,6 +49,8 @@
   },
   "dependencies": {
     "@warmsea/octo-agent-sdk": "workspace:^",
+    "@warmsea/octo-core": "workspace:^",
+    "@warmsea/reef": "workspace:^",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -17,12 +17,13 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 
 ## Exports
 
-- `@warmsea/octo-chat` — server-side `chat` plugin (`createChatPlugin`, `ChatRuntime`, `ChatStorage`, host interfaces).
+- `@warmsea/octo-chat` — legacy server-side `chat` plugin (`createChatPlugin`, `ChatRuntime`, `ChatStorage`, host interfaces).
+- `@warmsea/octo-chat/server` — Reef plugin export (`chatServerPlugin`, `chatServerConfigSchema`, `ChatServerConfig`) requiring `agentRegistryService` and injecting `/api/chat/*` into `httpRouteSlot` (plus `dist/web/index.js` / `style.css` into `webBundleSlot` when built).
 - `@warmsea/octo-chat/protocol` — browser-safe Zod schemas, wire DTO types (`ConversationDto`, `MessageDto`, `TurnDto`, `ApprovalDto`, `ConversationSnapshotDto`, request DTOs), and SSE event contracts (`CHAT_SSE_EVENT_TYPES`, `ChatSseEvent`).
 
 ## Boundary
 
-Depends only on `@warmsea/octo-agent-sdk` and narrow host interfaces (`HostPlugin`, `PluginContext`, `HostProviderRegistry`). Does not import concrete provider adapters or HTTP servers.
+Depends on `@warmsea/reef`, `@warmsea/octo-core`, `@warmsea/octo-agent-sdk`, and `zod`. Does not import concrete provider adapters or HTTP server implementations. Keep `@warmsea/octo-chat/protocol` strictly browser-safe (zero `node:*` imports).
 
 ## Commands
 

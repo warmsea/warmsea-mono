@@ -22,7 +22,14 @@ async function inspect() {
     }
   }
   await walk(directory, '');
-  const required = ['index.js', 'index.d.ts', 'protocol.js', 'protocol.d.ts'];
+  const required = [
+    'index.js',
+    'index.d.ts',
+    'protocol.js',
+    'protocol.d.ts',
+    'server.js',
+    'server.d.ts',
+  ];
   return {
     inputs: hashRecords(inputs),
     outputs: hashRecords(outputs),
