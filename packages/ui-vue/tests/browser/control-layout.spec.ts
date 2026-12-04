@@ -33,32 +33,33 @@ async function expectTextFits(control: Locator) {
   expect(fits).toBe(true);
 }
 
-test('default controls request 20px lines with 5px padding and allow native font metrics', async ({
-  page,
-  browserName,
-}) => {
-  await page.goto(
-    '/iframe.html?id=wui-contract-controls--layout&viewMode=story',
-  );
-  const row = page.getByTestId('control-layout-row');
-  if (browserName === 'webkit') {
-    await refreshSelectMetrics(page, row.locator('select'));
-  }
-  const controls = row.locator('button, select');
-  await expect(controls).toHaveCount(2);
-  const bottoms = [];
-  for (const control of await controls.all()) {
-    const bounds = (await control.boundingBox())!;
-    await expectControlMetrics(control, 14);
-    bottoms.push(bounds.y + bounds.height);
-  }
-  expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
-  await expect(
-    page.getByText(
-      '16px body text, 14px controls, 20px lines and 5px control padding.',
-    ),
-  ).toHaveCSS('line-height', '20px');
-});
+test(
+  'default controls request 20px lines with 5px padding and allow native font metrics',
+  { tag: '@cross-browser' },
+  async ({ page, browserName }) => {
+    await page.goto(
+      '/iframe.html?id=wui-contract-controls--layout&viewMode=story',
+    );
+    const row = page.getByTestId('control-layout-row');
+    if (browserName === 'webkit') {
+      await refreshSelectMetrics(page, row.locator('select'));
+    }
+    const controls = row.locator('button, select');
+    await expect(controls).toHaveCount(2);
+    const bottoms = [];
+    for (const control of await controls.all()) {
+      const bounds = (await control.boundingBox())!;
+      await expectControlMetrics(control, 14);
+      bottoms.push(bounds.y + bounds.height);
+    }
+    expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
+    await expect(
+      page.getByText(
+        '16px body text, 14px controls, 20px lines and 5px control padding.',
+      ),
+    ).toHaveCSS('line-height', '20px');
+  },
+);
 
 test('scoped padding and line-height overrides retain larger controls locally', async ({
   page,
@@ -91,36 +92,34 @@ test('scoped padding and line-height overrides retain larger controls locally', 
   ).toBe(32);
 });
 
-test(
-  'body and control typography can be overridden independently',
-  { tag: '@chromium-only' },
-  async ({ page }) => {
-    await page.goto(
-      '/iframe.html?id=wui-contract-controls--layout&viewMode=story',
-    );
-    const bodyText = page.getByTestId('text-default');
-    await page.locator('main').evaluate((element) => {
-      element.style.setProperty('--wui-font-size', '1.5rem');
-    });
-    await expect(bodyText).toHaveCSS('font-size', '24px');
-    await expect(bodyText).toHaveCSS('line-height', '30px');
-    const row = page.getByTestId('control-layout-row');
-    const controls = row.locator('button, select');
-    for (const control of await controls.all()) {
-      await expect(control).toHaveCSS('font-size', '14px');
-      await expect(control).toHaveCSS('line-height', '20px');
-    }
-    await row.evaluate((element) => {
-      element.style.setProperty('--wui-font-size-control', '1.75rem');
-    });
-    for (const control of await controls.all()) {
-      await expect(control).toHaveCSS('font-size', '28px');
-      await expect(control).toHaveCSS('line-height', '40px');
-    }
-    await expect(bodyText).toHaveCSS('font-size', '24px');
-    await expect(page.getByTestId('counter')).toHaveCSS('font-size', '14px');
-  },
-);
+test('body and control typography can be overridden independently', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-controls--layout&viewMode=story',
+  );
+  const bodyText = page.getByTestId('text-default');
+  await page.locator('main').evaluate((element) => {
+    element.style.setProperty('--wui-font-size', '1.5rem');
+  });
+  await expect(bodyText).toHaveCSS('font-size', '24px');
+  await expect(bodyText).toHaveCSS('line-height', '30px');
+  const row = page.getByTestId('control-layout-row');
+  const controls = row.locator('button, select');
+  for (const control of await controls.all()) {
+    await expect(control).toHaveCSS('font-size', '14px');
+    await expect(control).toHaveCSS('line-height', '20px');
+  }
+  await row.evaluate((element) => {
+    element.style.setProperty('--wui-font-size-control', '1.75rem');
+  });
+  for (const control of await controls.all()) {
+    await expect(control).toHaveCSS('font-size', '28px');
+    await expect(control).toHaveCSS('line-height', '40px');
+  }
+  await expect(bodyText).toHaveCSS('font-size', '24px');
+  await expect(page.getByTestId('counter')).toHaveCSS('font-size', '14px');
+});
 
 test('controls grow with the root font size while retaining 5px padding', async ({
   page,

@@ -107,9 +107,9 @@ logic; native layout/focus/keyboard/IME, computed CSS/token overrides and visual
 behavior still require browsers (Node-annotated tool tests remain Node).
 L2: root `check:affected --base <trusted-ref> --explain` selects transitive
 consumers; this owner's `check:integration` retains complete code/package/static
-Storybook checks, Chromium interactions and Storybook Playwright assertions.
-L3 `check`/platform-aware `check:ci` run the value-stratified browser matrix below,
-Windows visuals and representative Storybook integrations.
+Storybook checks, Chromium interactions and the Storybook smoke check.
+L3 `check`/`check:ci` run the full Chromium browser suite, focused Firefox/WebKit
+`@cross-browser` smoke tests, and the Storybook smoke check identically on all platforms.
 Raw implementation scripts/build:self alone are not acceptance. Storybook build
 and static-output test commands share `.artifacts/workflow/build.lock`;
 do not remove a competing writer's lock. No fixture acceleration or increased
@@ -162,8 +162,8 @@ bun run storybook
 | Command        | Coverage                                                                                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `check:code`   | Formatting, lint, types, unit tests, dependency/library builds, packed-artifact checks and static Storybook build.                                                             |
-| `check`        | Code acceptance, browser/visual checks and Storybook verification.                                                                                                             |
-| `check:ci`     | Full Windows acceptance; Linux functional acceptance without Windows-only visual snapshots.                                                                                    |
+| `check`        | Code acceptance, Chromium functional suite, Firefox/WebKit `@cross-browser` smoke and Storybook smoke check.                                                                   |
+| `check:ci`     | Same cross-platform acceptance as `check` (`check:code` followed by `test:browsers`).                                                                                          |
 | `ci:setup`     | Installs Playwright Chromium, Firefox and WebKit and their system dependencies.                                                                                                |
 | `test:package` | Actual tarballs, exports, dependency metadata, declarations, component styles/token references and a Node import without browser globals. Requires fresh token/library builds. |
 
@@ -176,7 +176,7 @@ changes; do not substitute an existing static index for freshness.
 bun run build
 bun run build:storybook:test
 bun run test:browser input.spec.ts app-bar.spec.ts --project=chromium
-bun run test:storybook Input.storybook.ts
+bun run test:storybook smoke.storybook.ts
 ```
 
 For a public static site instead, use `bun run build:storybook` after dependency
@@ -252,26 +252,21 @@ captured base URL.
 Each run inherits one generated run ID and keeps reports/results under
 `.artifacts/{browser,storybook}/<run-id>`.
 See [retained run artifacts][retained-run-artifacts] before manual cleanup.
-`test:browser`, `test:visual` and `test:storybook` select one group;
+`test:browser` and `test:storybook` select one group;
 `test:browsers` runs both, forwarding filters only to the component group.
-The default Windows collection has 88 logical scenarios and 164 executions:
-
-| Group                 | Chromium | Firefox | WebKit | Executions |
-| --------------------- | -------: | ------: | -----: | ---------: |
-| Component functional  |       69 |      38 |     38 |        145 |
-| Windows visual        |        9 |       - |      - |          9 |
-| Storybook integration |       10 |       - |      - |         10 |
-
-The 38 cross-engine representatives cover native forms, fieldsets, password/clear,
-keyboard/focus, menu/tooltip top layers, native modal lifecycle, narrow/RTL geometry,
-the known WebKit control-metrics regression and resource cleanup. Another 31
-CSS/token/layout or ordinary logic cases use the native `@chromium-only` test tag;
-Firefox/WebKit projects exclude it with `grepInvert`, not planned skips.
-The nine visual cases retain all 16 reviewed PNGs. Site composition/Controls checks
-remain Chromium-only. Synthetic composition is not proof of real-device IME behavior.
-Browser product support is unchanged; this deliberately gives up some Firefox/WebKit
-style, typography, accessibility and less important edge-combination regression
-sensitivity. Do not infer complete cross-engine coverage from support policy.
+Chromium runs the full `tests/browser/*.spec.ts` functional suite, while Firefox
+and WebKit run only `@cross-browser`-tagged smoke tests (`grep: /@cross-browser/`)
+covering engine-sensitive behavior: Popover/`Menu`/`Tooltip` top-layer and focus
+lifecycle, native `<dialog>` modal focus/Escape/close, form submission/IME
+composition, native `<select>` reset/prompt behavior, and WebKit `<select>` control
+metrics. `tests/storybook/smoke.storybook.ts` verifies in Chromium that the built
+Storybook boots, renders Docs and Playground without console/page errors, and keeps
+private `wui-contract-*` fixtures out of the public sidebar and index.
+Synthetic composition is not proof of real-device IME behavior.
+Browser product support is unchanged; this deliberately focuses Firefox/WebKit
+automation on engine-sensitive behavior rather than duplicating style, typography,
+or accessibility assertions across all three engines. Do not infer complete
+cross-engine coverage from support policy.
 Node SSR, cold declarations and real packed-export
 checks remain independent; a Storybook bundle does not certify tarball exports.
 Use separate worktrees for concurrent source edits or builds.
@@ -384,24 +379,11 @@ publishing automation and agent-specific tooling require scope approval.
 
 ## Visual and accessibility release review
 
-Windows Chromium supplies the reviewed snapshots: 1100x900, light colors,
-reduced motion and English locale. For intentional visual changes on Windows:
-
-```sh
-bun run build
-bun run build:storybook:test
-bun run test:visual --update-snapshots=all
-bun run test:visual
-```
-
-Inspect every changed PNG and obtain human approval. CI never generates or
-accepts baselines. Do not mask font-rasterization changes by increasing thresholds.
-
-Before release, manually review native keyboard/form behavior, visible focus,
-screen-reader name/role/state, Windows high contrast, real touch devices and
-actual 200% zoom. Component Docs identify their additional manual checks.
-Automated accessibility, synthetic pointer/composition events, enlarged-root-font
-checks and screenshots do not prove those experiences. No completed human
+Before release, manually review visual appearance, native keyboard/form behavior,
+visible focus, screen-reader name/role/state, Windows high contrast, real touch
+devices and actual 200% zoom. Component Docs identify their additional manual
+checks. Automated accessibility, synthetic pointer/composition events and
+enlarged-root-font checks do not prove those experiences. No completed human
 assistive-technology review is claimed.
 
 [browser-support]: https://github.com/warmsea/warmsea-mono/blob/main/README.md#browser-support

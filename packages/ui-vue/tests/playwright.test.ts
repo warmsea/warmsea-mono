@@ -53,3 +53,19 @@ describe.each([
     expect(worker.use.baseURL).toBe(url);
   });
 });
+
+it('runs full suite on Chromium and @cross-browser smoke only on Firefox/WebKit without a visual project', async () => {
+  vi.stubEnv('WUI_VUE_URL', 'http://127.0.0.1:54321');
+  vi.stubEnv('WUI_VUE_RUN_ID', 'matrix');
+  const config = await load('playwright.config.ts');
+  expect(config.projects.map((p: { name: string }) => p.name)).toEqual([
+    'chromium',
+    'firefox',
+    'webkit',
+  ]);
+  const [chromium, firefox, webkit] = config.projects;
+  expect(chromium.grep).toBeUndefined();
+  expect(chromium.grepInvert).toBeUndefined();
+  expect(firefox.grep).toEqual(/@cross-browser/);
+  expect(webkit.grep).toEqual(/@cross-browser/);
+});

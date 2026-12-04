@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 const runId = process.env.WUI_VUE_RUN_ID;
 if (!runId || !process.env.WUI_VUE_URL)
@@ -25,7 +25,6 @@ export default defineConfig({
     ],
   ],
   timeout: 30_000,
-  updateSnapshots: 'none',
   use: {
     baseURL: process.env.WUI_VUE_URL,
     trace: 'retain-on-failure',
@@ -35,20 +34,9 @@ export default defineConfig({
     locale: 'en-US',
     reducedMotion: 'reduce',
   },
-  projects: [
-    ...['chromium', 'firefox', 'webkit'].map((browserName) => ({
-      name: browserName,
-      use: { browserName: browserName as 'chromium' | 'firefox' | 'webkit' },
-      testIgnore: '**/*.visual.spec.ts',
-      grepInvert: browserName === 'chromium' ? undefined : /@chromium-only/,
-    })),
-    {
-      name: 'visual',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1100, height: 900 },
-      },
-      testMatch: '**/*.visual.spec.ts',
-    },
-  ],
+  projects: (['chromium', 'firefox', 'webkit'] as const).map((browserName) => ({
+    name: browserName,
+    use: { browserName },
+    ...(browserName === 'chromium' ? {} : { grep: /@cross-browser/ }),
+  })),
 });

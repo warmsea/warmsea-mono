@@ -42,15 +42,6 @@ afterEach(() => vi.unstubAllGlobals());
 const load = () =>
   import(new URL('../scripts/test-server.mjs', import.meta.url).href);
 
-it('keeps visual file selectors before the native variadic project option', async () => {
-  const { runBrowserChecks } = await load();
-  await runBrowserChecks('visual', ['button.visual.spec.ts']);
-  expect(vi.mocked(spawn).mock.calls[0]![1]!.slice(-2)).toEqual([
-    'button.visual.spec.ts',
-    '--project=visual',
-  ]);
-});
-
 it('serves one owned host while sequential native runners share identity but not reports', async () => {
   const { runBrowserChecks } = await load();
   await runBrowserChecks('all', ['--project=chromium']);

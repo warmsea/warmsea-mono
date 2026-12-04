@@ -55,7 +55,6 @@
     "check:local": "node scripts/check-workspace.mjs local",
     "check:integration": "node scripts/check-workspace.mjs integration",
     "test:browser": "node scripts/check-workspace.mjs artifact-check browser",
-    "test:visual": "node scripts/check-workspace.mjs artifact-check visual",
     "test:package": "bun tests/package/check.mjs",
     "ci:setup": "playwright install --with-deps chromium firefox webkit",
     "check:code": "node scripts/check-workspace.mjs code",

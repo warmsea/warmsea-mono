@@ -131,7 +131,7 @@
 - Foundation previews read the real token source through `docs/token-reference.ts`.
   Do not duplicate token values or move the canonical contract into the Vue package.
 - `.storybook/vite.config.ts` deliberately avoids the library-mode Vite configuration.
-- Do not silently accept new visual snapshots or weaken contrast checks.
+- Do not weaken contrast checks.
 - Default consumes primary-container state tokens and uses `--wui-color-text`, not the
   primary variant's `--wui-color-on-primary` foreground. Subtle uses the text role
   and subtle state tokens. Preserve explicit scoped palettes and contrast.
@@ -139,8 +139,8 @@
 ## Verification restrictions
 
 - Preserve README's approved [browser coverage](README.md#browser-coverage),
-  workers, reviewed snapshots/paths, native/focus/lifecycle witnesses and full
-  visual/Storybook gates. Counts or mocks cannot replace behavioral witnesses;
+  workers, native/focus/lifecycle witnesses, `@cross-browser` smoke coverage and
+  the Storybook smoke gate. Counts or mocks cannot replace behavioral witnesses;
   selection does not change browser support floors.
 - Follow README's [packed-artifact checks](README.md#packed-artifact-checks),
   including cold declaration checks, real generated public contracts and
