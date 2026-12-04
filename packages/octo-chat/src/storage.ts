@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { ApprovalStatus, SessionState, TurnStatus } from './protocol.js';
 
-export type SessionState = 'unbound' | 'ready' | 'session_lost';
+export type { ApprovalStatus, SessionState, TurnStatus };
 
 export interface ConversationRecord {
   id: string;
@@ -27,9 +28,6 @@ export interface MessageRecord {
   createdAt: string;
 }
 
-export type TurnStatus =
-  'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
-
 export interface TurnRecord {
   id: string;
   conversationId: string;
@@ -43,8 +41,6 @@ export interface TurnRecord {
   updatedAt: string;
   completedAt: string | null;
 }
-
-export type ApprovalStatus = 'pending' | 'decided' | 'expired';
 
 export interface ApprovalRecord {
   id: string;

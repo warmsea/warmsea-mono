@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Official chat capability plugin for Octo.",
   "type": "module",
+  "sideEffects": false,
   "files": [
     "dist",
     "README.md"
@@ -11,6 +12,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "import": "./dist/protocol.js"
     }
   },
   "scripts": {
@@ -35,7 +40,8 @@
     "ci:setup": "node -e \"console.log('No external assets required.')\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "test:package": "bun tests/package.test.mjs"
   },
   "dependencies": {
     "@warmsea/octo-agent-sdk": "workspace:^",

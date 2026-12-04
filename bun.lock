@@ -100,6 +100,7 @@
       "name": "@warmsea/octo-web",
       "version": "0.1.0",
       "dependencies": {
+        "@warmsea/octo-chat": "workspace:^",
         "@warmsea/ui-ai": "workspace:^",
         "@warmsea/ui-tokens": "workspace:^",
         "@warmsea/ui-vue": "workspace:^",

@@ -1,37 +1,59 @@
 import { join } from 'node:path';
 import { ProviderError } from '@warmsea/octo-agent-sdk';
-import { z } from 'zod';
 import type {
   HostPlugin,
   HostSseResponse,
   PluginContext,
   PluginRoute,
 } from './host.js';
-import { ChatRuntime, type ChatRuntimeOptions } from './runtime.js';
+import {
+  createConversationRequestDtoSchema,
+  decideApprovalRequestDtoSchema,
+  submitTurnRequestDtoSchema,
+  updateConfigRequestDtoSchema,
+  type ConversationDto,
+  type ConversationSnapshotDto,
+} from './protocol.js';
+import {
+  ChatRuntime,
+  type ChatRuntimeOptions,
+  type ConversationSnapshot,
+} from './runtime.js';
 import {
   ChatStorage,
   DEFAULT_LIST_EVENTS_LIMIT,
   type ChatEventRecord,
+  type ConversationRecord,
 } from './storage.js';
 
-const createConversationSchema = z.object({
-  providerId: z.string().min(1),
-  title: z.string().max(120).optional(),
-});
+export function toConversationDto(record: ConversationRecord): ConversationDto {
+  return {
+    id: record.id,
+    providerId: record.providerId,
+    title: record.title,
+    sessionState: record.sessionState,
+    tipTurnId: record.tipTurnId,
+    resumeToken: record.resumeToken,
+    latestSeq: record.latestSeq,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+}
 
-const submitTurnSchema = z.object({
-  text: z.string().trim().min(1),
-  clientRequestId: z.string().min(1),
-});
-
-const decideApprovalSchema = z.object({
-  choice: z.string().min(1),
-});
-
-const setConfigOptionSchema = z.object({
-  optionId: z.string().min(1),
-  value: z.string().min(1),
-});
+function toConversationSnapshotDto(
+  snapshot: ConversationSnapshot,
+): ConversationSnapshotDto {
+  return {
+    conversation: toConversationDto(snapshot.conversation),
+    messages: snapshot.messages,
+    activeTurn: snapshot.activeTurn,
+    pendingApprovals: snapshot.pendingApprovals,
+    latestSeq: snapshot.latestSeq,
+    streamingText: snapshot.streamingText,
+    toolStatuses: snapshot.toolStatuses,
+    configOptions: snapshot.configOptions,
+  };
+}
 
 function parseAfterSeq(
   lastEventIdHeader: string | undefined,
@@ -44,11 +66,32 @@ function parseAfterSeq(
   return parsed;
 }
 
+function sanitizeSseEvent(event: ChatEventRecord): ChatEventRecord {
+  if (
+    event.type === 'conversation.updated' &&
+    event.payload.conversation &&
+    typeof event.payload.conversation === 'object' &&
+    'providerBindingJson' in event.payload.conversation
+  ) {
+    return {
+      ...event,
+      payload: {
+        ...event.payload,
+        conversation: toConversationDto(
+          event.payload.conversation as ConversationRecord,
+        ),
+      },
+    };
+  }
+  return event;
+}
+
 function toSseEvent(event: ChatEventRecord) {
+  const sanitized = sanitizeSseEvent(event);
   return {
-    ...(event.type === 'turn.delta' ? {} : { id: String(event.seq) }),
-    event: event.type,
-    data: event,
+    ...(sanitized.type === 'turn.delta' ? {} : { id: String(sanitized.seq) }),
+    event: sanitized.type,
+    data: sanitized,
   };
 }
 
@@ -86,7 +129,9 @@ export function createChatPlugin(
       handle() {
         return {
           status: 200,
-          body: { conversations: runtime.listConversations() },
+          body: {
+            conversations: runtime.listConversations().map(toConversationDto),
+          },
         };
       },
     },
@@ -103,7 +148,7 @@ export function createChatPlugin(
             body: { error: 'invalid_json', message: 'Invalid JSON body.' },
           };
         }
-        const parsed = createConversationSchema.safeParse(raw);
+        const parsed = createConversationRequestDtoSchema.safeParse(raw);
         if (!parsed.success) {
           return {
             status: 400,
@@ -141,7 +186,7 @@ export function createChatPlugin(
         return {
           status: 201,
           body: {
-            conversation: snapshot?.conversation ?? created,
+            conversation: toConversationDto(snapshot?.conversation ?? created),
             configOptions: snapshot?.configOptions ?? [],
           },
         };
@@ -158,7 +203,7 @@ export function createChatPlugin(
             body: { error: 'not_found', message: 'Conversation not found.' },
           };
         }
-        return { status: 200, body: snapshot };
+        return { status: 200, body: toConversationSnapshotDto(snapshot) };
       },
     },
     {
@@ -174,7 +219,7 @@ export function createChatPlugin(
             body: { error: 'invalid_json', message: 'Invalid JSON body.' },
           };
         }
-        const parsed = setConfigOptionSchema.safeParse(raw);
+        const parsed = updateConfigRequestDtoSchema.safeParse(raw);
         if (!parsed.success) {
           return {
             status: 400,
@@ -271,7 +316,7 @@ export function createChatPlugin(
             body: { error: 'invalid_json', message: 'Invalid JSON body.' },
           };
         }
-        const parsed = submitTurnSchema.safeParse(raw);
+        const parsed = submitTurnRequestDtoSchema.safeParse(raw);
         if (!parsed.success) {
           return {
             status: 400,
@@ -371,7 +416,7 @@ export function createChatPlugin(
             body: { error: 'invalid_json', message: 'Invalid JSON body.' },
           };
         }
-        const parsed = decideApprovalSchema.safeParse(raw);
+        const parsed = decideApprovalRequestDtoSchema.safeParse(raw);
         if (!parsed.success) {
           return {
             status: 400,
@@ -493,7 +538,7 @@ export function createChatPlugin(
                   conversationId,
                   seq: snapshot.latestSeq,
                   type: 'conversation.snapshot',
-                  payload: { snapshot },
+                  payload: { snapshot: toConversationSnapshotDto(snapshot) },
                   createdAt: new Date().toISOString(),
                 };
                 lastSentSeq = snapshot.latestSeq;

@@ -3,15 +3,33 @@ import { describe, expect, it, vi } from 'vitest';
 import App from '../src/App.vue';
 import type {
   ChatApiClient,
-  ChatEventEnvelope,
-  ConversationRecord,
-  ConversationSnapshot,
-  ProviderDescriptor,
-  SessionConfigOption,
+  ChatSseEvent,
+  ConversationDto,
+  ConversationSnapshotDto,
+  ProviderDescriptorDto,
+  SessionConfigOptionDto,
   SubmitTurnResponse,
+  TurnDto,
 } from '../src/api/client.js';
 
-const DEFAULT_CONFIG_OPTIONS: SessionConfigOption[] = [
+function makeTurn(
+  overrides: Partial<TurnDto> & Pick<TurnDto, 'id' | 'status'>,
+): TurnDto {
+  return {
+    conversationId: 'c-1',
+    clientRequestId: 'req-1',
+    userMessageId: 'm-1',
+    assistantMessageId: null,
+    failureCode: null,
+    failureMessage: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    completedAt: null,
+    ...overrides,
+  };
+}
+
+const DEFAULT_CONFIG_OPTIONS: SessionConfigOptionDto[] = [
   {
     id: 'model',
     category: 'model',
@@ -36,16 +54,16 @@ const DEFAULT_CONFIG_OPTIONS: SessionConfigOption[] = [
 ];
 
 function makeStubClient(options?: {
-  configOptions?: SessionConfigOption[];
-  providers?: ProviderDescriptor[];
-  conversations?: ConversationRecord[];
+  configOptions?: SessionConfigOptionDto[];
+  providers?: ProviderDescriptorDto[];
+  conversations?: ConversationDto[];
 }) {
-  let onEvent: ((ev: ChatEventEnvelope) => void) | undefined;
+  let onEvent: ((ev: ChatSseEvent) => void) | undefined;
   let onError: (() => void) | undefined;
   let onOpen: (() => void) | undefined;
   let resolveSubmit: ((val: SubmitTurnResponse) => void) | undefined;
   const initialConfig = options?.configOptions ?? [];
-  const initialProviders: ProviderDescriptor[] = options?.providers ?? [
+  const initialProviders: ProviderDescriptorDto[] = options?.providers ?? [
     {
       id: 'copilot',
       label: 'GitHub Copilot',
@@ -58,7 +76,7 @@ function makeStubClient(options?: {
       available: true,
     },
   ];
-  const initialConversations: ConversationRecord[] = options?.conversations ?? [
+  const initialConversations: ConversationDto[] = options?.conversations ?? [
     {
       id: 'c-1',
       providerId: 'copilot',
@@ -107,6 +125,8 @@ function makeStubClient(options?: {
         activeTurn: null,
         pendingApprovals: [],
         latestSeq: 0,
+        streamingText: '',
+        toolStatuses: [],
         configOptions: initialConfig,
       };
     }),
@@ -151,7 +171,7 @@ function makeStubClient(options?: {
 
   return {
     client,
-    emitEvent(ev: ChatEventEnvelope) {
+    emitEvent(ev: ChatSseEvent) {
       onEvent?.(ev);
     },
     emitError() {
@@ -162,9 +182,11 @@ function makeStubClient(options?: {
     },
     resolveSubmit(text: string) {
       resolveSubmit?.({
-        turn: { id: 't-1', status: 'queued' },
+        turn: makeTurn({ id: 't-1', status: 'queued' }),
         userMessage: {
           id: 'm-1',
+          conversationId: 'c-1',
+          turnId: 't-1',
           role: 'user',
           text,
           createdAt: '2026-01-01T00:00:00Z',
@@ -246,7 +268,7 @@ describe('App.vue', () => {
       conversationId: 'c-1',
       seq: 1,
       type: 'turn.started',
-      payload: { turn: { id: 't-1', status: 'running' } },
+      payload: { turn: makeTurn({ id: 't-1', status: 'running' }) },
       createdAt: '2026-01-01T00:00:00Z',
     });
     stub.emitEvent({
@@ -323,6 +345,8 @@ describe('App.vue', () => {
       payload: {
         message: {
           id: 'm-user',
+          conversationId: 'c-1',
+          turnId: 't-1',
           role: 'user',
           text: 'Explain **markdown**',
           createdAt: '2026-01-01T00:00:00Z',
@@ -341,7 +365,7 @@ describe('App.vue', () => {
       conversationId: 'c-1',
       seq: 2,
       type: 'turn.started',
-      payload: { turn: { id: 't-1', status: 'running' } },
+      payload: { turn: makeTurn({ id: 't-1', status: 'running' }) },
       createdAt: '2026-01-01T00:00:00Z',
     });
     stub.emitEvent({
@@ -390,9 +414,11 @@ describe('App.vue', () => {
       seq: 5,
       type: 'turn.completed',
       payload: {
-        turn: { id: 't-1', status: 'completed' },
+        turn: makeTurn({ id: 't-1', status: 'completed' }),
         assistantMessage: {
           id: 'm-assistant',
+          conversationId: 'c-1',
+          turnId: 't-1',
           role: 'assistant',
           text: 'Here is **bold** text.',
           createdAt: '2026-01-01T00:00:01Z',
@@ -422,7 +448,7 @@ describe('App.vue', () => {
       conversationId: 'c-1',
       seq: 1,
       type: 'turn.started',
-      payload: { turn: { id: 't-1', status: 'running' } },
+      payload: { turn: makeTurn({ id: 't-1', status: 'running' }) },
       createdAt: '2026-01-01T00:00:00Z',
     });
     stub.emitEvent({
@@ -440,12 +466,12 @@ describe('App.vue', () => {
       seq: 3,
       type: 'turn.failed',
       payload: {
-        turn: {
+        turn: makeTurn({
           id: 't-1',
           status: 'failed',
           failureCode: 'auth_required',
           failureMessage: 'Please sign in first.',
-        },
+        }),
       },
       createdAt: '2026-01-01T00:00:00Z',
     });
@@ -480,7 +506,7 @@ describe('App.vue', () => {
         conversationId: 'c-1',
         seq: 1,
         type: 'turn.started',
-        payload: { turn: { id: 't-1', status: 'running' } },
+        payload: { turn: makeTurn({ id: 't-1', status: 'running' }) },
         createdAt: '2026-01-01T00:00:00Z',
       });
       await flushPromises();
@@ -518,7 +544,7 @@ describe('App.vue', () => {
     const wrapper = mount(App, { props: { apiClient: stub.client } });
     await flushPromises();
 
-    const updatedOptions: SessionConfigOption[] = [
+    const updatedOptions: SessionConfigOptionDto[] = [
       {
         ...DEFAULT_CONFIG_OPTIONS[0],
         currentValue: 'claude-sonnet-4',
@@ -593,7 +619,7 @@ describe('App.vue', () => {
   });
 
   it('prevents conversation-switching races, aborts stale fetches, avoids EventSource leaks, and ignores foreign events', async () => {
-    const convs: ConversationRecord[] = [
+    const convs: ConversationDto[] = [
       {
         id: 'c-1',
         providerId: 'copilot',
@@ -631,7 +657,7 @@ describe('App.vue', () => {
 
     const stub = makeStubClient({ conversations: convs });
     let activeSubscriptions = 0;
-    const handlers = new Map<string, (ev: ChatEventEnvelope) => void>();
+    const handlers = new Map<string, (ev: ChatSseEvent) => void>();
 
     vi.mocked(stub.client.subscribeEvents).mockImplementation(
       (convId, _afterSeq, handler) => {
@@ -644,14 +670,14 @@ describe('App.vue', () => {
       },
     );
 
-    let resolveC2: ((snap: ConversationSnapshot) => void) | undefined;
+    let resolveC2: ((snap: ConversationSnapshotDto) => void) | undefined;
     let c2Signal: AbortSignal | undefined;
 
     vi.mocked(stub.client.getConversation).mockImplementation(
       (id: string, opts?: { signal?: AbortSignal }) => {
         if (id === 'c-2') {
           c2Signal = opts?.signal;
-          return new Promise<ConversationSnapshot>((resolve) => {
+          return new Promise<ConversationSnapshotDto>((resolve) => {
             resolveC2 = resolve;
           });
         }
@@ -661,6 +687,8 @@ describe('App.vue', () => {
           messages: [
             {
               id: `m-${id}`,
+              conversationId: id,
+              turnId: null,
               role: 'assistant',
               text: `Message from ${conv.title}`,
               createdAt: '2026-01-01T00:00:00Z',
@@ -669,6 +697,9 @@ describe('App.vue', () => {
           activeTurn: null,
           pendingApprovals: [],
           latestSeq: 1,
+          streamingText: '',
+          toolStatuses: [],
+          configOptions: [],
         });
       },
     );
@@ -695,6 +726,8 @@ describe('App.vue', () => {
       messages: [
         {
           id: 'm-c-2-stale',
+          conversationId: 'c-2',
+          turnId: null,
           role: 'assistant',
           text: 'Stale Chat Two message',
           createdAt: '2026-01-01T00:00:00Z',
@@ -703,6 +736,9 @@ describe('App.vue', () => {
       activeTurn: null,
       pendingApprovals: [],
       latestSeq: 1,
+      streamingText: '',
+      toolStatuses: [],
+      configOptions: [],
     });
     await flushPromises();
 
@@ -718,6 +754,8 @@ describe('App.vue', () => {
       payload: {
         message: {
           id: 'm-foreign',
+          conversationId: 'c-2',
+          turnId: null,
           role: 'assistant',
           text: 'Foreign conversation message',
           createdAt: '2026-01-01T00:00:02Z',
@@ -847,5 +885,56 @@ describe('App.vue', () => {
     await deleteBtn.trigger('click');
     await flushPromises();
     expect(stub.client.deleteConversation).toHaveBeenCalledWith('c-1');
+  });
+
+  it('hydrates full state when receiving a conversation.snapshot SSE event', async () => {
+    const stub = makeStubClient();
+    const wrapper = mount(App, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    stub.emitEvent({
+      conversationId: 'c-1',
+      seq: 10,
+      type: 'conversation.snapshot',
+      payload: {
+        snapshot: {
+          conversation: {
+            id: 'c-1',
+            providerId: 'copilot',
+            title: 'Recovered title',
+            sessionState: 'ready',
+            tipTurnId: 't-10',
+            resumeToken: null,
+            latestSeq: 10,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:10Z',
+          },
+          messages: [
+            {
+              id: 'm-snap-1',
+              conversationId: 'c-1',
+              turnId: 't-10',
+              role: 'assistant',
+              text: 'Recovered snapshot message',
+              createdAt: '2026-01-01T00:00:09Z',
+            },
+          ],
+          activeTurn: null,
+          pendingApprovals: [],
+          latestSeq: 10,
+          streamingText: '',
+          toolStatuses: [],
+          configOptions: DEFAULT_CONFIG_OPTIONS,
+        },
+      },
+      createdAt: '2026-01-01T00:00:10Z',
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.octo-conv-title').text()).toBe('Recovered title');
+    expect(wrapper.text()).toContain('Recovered snapshot message');
+    expect(wrapper.find('.wui-chat-input__config > button').text()).toContain(
+      'GPT-5 · Medium',
+    );
   });
 });
