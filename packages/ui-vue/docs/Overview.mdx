@@ -52,42 +52,62 @@ guidance, examples, and verification commands.
 
 - **Getting started:** setup, package boundaries, and public imports.
 - **Foundations:** the actual token values and how consumer overrides work.
+- **Components / AppBar:** Docs, fixed Demos, and an interactive
+  Playground demonstrating native fragment navigation.
 - **Components / Button / Docs:** purpose, API, usage, and accessibility.
 - **Components / Button / Demos:** a separate page combining all fixed
   comparisons: variants, states, and types, without addon panels.
 - **Components / Button / Playground:** one interactive example with Controls.
+- **Components / Dialog:** Docs, fixed Demos, and Playground for controlled
+  native modals with focus containment and restoration.
+- **Components / Heading:** Docs, Demos, and Playground for native heading
+  semantics and typography ranks.
 - **Components / IconButton:** Docs, fixed Demos, and Playground for circular
   icon-only native buttons across variants, sizes, and form types.
-- **Components / Heading and Text:** each has Docs, Demos, and Playground
-  for its native semantics and typography options.
-- **Components / AppBar:** Docs, fixed Demos, and an interactive
-  Playground demonstrating native fragment navigation.
+- **Components / Input:** Docs, fixed Demos, and Playground for controlled
+  single-line text fields, descriptions, and opt-in clear buttons.
 - **Components / Menu:** Docs, fixed Demos, and Playground for labelled action
   popups, `#trigger` scoped slots, submenus, checked radio items, and keyboard
   navigation.
-- **Components / Dialog:** Docs, fixed Demos, and Playground for controlled
-  native modals with focus containment and restoration.
-- **Components / Tooltip:** Docs, fixed Demos, and Playground for immediate
-  hover/focus hints, logical placement, and supplementary descriptions.
-- **Components / Input:** Docs, fixed Demos, and Playground for controlled
-  single-line text fields, descriptions, and opt-in clear buttons.
-- **Components / Textarea:** Docs, fixed Demos, and Playground for controlled
-  multiline fields, `autoResize`, and `appearance="embedded"`.
 - **Components / Select:** Docs, fixed Demos, and Playground for a native picker,
   disabled options, native forms and parent-owned reset.
+- **Components / Text:** Docs, Demos, and Playground for native paragraph and
+  inline typography options.
+- **Components / Textarea:** Docs, fixed Demos, and Playground for controlled
+  multiline fields, `autoResize`, and `appearance="embedded"`.
+- **Components / Tooltip:** Docs, fixed Demos, and Playground for immediate
+  hover/focus hints, logical placement, and supplementary descriptions.
 
 ## MVP boundaries
+
+AppBar supports a compact icon-only rail with accessible labels, Tooltip
+hints, a required decorative icon slot, and bottom destinations. It does not
+render badges, integrate with a router, or handle commands.
+The consumer owns layout and derives current state from its location.
+
+Button has `primary`, `default`, `outlined` and `subtle` appearances, `medium`
+(default) and `small` sizes, a disabled state, and `button`/`submit`/`reset`
+types. IconButton provides a circular icon-only native button with a required
+`label` (`aria-label`), the same four appearances (`subtle` default) and two
+sizes, without a built-in tooltip.
+
+Dialog renders a controlled native `<dialog>` modal with a required `title`,
+default content and `#footer` slots, Escape dismissal, and focus restoration.
+
+Heading requires a level from 1 to 6; size follows rank. Text supports
+paragraph/inline roots and regular/semibold weights. Body text is 1rem, medium
+control text is 0.875rem, and small control text is 0.75rem, each with its own
+line-height role. Text has no size prop. Both typography components have zero
+margins.
 
 Input provides controlled native text editing, optional labels/help/errors,
 `medium` (default) and `small` sizes, and an opt-in clear button. Password
 inputs stay masked; there are no slots. See Components / Input.
 
-Textarea provides controlled string-only multiline native editing with optional
-labels, help/error text, `errorRole`, `autoResize` (bounded via
-`--wui-textarea-min-block-size` and `--wui-textarea-max-block-size`), and
-`appearance` (`default` or `embedded`). Embedded fields stay borderless and
-transparent in all states, including hover, focus, disabled, and invalid, so
-consumers own the outer surface and any container-level error border.
+Menu renders a labelled action popup over the native popover layer with a
+required `#trigger` scoped slot (`{ triggerProps, opened }`), optional submenus
+(`children`, `value`), checked radio items (`checked`), `description` text,
+keyboard navigation, and consumer-owned selection.
 
 Select uses one native select with flat string options, a string/null model, and
 `medium` (default) and `small` sizes. Null displays a disabled prompt; the parent
@@ -96,28 +116,12 @@ native. Unknown values show the prompt without changing the model. The browser
 manages the picker and keyboard behavior; no custom popup, search, multiple
 selection or optgroups.
 
-Button has `primary`, `default`, `outlined` and `subtle` appearances, `medium`
-(default) and `small` sizes, a disabled state, and `button`/`submit`/`reset`
-types. IconButton provides a circular icon-only native button with a required
-`label` (`aria-label`), the same four appearances (`subtle` default) and two
-sizes, without a built-in tooltip. Heading requires a level from 1 to 6; size
-follows rank. Text supports paragraph/inline roots and regular/semibold weights.
-Body text is 1rem, medium control text is 0.875rem, and small control text is
-0.75rem, each with its own line-height role. Text has no size prop. Both
-typography components have zero margins.
-
-Dialog renders a controlled native `<dialog>` modal with a required `title`,
-default content and `#footer` slots, Escape dismissal, and focus restoration.
-
-Menu renders a labelled action popup over the native popover layer with a
-required `#trigger` scoped slot (`{ triggerProps, opened }`), optional submenus
-(`children`, `value`), checked radio items (`checked`), `description` text,
-keyboard navigation, and consumer-owned selection.
-
-AppBar supports a compact icon-only rail with accessible labels, Tooltip
-hints, a required decorative icon slot, and bottom destinations. It does not
-render badges, integrate with a router, or handle commands.
-The consumer owns layout and derives current state from its location.
+Textarea provides controlled string-only multiline native editing with optional
+labels, help/error text, `errorRole`, `autoResize` (bounded via
+`--wui-textarea-min-block-size` and `--wui-textarea-max-block-size`), and
+`appearance` (`default` or `embedded`). Embedded fields stay borderless and
+transparent in all states, including hover, focus, disabled, and invalid, so
+consumers own the outer surface and any container-level error border.
 
 Tooltip opens immediately on hover/keyboard focus, dismisses with Escape, and
 uses the browser's native popover layer without a positioning dependency.

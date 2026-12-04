@@ -10,6 +10,7 @@ const meta = {
   title: 'Components/Menu',
   id: 'warmsea-menu',
   component: Menu,
+  parameters: { layout: 'padded' },
   args: {
     label: 'Conversation actions',
     disabled: false,
@@ -41,19 +42,6 @@ const meta = {
 } satisfies Meta<typeof Menu>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Playground: Story = {
-  render: (args) => ({
-    components: { Menu, Button },
-    setup() {
-      return { args };
-    },
-    template: `<Menu v-bind="args">
-      <template #trigger="{ triggerProps }">
-        <Button variant="subtle" v-bind="triggerProps">{{ args.label }}</Button>
-      </template>
-    </Menu>`,
-  }),
-};
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -63,9 +51,12 @@ export const Demos: Story = {
   render: () => ({
     components: { Menu, Button, IconButton, Text, Heading },
     setup() {
-      const selectedAction = ref('None');
-      const selectedModel = ref('sonnet');
-      const selectedEffort = ref('medium');
+      const triggersSelectedAction = ref('None');
+      const checkedSelectedModel = ref('sonnet');
+      const checkedSelectedAction = ref('None');
+      const submenuSelectedModel = ref('sonnet');
+      const submenuSelectedEffort = ref('medium');
+      const submenuSelectedAction = ref('None');
       const basicItems: MenuItem[] = [
         { id: 'rename', label: 'Rename' },
         { id: 'archive', label: 'Archive' },
@@ -81,55 +72,58 @@ export const Demos: Story = {
         medium: 'Medium',
         high: 'High',
       };
-      const checkedItems = computed<MenuItem[]>(() => [
+      const buildModelItems = (selected: string): MenuItem[] => [
         {
           id: 'sonnet',
           label: 'Sonnet',
           description: 'Balanced speed and reasoning for everyday work',
-          checked: selectedModel.value === 'sonnet',
+          checked: selected === 'sonnet',
         },
         {
           id: 'opus',
           label: 'Opus',
           description: 'Deep reasoning for complex multi-step tasks',
-          checked: selectedModel.value === 'opus',
+          checked: selected === 'opus',
         },
         {
           id: 'haiku',
           label: 'Haiku',
           description: 'Fast responses for lightweight edits',
-          checked: selectedModel.value === 'haiku',
+          checked: selected === 'haiku',
         },
-      ]);
+      ];
+      const checkedItems = computed<MenuItem[]>(() =>
+        buildModelItems(checkedSelectedModel.value),
+      );
       const settingsItems = computed<MenuItem[]>(() => [
         {
           id: 'model',
           label: 'Model',
-          value: modelLabels[selectedModel.value],
-          children: checkedItems.value,
+          value: modelLabels[submenuSelectedModel.value],
+          children: buildModelItems(submenuSelectedModel.value),
         },
         {
           id: 'effort',
           label: 'Thinking effort',
-          value: effortLabels[selectedEffort.value],
+          value: effortLabels[submenuSelectedEffort.value],
           children: [
             {
               id: 'low',
               label: 'Low',
               description: 'Quick replies with minimal reasoning',
-              checked: selectedEffort.value === 'low',
+              checked: submenuSelectedEffort.value === 'low',
             },
             {
               id: 'medium',
               label: 'Medium',
               description: 'Standard reasoning depth',
-              checked: selectedEffort.value === 'medium',
+              checked: submenuSelectedEffort.value === 'medium',
             },
             {
               id: 'high',
               label: 'High',
               description: 'Extended reasoning for harder problems',
-              checked: selectedEffort.value === 'high',
+              checked: submenuSelectedEffort.value === 'high',
             },
           ],
         },
@@ -141,21 +135,23 @@ export const Demos: Story = {
         { id: 'export', label: 'Export transcript', disabled: true },
       ]);
       function selectSetting(item: MenuItem) {
-        if (item.id in modelLabels) selectedModel.value = item.id;
-        else if (item.id in effortLabels) selectedEffort.value = item.id;
-        selectedAction.value = item.label;
+        if (item.id in modelLabels) submenuSelectedModel.value = item.id;
+        else if (item.id in effortLabels) submenuSelectedEffort.value = item.id;
+        submenuSelectedAction.value = item.label;
       }
       return {
         basicItems,
-        selectedAction,
-        selectedModel,
+        triggersSelectedAction,
+        checkedSelectedModel,
+        checkedSelectedAction,
+        submenuSelectedAction,
         modelLabels,
         checkedItems,
         settingsItems,
         selectSetting,
       };
     },
-    template: `<main style="display:flex;flex-direction:column;gap:1.5rem">
+    template: `<main class="wui-story wui-story-demos">
       <Heading :level="1">Menu demos</Heading>
       <section style="display:flex;flex-direction:column;gap:0.5rem">
         <Heading :level="2">Triggers</Heading>
@@ -163,7 +159,7 @@ export const Demos: Story = {
           <Menu
             label="Subtle button menu"
             :items="basicItems"
-            @select="selectedAction=$event.label"
+            @select="triggersSelectedAction=$event.label"
           >
             <template #trigger="{ triggerProps }">
               <Button variant="subtle" v-bind="triggerProps">Subtle button</Button>
@@ -172,7 +168,7 @@ export const Demos: Story = {
           <Menu
             label="Outlined small button menu"
             :items="basicItems"
-            @select="selectedAction=$event.label"
+            @select="triggersSelectedAction=$event.label"
           >
             <template #trigger="{ triggerProps }">
               <Button variant="outlined" size="small" v-bind="triggerProps">Small outlined</Button>
@@ -181,7 +177,7 @@ export const Demos: Story = {
           <Menu
             label="More conversation actions"
             :items="basicItems"
-            @select="selectedAction=$event.label"
+            @select="triggersSelectedAction=$event.label"
           >
             <template #trigger="{ triggerProps }">
               <IconButton label="More conversation actions" v-bind="triggerProps">
@@ -194,6 +190,7 @@ export const Demos: Story = {
             </template>
           </Menu>
         </div>
+        <Text>Selected: {{ triggersSelectedAction }}</Text>
       </section>
       <section style="display:flex;flex-direction:column;gap:0.5rem">
         <Heading :level="2">Checked items and descriptions</Heading>
@@ -201,13 +198,14 @@ export const Demos: Story = {
           <Menu
             label="Select model"
             :items="checkedItems"
-            @select="selectedModel=$event.id; selectedAction=$event.label"
+            @select="checkedSelectedModel=$event.id; checkedSelectedAction=$event.label"
           >
             <template #trigger="{ triggerProps }">
-              <Button variant="subtle" v-bind="triggerProps">Model: {{ modelLabels[selectedModel] }}</Button>
+              <Button variant="subtle" v-bind="triggerProps">Model: {{ modelLabels[checkedSelectedModel] }}</Button>
             </template>
           </Menu>
         </div>
+        <Text>Selected: {{ checkedSelectedAction }}</Text>
       </section>
       <section style="display:flex;flex-direction:column;gap:0.5rem">
         <Heading :level="2">Submenus with value hints</Heading>
@@ -222,8 +220,21 @@ export const Demos: Story = {
             </template>
           </Menu>
         </div>
+        <Text>Selected: {{ submenuSelectedAction }}</Text>
       </section>
-      <Text>Selected: {{ selectedAction }}</Text>
     </main>`,
+  }),
+};
+export const Playground: Story = {
+  render: (args) => ({
+    components: { Menu, Button },
+    setup() {
+      return { args };
+    },
+    template: `<Menu v-bind="args">
+      <template #trigger="{ triggerProps }">
+        <Button variant="subtle" v-bind="triggerProps">{{ args.label }}</Button>
+      </template>
+    </Menu>`,
   }),
 };

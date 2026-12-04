@@ -42,24 +42,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {
-  render: (args) => ({
-    components: { Tooltip, Button },
-    setup: () => ({ args }),
-    template: `
-      <main class="wui-story">
-        <h1>Tooltip playground</h1>
-        <p>Hover or keyboard-focus the button. Escape dismisses the hint; there is no opening delay, animation, or click toggle.</p>
-        <Tooltip :text="args.text" :placement="args.placement" :describe="args.describe" data-testid="tooltip-playground">
-          <template #default="{ describedBy }">
-            <Button :aria-describedby="describedBy">{{ args.triggerLabel }}</Button>
-          </template>
-        </Tooltip>
-      </main>
-    `,
-  }),
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -142,6 +124,24 @@ export const Demos: Story = {
             </Tooltip>
           </div>
         </section>
+      </main>
+    `,
+  }),
+};
+
+export const Playground: Story = {
+  render: (args) => ({
+    components: { Tooltip, Button },
+    setup: () => ({ args }),
+    template: `
+      <main class="wui-story">
+        <h1>Tooltip playground</h1>
+        <p>Hover or keyboard-focus the button. Escape dismisses the hint; there is no opening delay, animation, or click toggle.</p>
+        <Tooltip :text="args.text" :placement="args.placement" :describe="args.describe" data-testid="tooltip-playground">
+          <template #default="{ describedBy }">
+            <Button :aria-describedby="describedBy">{{ args.triggerLabel }}</Button>
+          </template>
+        </Tooltip>
       </main>
     `,
   }),

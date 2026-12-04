@@ -37,22 +37,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {
-  render: (args) => ({
-    components: { Heading },
-    setup: () => ({ args }),
-    template: `
-      <main class="wui-story">
-        <p><strong>Heading playground</strong></p>
-        <p>Choose the semantic rank deliberately. Level also determines size; local colors are consumer overrides.</p>
-        <section aria-label="Interactive Heading" :style="{ '--wui-color-text': args.textColor }">
-          <Heading :level="args.level">{{ args.label }}</Heading>
-        </section>
-      </main>
-    `,
-  }),
-};
-
 export const Demos: Story = {
   parameters: {
     controls: { disable: true },
@@ -68,6 +52,22 @@ export const Demos: Story = {
         <p>Six native ranks in order, with matching size tokens. Choose rank for document hierarchy, not appearance. Consumers own spacing.</p>
         <section class="wui-story-type-stack" aria-label="Heading levels">
           <Heading v-for="level in levels" :key="level" :level="level">Level {{ level }}: Explore the coast</Heading>
+        </section>
+      </main>
+    `,
+  }),
+};
+
+export const Playground: Story = {
+  render: (args) => ({
+    components: { Heading },
+    setup: () => ({ args }),
+    template: `
+      <main class="wui-story">
+        <p><strong>Heading playground</strong></p>
+        <p>Choose the semantic rank deliberately. Level also determines size; local colors are consumer overrides.</p>
+        <section aria-label="Interactive Heading" :style="{ '--wui-color-text': args.textColor }">
+          <Heading :level="args.level">{{ args.label }}</Heading>
         </section>
       </main>
     `,
