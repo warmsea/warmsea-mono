@@ -54,6 +54,9 @@ const meta = {
   title: 'Components/ChatInput',
   id: 'warmsea-ai-chat-input',
   component: ChatInput,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
     modelValue: '',
     label: 'Message',
@@ -74,7 +77,8 @@ export const Demos: Story = {
     components: { Button, ChatInput },
     setup() {
       const defaultDraft = ref('');
-      const configDraft = ref('');
+      const fullConfigDraft = ref('');
+      const partialConfigDraft = ref('');
       const attachmentDraft = ref('');
       const hasAttachment = ref(true);
       const fullOptions = ref<ChatInputConfigOption[]>(
@@ -95,7 +99,8 @@ export const Demos: Story = {
       }
       return {
         defaultDraft,
-        configDraft,
+        fullConfigDraft,
+        partialConfigDraft,
         attachmentDraft,
         hasAttachment,
         fullOptions,
@@ -107,28 +112,28 @@ export const Demos: Story = {
       };
     },
     template: `
-      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
-        <section aria-label="Default" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Default</h2>
+      <main class="wui-story wui-story-demos">
+        <h1>ChatInput demos</h1>
+        <section aria-label="Default" class="wui-story-demo-stack">
+          <h2>Default</h2>
           <ChatInput
             v-model="defaultDraft"
             label="Message"
             placeholder="Ask a question..."
             submit-label="Send"
             :can-submit="Boolean(defaultDraft.trim())"
-            help-text="Enter to send. Shift+Enter for a new line."
             keyboard-hint="Enter to send. Shift+Enter for a new line."
           />
         </section>
 
-        <section aria-label="Config selector" style="display: grid; gap: 1rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Config selector</h2>
+        <section aria-label="Config selector" class="wui-story-demo-stack">
+          <h2>Config selector</h2>
           <ChatInput
-            v-model="configDraft"
+            v-model="fullConfigDraft"
             label="Message with full options"
             placeholder="Message with model, effort, and context window..."
             submit-label="Send"
-            :can-submit="Boolean(configDraft.trim())"
+            :can-submit="Boolean(fullConfigDraft.trim())"
             :config-options="fullOptions"
             @select-config="onFullSelect"
           >
@@ -137,18 +142,18 @@ export const Demos: Story = {
             </template>
           </ChatInput>
           <ChatInput
-            v-model="configDraft"
+            v-model="partialConfigDraft"
             label="Message with model only"
             placeholder="Message with model selector only..."
             submit-label="Send"
-            :can-submit="Boolean(configDraft.trim())"
+            :can-submit="Boolean(partialConfigDraft.trim())"
             :config-options="partialOptions"
             @select-config="onPartialSelect"
           />
         </section>
 
-        <section aria-label="Attachments and validation" style="display: grid; gap: 1rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Attachments and validation</h2>
+        <section aria-label="Attachments and validation" class="wui-story-demo-stack">
+          <h2>Attachments and validation</h2>
           <ChatInput
             v-model="attachmentDraft"
             label="Message with attachment"
@@ -171,8 +176,8 @@ export const Demos: Story = {
           </ChatInput>
         </section>
 
-        <section aria-label="Disabled and readonly" style="display: grid; gap: 1rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Disabled and readonly</h2>
+        <section aria-label="Disabled and readonly" class="wui-story-demo-stack">
+          <h2>Disabled and readonly</h2>
           <ChatInput
             model-value="Draft locked while sending."
             label="Disabled message"
@@ -201,7 +206,8 @@ export const Playground: Story = {
         args,
         update: (modelValue: string) => updateArgs({ modelValue }),
       }),
-      template: '<ChatInput v-bind="args" @update:model-value="update" />',
+      template:
+        '<main class="wui-story"><ChatInput v-bind="args" @update:model-value="update" /></main>',
     };
   },
 };

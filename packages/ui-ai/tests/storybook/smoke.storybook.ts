@@ -113,3 +113,66 @@ test('every Storybook entry renders without console, Vue, page, or Storybook err
     [],
   );
 });
+
+const expectedComponents = [
+  'AgentTurn',
+  'ApprovalCard',
+  'ChatInput',
+  'ChatTranscript',
+  'MarkdownContent',
+  'ReasoningBlock',
+  'ToolActivity',
+  'UserMessage',
+];
+
+const expectedChildOrder = ['Docs', 'Demos', 'Playground'];
+
+test('Storybook sidebar lists components alphabetically with Docs, Demos, Playground order', async ({
+  page,
+}) => {
+  await page.goto('/', { waitUntil: 'load' });
+
+  const tree = page.locator('#storybook-explorer-tree');
+  await expect(tree).toBeVisible({ timeout: 15_000 });
+
+  const componentNodes = tree.locator('[data-nodetype="component"]');
+  await expect(componentNodes).toHaveCount(expectedComponents.length, {
+    timeout: 15_000,
+  });
+
+  const componentNames = (await componentNodes.allInnerTexts()).map((text) =>
+    text.trim(),
+  );
+  expect(componentNames).toEqual(expectedComponents);
+  expect(componentNames).toEqual(
+    [...componentNames].sort((a, b) => a.localeCompare(b)),
+  );
+
+  for (let i = 0; i < expectedComponents.length; i += 1) {
+    const node = componentNodes.nth(i);
+    const componentId = await node.getAttribute('data-item-id');
+    expect(componentId).toBeTruthy();
+
+    const toggle = node.locator('button').first();
+    const isToggleSelf = (await toggle.count()) === 0;
+    const trigger = isToggleSelf ? node : toggle;
+
+    if ((await trigger.getAttribute('aria-expanded')) === 'false') {
+      await trigger.click();
+    }
+
+    const childLinks = tree.locator(
+      `[data-parent-id="${componentId}"][data-nodetype="document"] a[href*="?path="], [data-parent-id="${componentId}"][data-nodetype="story"] a[href*="?path="], a[data-parent-id="${componentId}"][data-nodetype="document"], a[data-parent-id="${componentId}"][data-nodetype="story"]`,
+    );
+    await expect(childLinks).toHaveCount(expectedChildOrder.length, {
+      timeout: 5_000,
+    });
+
+    const childNames = (await childLinks.allInnerTexts()).map((text) =>
+      text.trim(),
+    );
+    expect(childNames, `Child order for ${expectedComponents[i]}`).toEqual(
+      expectedChildOrder,
+    );
+  }
+});

@@ -18,9 +18,7 @@ const rtl = query.has('rtl');
     </div>
     <AgentTurn :streaming="streaming">
       <template #header>
-        <Text size="small">{{
-          streaming ? 'Assistant · Streaming' : 'Assistant'
-        }}</Text>
+        <Text>{{ streaming ? 'Assistant · Streaming' : 'Assistant' }}</Text>
       </template>
       <div data-block="reasoning">
         Reviewing workspace exports and token contracts.

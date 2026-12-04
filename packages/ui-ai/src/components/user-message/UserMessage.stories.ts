@@ -6,6 +6,9 @@ const meta = {
   title: 'Components/UserMessage',
   id: 'warmsea-ai-user-message',
   component: UserMessage,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
     content: 'Summarize the changes in this pull request.',
     label: 'User message',
@@ -21,7 +24,10 @@ export const Demos: Story = {
     actions: { disable: true },
     interactions: { disable: true },
   },
-  render: () => ({ components: { Demo }, template: '<Demo />' }),
+  render: () => ({
+    components: { Demo },
+    template: '<div class="wui-story wui-story-demos"><Demo /></div>',
+  }),
 };
 
 export const Playground: Story = {
@@ -29,9 +35,9 @@ export const Playground: Story = {
     components: { UserMessage },
     setup: () => ({ args }),
     template: `
-      <div style="max-inline-size: 42rem; padding: 1rem;">
+      <main class="wui-story">
         <UserMessage v-bind="args" />
-      </div>
+      </main>
     `,
   }),
 };
