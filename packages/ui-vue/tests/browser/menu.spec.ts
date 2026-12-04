@@ -1,112 +1,114 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
+test('semantic action highlight is inherited by the open menu without changing disabled items', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+  );
+  await page.getByTestId('menu-fixture').evaluate((element) => {
+    element.style.setProperty('--wui-color-action-highlight', '#ddeeff');
+  });
+  await page
+    .getByRole('button', { name: 'Conversation actions', exact: true })
+    .click();
+  const item = page.getByRole('menuitem', { name: 'Rename', exact: true });
+  await item.hover();
+  await expect(item).toHaveCSS('background-color', 'rgb(221, 238, 255)');
+  await item.focus();
+  await expect(item).toHaveCSS('background-color', 'rgb(221, 238, 255)');
+  const disabled = page.getByRole('menuitem', { disabled: true }).first();
+  await expect(disabled).not.toHaveCSS(
+    'background-color',
+    'rgb(221, 238, 255)',
+  );
+});
+
 test(
-  'semantic action highlight is inherited by the open menu without changing disabled items',
-  { tag: '@chromium-only' },
+  'keyboard opening, navigation, selection, Escape and native Tab order',
+  { tag: '@cross-browser' },
   async ({ page }) => {
     await page.goto(
       '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
     );
-    await page.getByTestId('menu-fixture').evaluate((element) => {
-      element.style.setProperty('--wui-color-action-highlight', '#ddeeff');
+    const trigger = page.getByRole('button', {
+      name: 'Conversation actions',
+      exact: true,
     });
-    await page
-      .getByRole('button', { name: 'Conversation actions', exact: true })
-      .click();
-    const item = page.getByRole('menuitem', { name: 'Rename', exact: true });
-    await item.hover();
-    await expect(item).toHaveCSS('background-color', 'rgb(221, 238, 255)');
-    await item.focus();
-    await expect(item).toHaveCSS('background-color', 'rgb(221, 238, 255)');
-    const disabled = page.getByRole('menuitem', { disabled: true }).first();
-    await expect(disabled).not.toHaveCSS(
-      'background-color',
-      'rgb(221, 238, 255)',
+    const menu = page.getByRole('menu', { name: 'Conversation actions' });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('menuitem', { name: 'Rename', exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('menuitem', { name: 'Archive', exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(
+      page.getByRole('menuitem', { name: 'Reset conversation' }),
+    ).toBeFocused();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('r');
+    await expect(
+      page.getByRole('menuitem', { name: 'Reset conversation' }),
+    ).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('selected-action')).toHaveText(
+      'Reset conversation',
     );
+    await expect(trigger).toBeFocused();
+    await expect(menu).toBeHidden();
+    await page.keyboard.press('ArrowUp');
+    await expect(
+      page.getByRole('menuitem', { name: 'Reset conversation' }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByRole('button', { name: 'After actions', exact: true }),
+    ).toBeFocused();
+    await expect(menu).toBeHidden();
+    await trigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Shift+Tab');
+    await expect(
+      page.getByRole('button', { name: 'Before actions', exact: true }),
+    ).toBeFocused();
   },
 );
 
-test('keyboard opening, navigation, selection, Escape and native Tab order', async ({
-  page,
-}) => {
-  await page.goto(
-    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
-  );
-  const trigger = page.getByRole('button', {
-    name: 'Conversation actions',
-    exact: true,
-  });
-  const menu = page.getByRole('menu', { name: 'Conversation actions' });
-  await trigger.focus();
-  await page.keyboard.press('Enter');
-  await expect(
-    page.getByRole('menuitem', { name: 'Rename', exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(
-    page.getByRole('menuitem', { name: 'Archive', exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press('End');
-  await expect(
-    page.getByRole('menuitem', { name: 'Reset conversation' }),
-  ).toBeFocused();
-  await page.keyboard.press('Home');
-  await page.keyboard.press('r');
-  await expect(
-    page.getByRole('menuitem', { name: 'Reset conversation' }),
-  ).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(page.getByTestId('selected-action')).toHaveText(
-    'Reset conversation',
-  );
-  await expect(trigger).toBeFocused();
-  await expect(menu).toBeHidden();
-  await page.keyboard.press('ArrowUp');
-  await expect(
-    page.getByRole('menuitem', { name: 'Reset conversation' }),
-  ).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(trigger).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(menu).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(
-    page.getByRole('button', { name: 'After actions', exact: true }),
-  ).toBeFocused();
-  await expect(menu).toBeHidden();
-  await trigger.focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Shift+Tab');
-  await expect(
-    page.getByRole('button', { name: 'Before actions', exact: true }),
-  ).toBeFocused();
-});
-
-test('outside pointer and external focus dismiss without restoring the trigger', async ({
-  page,
-}) => {
-  await page.goto(
-    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
-  );
-  const trigger = page.getByRole('button', {
-    name: 'Conversation actions',
-    exact: true,
-  });
-  const after = page.getByRole('button', {
-    name: 'After actions',
-    exact: true,
-  });
-  await trigger.click();
-  await after.click();
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  // Safari does not focus buttons on pointer activation; focus navigation must still dismiss.
-  await trigger.click();
-  await after.focus();
-  await expect(after).toBeFocused();
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByTestId('selected-action')).toHaveText('None');
-});
+test(
+  'outside pointer and external focus dismiss without restoring the trigger',
+  { tag: '@cross-browser' },
+  async ({ page }) => {
+    await page.goto(
+      '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+    );
+    const trigger = page.getByRole('button', {
+      name: 'Conversation actions',
+      exact: true,
+    });
+    const after = page.getByRole('button', {
+      name: 'After actions',
+      exact: true,
+    });
+    await trigger.click();
+    await after.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    // Safari does not focus buttons on pointer activation; focus navigation must still dismiss.
+    await trigger.click();
+    await after.focus();
+    await expect(after).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('selected-action')).toHaveText('None');
+  },
+);
 
 test('disabling an ancestor fieldset dismisses without focus restoration and permits reopening', async ({
   page,
@@ -367,31 +369,29 @@ test('open menu does not poll continuously, coalesces repositioning into one fra
 });
 
 for (const unavailable of ['hidden', 'removed']) {
-  test(
-    `an open menu dismisses when its trigger is ${unavailable}`,
-    { tag: '@chromium-only' },
-    async ({ page }) => {
-      await page.goto(
-        '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
-      );
-      const trigger = page.getByRole('button', {
-        name: 'Conversation actions',
-        exact: true,
-      });
-      await trigger.focus();
-      await page.keyboard.press('ArrowDown');
-      const menu = page.getByRole('menu', { name: 'Conversation actions' });
-      await expect(menu).toBeVisible();
-      await trigger.evaluate((element, state) => {
-        if (state === 'removed') element.remove();
-        else element.style.visibility = 'hidden';
-      }, unavailable);
-      await expect(menu).toBeHidden();
-      await expect(
-        page.getByRole('button', { name: 'After actions', exact: true }),
-      ).not.toBeFocused();
-    },
-  );
+  test(`an open menu dismisses when its trigger is ${unavailable}`, async ({
+    page,
+  }) => {
+    await page.goto(
+      '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+    );
+    const trigger = page.getByRole('button', {
+      name: 'Conversation actions',
+      exact: true,
+    });
+    await trigger.focus();
+    await page.keyboard.press('ArrowDown');
+    const menu = page.getByRole('menu', { name: 'Conversation actions' });
+    await expect(menu).toBeVisible();
+    await trigger.evaluate((element, state) => {
+      if (state === 'removed') element.remove();
+      else element.style.visibility = 'hidden';
+    }, unavailable);
+    await expect(menu).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: 'After actions', exact: true }),
+    ).not.toBeFocused();
+  });
 }
 
 test('top-layer menu stays inside a narrow viewport with enlarged text (rtl)', async ({
@@ -443,34 +443,32 @@ test('top-layer menu stays inside a narrow viewport with enlarged text (rtl)', a
     .toBeLessThanOrEqual(313);
 });
 
-test(
-  'open menu has no automated accessibility violations and preserves forced-color focus',
-  { tag: '@chromium-only' },
-  async ({ page }) => {
-    await page.goto(
-      '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
-    );
-    await page
-      .getByRole('button', { name: 'Conversation actions', exact: true })
-      .click();
-    expect(
-      (
-        await new AxeBuilder({ page })
-          .include('[data-testid="menu-fixture"]')
-          .analyze()
-      ).violations,
-    ).toEqual([]);
-    await page.emulateMedia({ forcedColors: 'active' });
-    await page.keyboard.press('ArrowDown');
-    const archive = page.getByRole('menuitem', {
-      name: 'Archive',
-      exact: true,
-    });
-    await expect(archive).toBeFocused();
-    await expect(archive).toHaveCSS('outline-style', 'solid');
-    await expect(page.getByRole('menu')).toHaveCSS('border-top-style', 'solid');
-  },
-);
+test('open menu has no automated accessibility violations and preserves forced-color focus', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+  );
+  await page
+    .getByRole('button', { name: 'Conversation actions', exact: true })
+    .click();
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('[data-testid="menu-fixture"]')
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.keyboard.press('ArrowDown');
+  const archive = page.getByRole('menuitem', {
+    name: 'Archive',
+    exact: true,
+  });
+  await expect(archive).toBeFocused();
+  await expect(archive).toHaveCSS('outline-style', 'solid');
+  await expect(page.getByRole('menu')).toHaveCSS('border-top-style', 'solid');
+});
 
 test('small trigger, submenus, checked radio items, descriptions and keyboard/hover flows', async ({
   page,
@@ -571,68 +569,62 @@ test('RTL submenu opens with ArrowLeft on the inline-end side and closes with Ar
   await expect(modelItem).toBeFocused();
 });
 
-test(
-  'open submenu with checked items and descriptions has no axe violations and preserves forced colors',
-  { tag: '@chromium-only' },
-  async ({ page }) => {
-    await page.goto(
-      '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
-    );
-    await page
-      .getByRole('button', { name: 'Chat settings', exact: true })
-      .click();
-    await page.locator('[data-wui-menu-item-id="model"]').click();
-    const subMenu = page.getByRole('menu', { name: 'Model' });
-    await expect(subMenu).toBeVisible();
-    expect(
-      (
-        await new AxeBuilder({ page })
-          .include('[data-testid="submenu-fixture"]')
-          .analyze()
-      ).violations,
-    ).toEqual([]);
-    await page.emulateMedia({ forcedColors: 'active' });
-    await page.keyboard.press('ArrowDown');
-    const opus = subMenu.getByRole('menuitemradio', { name: /Opus/ });
-    await expect(opus).toBeFocused();
-    await expect(subMenu).toHaveCSS('border-top-style', 'solid');
-    await expect(opus).toHaveCSS('outline-style', 'solid');
-  },
-);
+test('open submenu with checked items and descriptions has no axe violations and preserves forced colors', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+  );
+  await page
+    .getByRole('button', { name: 'Chat settings', exact: true })
+    .click();
+  await page.locator('[data-wui-menu-item-id="model"]').click();
+  const subMenu = page.getByRole('menu', { name: 'Model' });
+  await expect(subMenu).toBeVisible();
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('[data-testid="submenu-fixture"]')
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.keyboard.press('ArrowDown');
+  const opus = subMenu.getByRole('menuitemradio', { name: /Opus/ });
+  await expect(opus).toBeFocused();
+  await expect(subMenu).toHaveCSS('border-top-style', 'solid');
+  await expect(opus).toHaveCSS('outline-style', 'solid');
+});
 
-test(
-  'IconButton trigger opens, selects, restores focus and has no axe violations',
-  { tag: '@chromium-only' },
-  async ({ page }) => {
-    await page.goto(
-      '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
-    );
-    const trigger = page.getByRole('button', {
-      name: 'More actions',
-      exact: true,
-    });
-    await expect(trigger).toHaveClass(/wui-icon-button/);
-    await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await trigger.focus();
-    await page.keyboard.press('ArrowDown');
-    const menu = page.getByRole('menu', { name: 'More actions' });
-    await expect(menu).toBeVisible();
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(
-      (
-        await new AxeBuilder({ page })
-          .include('[data-testid="icon-trigger-fixture"]')
-          .analyze()
-      ).violations,
-    ).toEqual([]);
-    await page
-      .getByRole('menuitem', { name: 'Duplicate', exact: true })
-      .click();
-    await expect(menu).toBeHidden();
-    await expect(trigger).toBeFocused();
-    await expect(page.getByTestId('selected-icon-action')).toHaveText(
-      'Duplicate',
-    );
-  },
-);
+test('IconButton trigger opens, selects, restores focus and has no axe violations', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=wui-contract-menu--interactions&viewMode=story',
+  );
+  const trigger = page.getByRole('button', {
+    name: 'More actions',
+    exact: true,
+  });
+  await expect(trigger).toHaveClass(/wui-icon-button/);
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.focus();
+  await page.keyboard.press('ArrowDown');
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await expect(menu).toBeVisible();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('[data-testid="icon-trigger-fixture"]')
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.getByTestId('selected-icon-action')).toHaveText(
+    'Duplicate',
+  );
+});

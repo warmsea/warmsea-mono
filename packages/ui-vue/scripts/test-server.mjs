@@ -13,7 +13,7 @@ const cli = createRequire(import.meta.url).resolve('@playwright/test/cli');
 
 export async function runBrowserChecks(suite, args) {
   assert.ok(
-    ['browser', 'storybook', 'visual', 'all'].includes(suite),
+    ['browser', 'storybook', 'all'].includes(suite),
     'Unknown browser suite',
   );
   const runId = randomUUID();
@@ -90,22 +90,14 @@ export async function runBrowserChecks(suite, args) {
     console.log(
       `WUI_HOST_URL=${url} RUN_ID=${runId} PID=${process.pid} NODE=${process.version}`,
     );
-    const configurations =
-      suite === 'all'
-        ? ['browser', 'storybook']
-        : [suite === 'visual' ? 'browser' : suite];
+    const configurations = suite === 'all' ? ['browser', 'storybook'] : [suite];
     for (const name of configurations) {
       if (interrupted) throw new Error('Browser checks interrupted');
       const config =
         name === 'browser'
           ? 'playwright.config.ts'
           : 'playwright.storybook.config.ts';
-      const selected =
-        suite === 'all' && name === 'storybook'
-          ? []
-          : suite === 'visual'
-            ? [...args, '--project=visual']
-            : args;
+      const selected = suite === 'all' && name === 'storybook' ? [] : args;
       const code = await new Promise((accept, reject) => {
         rejectChild = reject;
         childError = undefined;

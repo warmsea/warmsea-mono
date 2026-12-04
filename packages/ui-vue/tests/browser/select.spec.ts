@@ -1,48 +1,51 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test('native choices update the model, while prompt clearing and reset belong to the parent', async ({
-  page,
-  browserName,
-}) => {
-  await page.goto('/iframe.html?id=wui-contract-select--forms&viewMode=story');
-  if (browserName === 'chromium')
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  const select = page.getByLabel('Native destination', { exact: true });
-  await expect(select).toHaveValue('ocean');
-  await expect(select).toHaveAccessibleName('Native destination');
-  await expect(select).toHaveAccessibleDescription(
-    'Choose an available destination. Reef is unavailable.',
-  );
-  await select.focus();
-  await expect(select).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(
-    page.getByRole('button', { name: 'Submit native selection' }),
-  ).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(select).toBeFocused();
-  await select.press('c');
-  await expect(select).toHaveValue('coast');
-  await expect(page.getByTestId('select-value')).toHaveText('coast');
-  await page.getByRole('button', { name: 'Submit native selection' }).click();
-  await expect(page.getByTestId('select-submitted')).toHaveText('coast');
-  await page.getByRole('button', { name: 'Clear native selection' }).click();
-  await expect(select).toHaveValue('');
-  await expect(page.getByTestId('select-value')).toHaveText('None');
-  expect(
-    await select.evaluate(
-      (element: HTMLSelectElement) => element.validity.valueMissing,
-    ),
-  ).toBe(true);
-  expect(await select.locator('option:checked').isDisabled()).toBe(true);
-  await page.getByRole('button', { name: 'Submit native selection' }).click();
-  await expect(page.getByTestId('select-submitted')).toHaveText('coast');
-  await expect(select).toBeFocused();
-  await page.getByRole('button', { name: 'Reset native selection' }).click();
-  await expect(select).toHaveValue('ocean');
-  await expect(page.getByTestId('select-value')).toHaveText('ocean');
-});
+test(
+  'native choices update the model, while prompt clearing and reset belong to the parent',
+  { tag: '@cross-browser' },
+  async ({ page, browserName }) => {
+    await page.goto(
+      '/iframe.html?id=wui-contract-select--forms&viewMode=story',
+    );
+    if (browserName === 'chromium')
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    const select = page.getByLabel('Native destination', { exact: true });
+    await expect(select).toHaveValue('ocean');
+    await expect(select).toHaveAccessibleName('Native destination');
+    await expect(select).toHaveAccessibleDescription(
+      'Choose an available destination. Reef is unavailable.',
+    );
+    await select.focus();
+    await expect(select).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByRole('button', { name: 'Submit native selection' }),
+    ).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(select).toBeFocused();
+    await select.press('c');
+    await expect(select).toHaveValue('coast');
+    await expect(page.getByTestId('select-value')).toHaveText('coast');
+    await page.getByRole('button', { name: 'Submit native selection' }).click();
+    await expect(page.getByTestId('select-submitted')).toHaveText('coast');
+    await page.getByRole('button', { name: 'Clear native selection' }).click();
+    await expect(select).toHaveValue('');
+    await expect(page.getByTestId('select-value')).toHaveText('None');
+    expect(
+      await select.evaluate(
+        (element: HTMLSelectElement) => element.validity.valueMissing,
+      ),
+    ).toBe(true);
+    expect(await select.locator('option:checked').isDisabled()).toBe(true);
+    await page.getByRole('button', { name: 'Submit native selection' }).click();
+    await expect(page.getByTestId('select-submitted')).toHaveText('coast');
+    await expect(select).toBeFocused();
+    await page.getByRole('button', { name: 'Reset native selection' }).click();
+    await expect(select).toHaveValue('ocean');
+    await expect(page.getByTestId('select-value')).toHaveText('ocean');
+  },
+);
 
 test('option removal, returning options and unknown values never coerce the parent model', async ({
   page,
@@ -114,27 +117,23 @@ test('the actual select participates in an external form without hidden fields',
   ).toHaveCount(0);
 });
 
-test(
-  'forced colors retain a native arrow, keyboard selection and disabled boundaries',
-  { tag: '@chromium-only' },
-  async ({ page }) => {
-    await page.goto(
-      '/iframe.html?id=wui-contract-select--forms&viewMode=story',
-    );
-    await page.emulateMedia({ forcedColors: 'active' });
-    const select = page.getByLabel('Native destination', { exact: true });
-    await expect(select).toHaveCSS('appearance', 'auto');
-    await expect(select).toHaveCSS('background-image', 'none');
-    await select.focus();
-    await select.press('c');
-    await expect(select).toHaveValue('coast');
-    await expect(select).toBeFocused();
-    await expect(select).toHaveCSS('outline-style', 'solid');
-    const disabled = page.getByLabel('Disabled native destination');
-    await expect(disabled).toBeDisabled();
-    await expect(disabled).toHaveCSS('border-inline-end-style', 'solid');
-  },
-);
+test('forced colors retain a native arrow, keyboard selection and disabled boundaries', async ({
+  page,
+}) => {
+  await page.goto('/iframe.html?id=wui-contract-select--forms&viewMode=story');
+  await page.emulateMedia({ forcedColors: 'active' });
+  const select = page.getByLabel('Native destination', { exact: true });
+  await expect(select).toHaveCSS('appearance', 'auto');
+  await expect(select).toHaveCSS('background-image', 'none');
+  await select.focus();
+  await select.press('c');
+  await expect(select).toHaveValue('coast');
+  await expect(select).toBeFocused();
+  await expect(select).toHaveCSS('outline-style', 'solid');
+  const disabled = page.getByLabel('Disabled native destination');
+  await expect(disabled).toBeDisabled();
+  await expect(disabled).toHaveCSS('border-inline-end-style', 'solid');
+});
 
 test('closed native controls fit narrow, RTL, long-label and scoped layouts at 320px', async ({
   page,

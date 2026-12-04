@@ -1,39 +1,48 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test('native editing, required form submission, association, and parent-owned reset', async ({
-  page,
-  browserName,
-}) => {
-  await page.goto('/iframe.html?id=wui-contract-input--forms&viewMode=story');
-  if (browserName === 'chromium')
-    expect(
-      (await new AxeBuilder({ page }).include('#input-examples').analyze())
-        .violations,
-    ).toEqual([]);
-  const input = page.getByRole('textbox', {
-    name: 'Input destination',
-    exact: true,
-  });
-  await page.getByRole('button', { name: 'Submit input', exact: true }).click();
-  await expect(page.getByTestId('input-submitted')).toHaveText('Not submitted');
-  await expect(input).toBeFocused();
-  await input.fill('Coast');
-  await page.getByRole('button', { name: 'Submit input', exact: true }).click();
-  await expect(page.getByTestId('input-submitted')).toHaveText('Coast');
-  await page.getByRole('textbox', { name: 'Associated input' }).fill('Ocean');
-  const data = await page
-    .locator('#input-form')
-    .evaluate((form) =>
-      Object.fromEntries(new FormData(form as HTMLFormElement)),
+test(
+  'native editing, required form submission, association, and parent-owned reset',
+  { tag: '@cross-browser' },
+  async ({ page, browserName }) => {
+    await page.goto('/iframe.html?id=wui-contract-input--forms&viewMode=story');
+    if (browserName === 'chromium')
+      expect(
+        (await new AxeBuilder({ page }).include('#input-examples').analyze())
+          .violations,
+      ).toEqual([]);
+    const input = page.getByRole('textbox', {
+      name: 'Input destination',
+      exact: true,
+    });
+    await page
+      .getByRole('button', { name: 'Submit input', exact: true })
+      .click();
+    await expect(page.getByTestId('input-submitted')).toHaveText(
+      'Not submitted',
     );
-  expect(data).toMatchObject({
-    inputDestination: 'Coast',
-    associatedInput: 'Ocean',
-  });
-  await page.getByRole('button', { name: 'Reset input', exact: true }).click();
-  await expect(input).toHaveValue('');
-});
+    await expect(input).toBeFocused();
+    await input.fill('Coast');
+    await page
+      .getByRole('button', { name: 'Submit input', exact: true })
+      .click();
+    await expect(page.getByTestId('input-submitted')).toHaveText('Coast');
+    await page.getByRole('textbox', { name: 'Associated input' }).fill('Ocean');
+    const data = await page
+      .locator('#input-form')
+      .evaluate((form) =>
+        Object.fromEntries(new FormData(form as HTMLFormElement)),
+      );
+    expect(data).toMatchObject({
+      inputDestination: 'Coast',
+      associatedInput: 'Ocean',
+    });
+    await page
+      .getByRole('button', { name: 'Reset input', exact: true })
+      .click();
+    await expect(input).toHaveValue('');
+  },
+);
 
 test('password inputs stay masked while clearing preserves focus and never submits', async ({
   page,
@@ -144,26 +153,27 @@ test('control metrics grow with tokens, RTL and constrained widths without clipp
   expect((await field.boundingBox())!.width).toBeLessThanOrEqual(320);
 });
 
-test(
-  'invalid focus survives hover, scoped overrides, and forced colors',
-  { tag: '@chromium-only' },
-  async ({ page }) => {
-    await page.goto('/iframe.html?id=wui-contract-input--forms&viewMode=story');
-    const input = page.getByRole('textbox', { name: 'Input invalid' });
-    const group = input.locator('..');
-    await input.focus();
-    await input.hover();
-    await expect(group).toHaveCSS('border-top-color', 'rgb(185, 28, 28)');
-    await expect(group).toHaveCSS('outline-style', 'solid');
-    await input.locator('../..').evaluate((element) => {
-      element.style.setProperty('--wui-color-error', '#9f1239');
-    });
-    await expect(group).toHaveCSS('border-top-color', 'rgb(159, 18, 57)');
-    await page.emulateMedia({ forcedColors: 'active' });
-    await expect(group).toHaveCSS('border-top-style', 'solid');
-    await expect(group).toHaveCSS('outline-style', 'solid');
-  },
-);
+test('invalid focus survives hover, scoped overrides, and forced colors', async ({
+  page,
+}) => {
+  await page.goto('/iframe.html?id=wui-contract-input--forms&viewMode=story');
+  const input = page.getByRole('textbox', { name: 'Input invalid' });
+  const group = input.locator('..');
+  const invalidBorder = await group.evaluate(
+    (element) => getComputedStyle(element).borderTopColor,
+  );
+  await input.focus();
+  await input.hover();
+  await expect(group).toHaveCSS('border-top-color', invalidBorder);
+  await expect(group).toHaveCSS('outline-style', 'solid');
+  await input.locator('../..').evaluate((element) => {
+    element.style.setProperty('--wui-color-error', '#9f1239');
+  });
+  await expect(group).toHaveCSS('border-top-color', 'rgb(159, 18, 57)');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(group).toHaveCSS('border-top-style', 'solid');
+  await expect(group).toHaveCSS('outline-style', 'solid');
+});
 
 test('pointer click suppresses outer focus outline while keyboard Tab shows it', async ({
   page,

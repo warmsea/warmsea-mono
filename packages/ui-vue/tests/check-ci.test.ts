@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from 'node:child_process';
-import { platform } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +8,6 @@ vi.mock('node:child_process', () => ({
   execFileSync: vi.fn(),
   execFile: vi.fn(),
 }));
-vi.mock('node:os', () => ({ platform: vi.fn() }));
 
 const run = vi.mocked(spawnSync);
 const load = () =>
@@ -35,38 +33,18 @@ afterEach(() => {
 });
 
 describe('package CI acceptance', () => {
-  it.each(['win32', 'linux'] as const)(
-    'preserves complete %s acceptance and selects only supported snapshots',
-    async (os) => {
-      vi.mocked(platform).mockReturnValue(os);
-      await load();
-      expect(run.mock.calls.map(([, args]) => args)).toEqual([
-        ['run', 'check:code'],
-        [
-          'run',
-          'test:browsers',
-          ...(os === 'win32'
-            ? []
-            : [
-                '--project',
-                'chromium',
-                '--project',
-                'firefox',
-                '--project',
-                'webkit',
-              ]),
-        ],
-      ]);
-      for (const [, , options] of run.mock.calls) {
-        expect(options?.cwd).toBe(
-          fileURLToPath(new URL('../', import.meta.url)),
-        );
-      }
-    },
-  );
+  it('runs check:code and test:browsers identically across platforms', async () => {
+    await load();
+    expect(run.mock.calls.map(([, args]) => args)).toEqual([
+      ['run', 'check:code'],
+      ['run', 'test:browsers'],
+    ]);
+    for (const [, , options] of run.mock.calls) {
+      expect(options?.cwd).toBe(fileURLToPath(new URL('../', import.meta.url)));
+    }
+  });
 
   it('stops at the first failed command and propagates its exit status', async () => {
-    vi.mocked(platform).mockReturnValue('linux');
     run.mockReturnValueOnce({
       pid: 0,
       output: [],
@@ -85,7 +63,6 @@ describe('package CI acceptance', () => {
   });
 
   it('reports process-start failures instead of continuing acceptance', async () => {
-    vi.mocked(platform).mockReturnValue('linux');
     const error = new Error('Cannot start Bun');
     run.mockReturnValueOnce({
       pid: 0,
