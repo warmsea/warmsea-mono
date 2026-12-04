@@ -2,8 +2,10 @@
 
 Read `README.md` for public entrypoints, examples, and verification commands.
 
-- Depend only on `@warmsea/reef` and `zod` (zero dependency on `octo-chat`, `octo-agent-sdk`, `copilot`, or `pi`).
+- Keep runtime `dependencies` limited to `@warmsea/reef` and `zod` (zero dependency on `octo-chat`, `octo-agent-sdk`, `copilot`, or `pi`); `vue`, `@warmsea/ui-tokens`, `@warmsea/ui-vue`, and `@warmsea/ui-ai` are build/test devDependencies bundled into `dist/web/`.
 - Keep `./protocol` and `./web` strictly browser-safe (zero `node:*` imports) and keep `./server` free of `node:http` runtime imports; `tests/package.test.mjs` enforces these boundaries via `module.registerHooks`.
-- `createOctoCore` always loads `minimumServerPlugin` with `{ protected: true }` and isolates caller plugins under `<dataDir>/plugins/<pluginId>`.
+- `createOctoCore` always loads `minimumServerPlugin` with `{ protected: true }`, isolates caller plugins under `<dataDir>/plugins/<pluginId>`, and registers `dist/web` into `staticAssetSlot` by default (`webDir: false` disables it).
 - `minimumServerPlugin` enforces loopback binding, `Host` allowlist (`403`), `Sec-Fetch-Site !== 'cross-site'`, mandatory same-origin `Origin` on mutating `/api/*` (`403`), and a default 1 MiB body limit (`413`).
+- `minimumWebPlugin` (`id: 'web'`) is loaded with `{ protected: true }` in the browser Reef, preserves strict CSS import order (`ui-tokens` -> `ui-vue` -> `ui-ai` -> shell CSS), and never overrides `.wui-*` CSS rules.
+- `vite.web.config.ts` builds `dist/web/` with one `<script type="importmap">` before any `<script type="module">` mapping `vue`, `@warmsea/ui-vue`, `@warmsea/ui-ai`, `@warmsea/reef`, and `@warmsea/octo-core/web` to `/assets/shared/*.js`.
 - Run `npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 -- bun run --filter @warmsea/octo-core check:ci` after changes.

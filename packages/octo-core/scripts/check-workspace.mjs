@@ -8,7 +8,16 @@ async function inspect() {
     outputs = [];
   async function walk(dir, prefix) {
     for (const item of await readdir(dir, { withFileTypes: true })) {
-      if (!prefix && ['.artifacts', 'node_modules', '.git'].includes(item.name))
+      if (
+        !prefix &&
+        [
+          '.artifacts',
+          'node_modules',
+          '.git',
+          'test-results',
+          'playwright-report',
+        ].includes(item.name)
+      )
         continue;
       const path = prefix ? `${prefix}/${item.name}` : item.name;
       const file = join(dir, item.name);
@@ -31,6 +40,12 @@ async function inspect() {
     'web.d.ts',
     'protocol.js',
     'protocol.d.ts',
+    'web/index.html',
+    'web/assets/shared/vue.js',
+    'web/assets/shared/ui-vue.js',
+    'web/assets/shared/ui-ai.js',
+    'web/assets/shared/reef.js',
+    'web/assets/shared/octo-core-web.js',
   ];
   return {
     inputs: hashRecords(inputs),
@@ -58,7 +73,8 @@ await packageEntry({
     const pre = [['format:check'], ['lint'], ['typecheck:implementation']];
     const unit = ['test:implementation'],
       focused = [...unit, ...selected];
-    const full = [...pre, unit, ['test:package']];
+    const code = [...pre, unit, ['test:package']];
+    const full = [...code, ['test:e2e']];
     return {
       'build-self': [['build:implementation']],
       'legacy-prepare': [['build:dependencies'], ['build:self']],
@@ -66,7 +82,7 @@ await packageEntry({
       focused: [focused],
       test: [unit],
       typecheck: [['typecheck:implementation']],
-      code: full,
+      code,
       integration: full,
       full,
       ci: full,

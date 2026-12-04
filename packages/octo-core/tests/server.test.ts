@@ -626,4 +626,17 @@ describe('@warmsea/octo-core', () => {
 
     expect(secondActivated).toBe(false);
   });
+
+  it('registers dist/web into staticAssetSlot by default and allows disabling with webDir: false', async () => {
+    const core = await startCore();
+    const indexRes = await fetch(`${core.url}/`);
+    expect(indexRes.status).toBe(200);
+    const html = await indexRes.text();
+    expect(html).toContain('<script type="importmap">');
+    expect(html).toContain('/assets/shared/vue.js');
+
+    const disabledCore = await startCore({ webDir: false });
+    const missingRes = await fetch(`${disabledCore.url}/`);
+    expect(missingRes.status).toBe(404);
+  });
 });
