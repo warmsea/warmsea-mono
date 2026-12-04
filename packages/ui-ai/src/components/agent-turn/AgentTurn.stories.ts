@@ -7,6 +7,9 @@ const meta = {
   title: 'Components/AgentTurn',
   id: 'warmsea-ai-agent-turn',
   component: AgentTurn,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
     streaming: false,
     label: 'Assistant response',
@@ -29,16 +32,17 @@ export const Demos: Story = {
       return { streaming };
     },
     template: `
-      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
-        <section aria-label="Default turn" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Default</h2>
+      <main class="wui-story wui-story-demos">
+        <h1>AgentTurn demos</h1>
+        <section aria-label="Default turn" class="wui-story-demo-stack">
+          <h2>Default</h2>
           <AgentTurn label="Assistant response">
             <template #header>
-              <Text size="small">Assistant</Text>
+              <Text>Assistant</Text>
             </template>
             <p style="margin: 0;">I checked the package exports and test configuration.</p>
             <div style="padding: 0.5rem 0.75rem; border-inline-start: 2px solid var(--wui-color-border);">
-              <Text size="small">Tool · Read packages/ui-ai/src/index.ts</Text>
+              <Text>Tool · Read packages/ui-ai/src/index.ts</Text>
             </div>
             <p style="margin: 0;">AgentTurn is ready to compose reasoning, prose, tool activity, and approval blocks in order.</p>
             <template #footer>
@@ -48,16 +52,16 @@ export const Demos: Story = {
           </AgentTurn>
         </section>
 
-        <section aria-label="Streaming turn" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Streaming</h2>
-          <div>
+        <section aria-label="Streaming turn" class="wui-story-demo-stack">
+          <h2>Streaming</h2>
+          <div class="wui-story-row">
             <Button size="small" variant="outlined" @click="streaming = !streaming">
               {{ streaming ? 'Finish streaming' : 'Resume streaming' }}
             </Button>
           </div>
           <AgentTurn :streaming="streaming" label="Streaming assistant response">
             <template #header>
-              <Text size="small">{{ streaming ? 'Assistant · Responding…' : 'Assistant · Complete' }}</Text>
+              <Text>{{ streaming ? 'Assistant · Responding…' : 'Assistant · Complete' }}</Text>
             </template>
             <p style="margin: 0;">Inspecting workspace files and running focused verification…</p>
           </AgentTurn>
@@ -72,11 +76,11 @@ export const Playground: Story = {
     components: { AgentTurn },
     setup: () => ({ args }),
     template: `
-      <div style="max-inline-size: 46rem; padding: 1rem;">
+      <main class="wui-story">
         <AgentTurn v-bind="args">
           <p style="margin: 0;">Unboxed full-width turn container for composing heterogeneous blocks.</p>
         </AgentTurn>
-      </div>
+      </main>
     `,
   }),
 };

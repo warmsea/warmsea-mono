@@ -7,6 +7,7 @@ const preview: Preview = {
   parameters: {
     options: {
       storySort: {
+        method: 'alphabetical',
         includeNames: true,
         order: [
           'Components',

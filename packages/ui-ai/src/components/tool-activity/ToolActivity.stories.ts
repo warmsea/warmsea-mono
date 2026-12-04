@@ -24,6 +24,9 @@ const meta = {
   title: 'Components/ToolActivity',
   id: 'warmsea-ai-tool-activity',
   component: ToolActivity,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
     summary: 'Created ToolActivity.vue',
     status: 'completed',
@@ -48,9 +51,10 @@ export const Demos: Story = {
       return { open, items: groupedItems };
     },
     template: `
-      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
-        <section aria-label="Default tool activity" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Default</h2>
+      <main class="wui-story wui-story-demos">
+        <h1>ToolActivity demos</h1>
+        <section aria-label="Default tool activity" class="wui-story-demo-stack">
+          <h2>Default</h2>
           <AgentTurn>
             <p style="margin: 0;">I added the new disclosure component and verified its styles.</p>
             <ToolActivity summary="Created ToolActivity.vue" status="completed" meta="+214">
@@ -59,8 +63,8 @@ export const Demos: Story = {
           </AgentTurn>
         </section>
 
-        <section aria-label="Grouped items" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Grouped items</h2>
+        <section aria-label="Grouped items" class="wui-story-demo-stack">
+          <h2>Grouped items</h2>
           <AgentTurn>
             <ToolActivity
               summary="Start server and 2 other tool calls"
@@ -72,9 +76,9 @@ export const Demos: Story = {
           </AgentTurn>
         </section>
 
-        <section aria-label="Controlled open" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Controlled open</h2>
-          <div>
+        <section aria-label="Controlled open" class="wui-story-demo-stack">
+          <h2>Controlled open</h2>
+          <div class="wui-story-row">
             <Button size="small" variant="outlined" @click="open = !open">
               {{ open ? 'Collapse activity' : 'Expand activity' }}
             </Button>
@@ -90,8 +94,8 @@ export const Demos: Story = {
           </ToolActivity>
         </section>
 
-        <section aria-label="Non-expandable" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Non-expandable</h2>
+        <section aria-label="Non-expandable" class="wui-story-demo-stack">
+          <h2>Non-expandable</h2>
           <ToolActivity
             summary="Read packages/ui-ai/README.md"
             status="completed"
@@ -108,11 +112,11 @@ export const Playground: Story = {
     components: { ToolActivity },
     setup: () => ({ args }),
     template: `
-      <div style="max-inline-size: 46rem; padding: 1rem;">
+      <main class="wui-story">
         <ToolActivity v-bind="args">
           <pre style="margin: 0; font-size: 0.75rem; overflow-x: auto;">+ export { default as ToolActivity } from './components/tool-activity/ToolActivity.vue';</pre>
         </ToolActivity>
-      </div>
+      </main>
     `,
   }),
 };

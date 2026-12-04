@@ -8,6 +8,9 @@ const meta = {
   title: 'Components/ReasoningBlock',
   id: 'warmsea-ai-reasoning-block',
   component: ReasoningBlock,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
     summary: 'Thought for 9s',
     thinking: false,
@@ -34,9 +37,10 @@ export const Demos: Story = {
       return { thinking, open };
     },
     template: `
-      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
-        <section aria-label="Default reasoning block" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Default</h2>
+      <main class="wui-story wui-story-demos">
+        <h1>ReasoningBlock demos</h1>
+        <section aria-label="Default reasoning block" class="wui-story-demo-stack">
+          <h2>Default</h2>
           <AgentTurn>
             <ReasoningBlock
               summary="Thought for 9s"
@@ -46,9 +50,9 @@ export const Demos: Story = {
           </AgentTurn>
         </section>
 
-        <section aria-label="Thinking state" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Thinking</h2>
-          <div style="display: flex; gap: 0.5rem;">
+        <section aria-label="Thinking state" class="wui-story-demo-stack">
+          <h2>Thinking</h2>
+          <div class="wui-story-row">
             <Button size="small" variant="outlined" @click="thinking = !thinking">
               {{ thinking ? 'Finish thinking' : 'Resume thinking' }}
             </Button>
@@ -69,8 +73,8 @@ export const Demos: Story = {
           </AgentTurn>
         </section>
 
-        <section aria-label="Static status" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Static status</h2>
+        <section aria-label="Static status" class="wui-story-demo-stack">
+          <h2>Static status</h2>
           <ReasoningBlock thinking />
           <ReasoningBlock summary="Thought for 2s" />
         </section>
@@ -84,9 +88,9 @@ export const Playground: Story = {
     components: { ReasoningBlock },
     setup: () => ({ args }),
     template: `
-      <div style="max-inline-size: 46rem; padding: 1rem;">
+      <main class="wui-story">
         <ReasoningBlock v-bind="args" />
-      </div>
+      </main>
     `,
   }),
 };

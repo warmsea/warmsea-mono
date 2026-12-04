@@ -15,6 +15,9 @@ const meta = {
   title: 'Components/ApprovalCard',
   id: 'warmsea-ai-approval-card',
   component: ApprovalCard,
+  parameters: {
+    layout: 'padded',
+  },
   args: {
     title: 'Approval required',
     action: 'Run database migration against staging environment',
@@ -39,6 +42,10 @@ export const Demos: Story = {
       const status = ref<'pending' | 'approved' | 'rejected'>('pending');
       const decidedChoice = ref<string | undefined>(undefined);
       const disabled = ref(true);
+      const disabledStatus = ref<'pending' | 'approved' | 'rejected'>(
+        'pending',
+      );
+      const disabledDecidedChoice = ref<string | undefined>(undefined);
       function onDecide(choice: string) {
         decidedChoice.value = choice;
         status.value = choice === 'deny' ? 'rejected' : 'approved';
@@ -47,20 +54,34 @@ export const Demos: Story = {
         status.value = 'pending';
         decidedChoice.value = undefined;
       }
+      function onDisabledDecide(choice: string) {
+        disabledDecidedChoice.value = choice;
+        disabledStatus.value =
+          choice.toLowerCase() === 'deny' ? 'rejected' : 'approved';
+      }
+      function resetDisabled() {
+        disabledStatus.value = 'pending';
+        disabledDecidedChoice.value = undefined;
+      }
       return {
         choices: defaultChoices,
         status,
         decidedChoice,
         disabled,
+        disabledStatus,
+        disabledDecidedChoice,
         onDecide,
         resetPending,
+        onDisabledDecide,
+        resetDisabled,
       };
     },
     template: `
-      <main style="display: grid; gap: 2rem; max-inline-size: 46rem; padding: 1rem;">
-        <section aria-label="Pending approval" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Pending</h2>
-          <div v-if="status !== 'pending'">
+      <main class="wui-story wui-story-demos">
+        <h1>ApprovalCard demos</h1>
+        <section aria-label="Pending approval" class="wui-story-demo-stack">
+          <h2>Pending</h2>
+          <div v-if="status !== 'pending'" class="wui-story-row">
             <Button size="small" variant="outlined" @click="resetPending">Reset to pending</Button>
           </div>
           <AgentTurn>
@@ -78,8 +99,8 @@ export const Demos: Story = {
           </AgentTurn>
         </section>
 
-        <section aria-label="Resolved states" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Resolved states</h2>
+        <section aria-label="Resolved states" class="wui-story-demo-stack">
+          <h2>Resolved states</h2>
           <ApprovalCard
             title="Command execution"
             action="Run verification suite in packages/ui-ai"
@@ -96,18 +117,29 @@ export const Demos: Story = {
           />
         </section>
 
-        <section aria-label="Disabled state" style="display: grid; gap: 0.75rem;">
-          <h2 style="margin: 0; font-size: 1.125rem;">Disabled</h2>
-          <div>
+        <section aria-label="Disabled state" class="wui-story-demo-stack">
+          <h2>Disabled</h2>
+          <div class="wui-story-row">
             <Button size="small" variant="outlined" @click="disabled = !disabled">
               {{ disabled ? 'Enable actions' : 'Disable actions' }}
+            </Button>
+            <Button
+              v-if="disabledStatus !== 'pending'"
+              size="small"
+              variant="outlined"
+              @click="resetDisabled"
+            >
+              Reset to pending
             </Button>
           </div>
           <ApprovalCard
             title="Submitting decision"
             action="Apply configuration patch to production cluster"
             :choices="['Approve', 'Deny']"
+            :status="disabledStatus"
+            :decided-choice="disabledDecidedChoice"
             :disabled="disabled"
+            @decide="onDisabledDecide"
           />
         </section>
       </main>
@@ -129,11 +161,11 @@ export const Playground: Story = {
           }),
       }),
       template: `
-        <div style="max-inline-size: 46rem; padding: 1rem;">
+        <main class="wui-story">
           <ApprovalCard v-bind="args" @decide="onDecide">
             <code style="font-size: 0.85em;">bun run db:migrate --env=staging</code>
           </ApprovalCard>
-        </div>
+        </main>
       `,
     };
   },
