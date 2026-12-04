@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  AgentProviderRegistry,
   ProviderError,
   type AgentProvider,
   type AgentSession,
@@ -12,14 +13,15 @@ import {
   type SetSessionConfigRequest,
   type TurnEvent,
 } from '@warmsea/octo-agent-sdk';
-import { afterEach, describe, expect, it } from 'vitest';
 import type {
-  HostHttpRequest,
-  HostJsonResponse,
-  HostSseEvent,
-  HostSseResponse,
-} from '../src/host.js';
-import { createChatPlugin } from '../src/routes.js';
+  HttpJsonResponse,
+  HttpMethod,
+  HttpRequest,
+  HttpSseEvent,
+  HttpSseResponse,
+} from '@warmsea/octo-core/server';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createChatRoutes } from '../src/routes.js';
 
 const tempDirs: string[] = [];
 
@@ -54,22 +56,42 @@ function makeFakeProvider(): AgentProvider {
 }
 
 function makeReq(init: {
-  method: string;
+  method: HttpMethod;
   path: string;
   params?: Record<string, string>;
   query?: Record<string, string>;
   headers?: Record<string, string>;
   body?: unknown;
-}): HostHttpRequest {
+}): HttpRequest {
   const controller = new AbortController();
+  const query = new URLSearchParams(init.query ?? {});
+  const url = new URL(
+    `http://127.0.0.1${init.path}${query.size > 0 ? `?${query.toString()}` : ''}`,
+  );
+  const serialized = init.body === undefined ? '' : JSON.stringify(init.body);
   return {
     method: init.method,
-    path: init.path,
+    url,
+    pathname: init.path,
     params: init.params ?? {},
-    query: new URLSearchParams(init.query ?? {}),
+    query,
     headers: init.headers ?? {},
+    body: new ReadableStream({
+      start(c) {
+        if (serialized.length > 0) {
+          c.enqueue(new TextEncoder().encode(serialized));
+        }
+        c.close();
+      },
+    }),
     async json<T>() {
       return init.body as T;
+    },
+    async text() {
+      return serialized;
+    },
+    async bytes() {
+      return new TextEncoder().encode(serialized);
     },
     signal: controller.signal,
   };
@@ -81,38 +103,20 @@ afterEach(() => {
   }
 });
 
-describe('createChatPlugin routes', () => {
+describe('createChatRoutes routes', () => {
   it('handles conversation lifecycle, idempotent turn submission, and SSE replay via Last-Event-ID', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'octo-chat-routes-'));
     tempDirs.push(dir);
     const provider = makeFakeProvider();
-    const plugin = createChatPlugin({
+    const plugin = createChatRoutes({
       dataDir: dir,
-      logger: { info() {}, warn() {}, error() {} },
-      providers: {
-        async list() {
-          return [
-            {
-              id: 'fake',
-              label: 'Fake',
-              capabilities: caps,
-              available: true,
-            },
-          ];
-        },
-        get(id) {
-          return id === 'fake' ? provider : undefined;
-        },
-        async getDescriptor(id) {
-          return id === 'fake'
-            ? { id: 'fake', label: 'Fake', capabilities: caps, available: true }
-            : undefined;
-        },
-      },
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      providers: new AgentProviderRegistry([
+        { id: 'fake', label: 'Fake', provider },
+      ]),
     });
-    await plugin.start?.();
+    await plugin.start();
     try {
-      expect(plugin.id).toBe('chat');
       expect(plugin.basePath).toBe('/api/chat');
 
       const findRoute = (method: string, pattern: string) => {
@@ -129,7 +133,7 @@ describe('createChatPlugin routes', () => {
           path: '/conversations',
           body: { providerId: 'fake' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(createRes.status).toBe(201);
       const convId = (createRes.body as { conversation: { id: string } })
         .conversation.id;
@@ -144,7 +148,7 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           body: { text: 'Hi', clientRequestId: 'req-1' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(submitRes.status).toBe(202);
 
       const dupRes = (await findRoute(
@@ -157,7 +161,7 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           body: { text: 'Hi', clientRequestId: 'req-1' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(dupRes.status).toBe(200);
       expect((dupRes.body as { duplicate: boolean }).duplicate).toBe(true);
 
@@ -169,7 +173,7 @@ describe('createChatPlugin routes', () => {
           path: `/conversations/${convId}`,
           params: { id: convId },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(detailRes.status).toBe(200);
       const detail = detailRes.body as {
         messages: { role: string; text: string }[];
@@ -188,10 +192,10 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           headers: { 'last-event-id': '1' },
         }),
-      )) as HostSseResponse;
+      )) as HttpSseResponse;
       expect(sseRes.kind).toBe('sse');
 
-      const replayed: HostSseEvent[] = [];
+      const replayed: HttpSseEvent[] = [];
       let onCloseCb: (() => void) | undefined;
       await sseRes.stream({
         send(ev) {
@@ -307,46 +311,13 @@ describe('createChatPlugin routes', () => {
     };
 
     const basicProvider = makeFakeProvider();
-    const plugin = createChatPlugin({
+    const plugin = createChatRoutes({
       dataDir: dir,
-      logger: { info() {}, warn() {}, error() {} },
-      providers: {
-        async list() {
-          return [
-            { id: 'cfg', label: 'Cfg', capabilities: caps, available: true },
-            {
-              id: 'basic',
-              label: 'Basic',
-              capabilities: caps,
-              available: true,
-            },
-          ];
-        },
-        get(id) {
-          if (id === 'cfg') return configurableProvider;
-          if (id === 'basic') return basicProvider;
-          return undefined;
-        },
-        async getDescriptor(id) {
-          if (id === 'cfg') {
-            return {
-              id: 'cfg',
-              label: 'Cfg',
-              capabilities: caps,
-              available: true,
-            };
-          }
-          if (id === 'basic') {
-            return {
-              id: 'basic',
-              label: 'Basic',
-              capabilities: caps,
-              available: true,
-            };
-          }
-          return undefined;
-        },
-      },
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      providers: new AgentProviderRegistry([
+        { id: 'cfg', label: 'Cfg', provider: configurableProvider },
+        { id: 'basic', label: 'Basic', provider: basicProvider },
+      ]),
     });
     await plugin.start?.();
 
@@ -366,7 +337,7 @@ describe('createChatPlugin routes', () => {
           path: '/conversations',
           body: { providerId: 'cfg' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(createRes.status).toBe(201);
       const createdBody = createRes.body as {
         conversation: { id: string; sessionState: string };
@@ -384,7 +355,7 @@ describe('createChatPlugin routes', () => {
           path: `/conversations/${convId}`,
           params: { id: convId },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(getRes.status).toBe(200);
       expect(
         (getRes.body as { configOptions: SessionConfigOption[] }).configOptions,
@@ -402,8 +373,8 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           query: { afterSeq: '0' },
         }),
-      )) as HostSseResponse;
-      const streamed: HostSseEvent[] = [];
+      )) as HttpSseResponse;
+      const streamed: HttpSseEvent[] = [];
       let closeSse: (() => void) | undefined;
       await sseRes.stream({
         send(ev) {
@@ -427,7 +398,7 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           body: { optionId: 'model', value: 'deep' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(patchRes.status).toBe(200);
       const patched = patchRes.body as { configOptions: SessionConfigOption[] };
       expect(patched.configOptions[0].currentValue).toBe('deep');
@@ -445,7 +416,7 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           body: { text: 'Stream now', clientRequestId: 'req-stream' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(turnRes.status).toBe(202);
       await new Promise((r) => setTimeout(r, 30));
 
@@ -459,7 +430,7 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           body: { optionId: 'effort', value: 'medium' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(midTurnPatch.status).toBe(200);
       expect(
         (midTurnPatch.body as { configOptions: SessionConfigOption[] })
@@ -481,7 +452,7 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           body: { optionId: '', value: 'deep' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(badBodyRes.status).toBe(400);
 
       // Error handling: 400 invalid option value
@@ -495,7 +466,7 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           body: { optionId: 'model', value: 'unknown' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(badOptRes.status).toBe(400);
 
       // Error handling: 404 missing conversation
@@ -509,7 +480,7 @@ describe('createChatPlugin routes', () => {
           params: { id: 'missing-id' },
           body: { optionId: 'model', value: 'fast' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(missingRes.status).toBe(404);
 
       // Error handling: 400 unsupported provider
@@ -519,7 +490,7 @@ describe('createChatPlugin routes', () => {
           path: '/conversations',
           body: { providerId: 'basic' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       const basicConvId = (
         basicConvRes.body as { conversation: { id: string } }
       ).conversation.id;
@@ -533,7 +504,7 @@ describe('createChatPlugin routes', () => {
           params: { id: basicConvId },
           body: { optionId: 'model', value: 'fast' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(unsupportedRes.status).toBe(400);
 
       // Error handling: 409 session_lost when resume fails
@@ -565,24 +536,12 @@ describe('createChatPlugin routes', () => {
           };
         },
       };
-      const lostPlugin1 = createChatPlugin({
+      const lostPlugin1 = createChatRoutes({
         dataDir: lostDir,
-        logger: { info() {}, warn() {}, error() {} },
-        providers: {
-          async list() {
-            return [
-              { id: 'res', label: 'Res', capabilities: caps, available: true },
-            ];
-          },
-          get(id) {
-            return id === 'res' ? resumableProvider : undefined;
-          },
-          async getDescriptor(id) {
-            return id === 'res'
-              ? { id: 'res', label: 'Res', capabilities: caps, available: true }
-              : undefined;
-          },
-        },
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+        providers: new AgentProviderRegistry([
+          { id: 'res', label: 'Res', provider: resumableProvider },
+        ]),
       });
       await lostPlugin1.start?.();
       const lostCreate = (await lostPlugin1.routes
@@ -593,30 +552,18 @@ describe('createChatPlugin routes', () => {
             path: '/conversations',
             body: { providerId: 'res' },
           }),
-        )) as HostJsonResponse;
+        )) as HttpJsonResponse;
       const lostConvId = (lostCreate.body as { conversation: { id: string } })
         .conversation.id;
       await lostPlugin1.stop?.();
 
       failResume = true;
-      const lostPlugin2 = createChatPlugin({
+      const lostPlugin2 = createChatRoutes({
         dataDir: lostDir,
-        logger: { info() {}, warn() {}, error() {} },
-        providers: {
-          async list() {
-            return [
-              { id: 'res', label: 'Res', capabilities: caps, available: true },
-            ];
-          },
-          get(id) {
-            return id === 'res' ? resumableProvider : undefined;
-          },
-          async getDescriptor(id) {
-            return id === 'res'
-              ? { id: 'res', label: 'Res', capabilities: caps, available: true }
-              : undefined;
-          },
-        },
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+        providers: new AgentProviderRegistry([
+          { id: 'res', label: 'Res', provider: resumableProvider },
+        ]),
       });
       await lostPlugin2.start?.();
       try {
@@ -632,7 +579,7 @@ describe('createChatPlugin routes', () => {
               params: { id: lostConvId },
               body: { optionId: 'model', value: 'fast' },
             }),
-          )) as HostJsonResponse;
+          )) as HttpJsonResponse;
         expect(lostPatch.status).toBe(409);
         expect((lostPatch.body as { error: string }).error).toBe(
           'session_lost',
@@ -686,35 +633,13 @@ describe('createChatPlugin routes', () => {
       },
     };
 
-    const plugin = createChatPlugin(
+    const plugin = createChatRoutes(
       {
         dataDir: dir,
-        logger: { info() {}, warn() {}, error() {} },
-        providers: {
-          async list() {
-            return [
-              {
-                id: 'apr',
-                label: 'Apr',
-                capabilities: { ...caps, approvals: true },
-                available: true,
-              },
-            ];
-          },
-          get(id) {
-            return id === 'apr' ? approvalProvider : undefined;
-          },
-          async getDescriptor(id) {
-            return id === 'apr'
-              ? {
-                  id: 'apr',
-                  label: 'Apr',
-                  capabilities: { ...caps, approvals: true },
-                  available: true,
-                }
-              : undefined;
-          },
-        },
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+        providers: new AgentProviderRegistry([
+          { id: 'apr', label: 'Apr', provider: approvalProvider },
+        ]),
       },
       { maxReplayEvents: 2 },
     );
@@ -734,7 +659,7 @@ describe('createChatPlugin routes', () => {
           path: '/conversations',
           body: { providerId: 'apr' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       const convId = (createRes.body as { conversation: { id: string } })
         .conversation.id;
 
@@ -755,7 +680,7 @@ describe('createChatPlugin routes', () => {
           path: `/conversations/${convId}`,
           params: { id: convId },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       const approvals = (
         detailRes.body as { pendingApprovals: Array<{ id: string }> }
       ).pendingApprovals;
@@ -772,7 +697,7 @@ describe('createChatPlugin routes', () => {
           params: { approvalId: approvals[0].id },
           body: { choice: 'allow' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(decideRes.status).toBe(502);
       expect((decideRes.body as { error: string }).error).toBe(
         'upstream_failure',
@@ -785,7 +710,7 @@ describe('createChatPlugin routes', () => {
           path: `/conversations/${convId}`,
           params: { id: convId },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(
         (afterFail.body as { pendingApprovals: Array<{ id: string }> })
           .pendingApprovals,
@@ -802,8 +727,8 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           query: { afterSeq: '0' },
         }),
-      )) as HostSseResponse;
-      const replayed: HostSseEvent[] = [];
+      )) as HttpSseResponse;
+      const replayed: HttpSseEvent[] = [];
       let closeSse: (() => void) | undefined;
       await sseRes.stream({
         send(ev) {
@@ -843,24 +768,12 @@ describe('createChatPlugin routes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'octo-chat-wire-dto-'));
     tempDirs.push(dir);
     const provider = makeFakeProvider();
-    const plugin = createChatPlugin({
+    const plugin = createChatRoutes({
       dataDir: dir,
-      logger: { info() {}, warn() {}, error() {} },
-      providers: {
-        async list() {
-          return [
-            { id: 'fake', label: 'Fake', capabilities: caps, available: true },
-          ];
-        },
-        get(id) {
-          return id === 'fake' ? provider : undefined;
-        },
-        async getDescriptor(id) {
-          return id === 'fake'
-            ? { id: 'fake', label: 'Fake', capabilities: caps, available: true }
-            : undefined;
-        },
-      },
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      providers: new AgentProviderRegistry([
+        { id: 'fake', label: 'Fake', provider },
+      ]),
     });
     await plugin.start?.();
     try {
@@ -878,7 +791,7 @@ describe('createChatPlugin routes', () => {
           path: '/conversations',
           body: { providerId: 'fake' },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(createRes.status).toBe(201);
       const createdConv = (
         createRes.body as { conversation: Record<string, unknown> }
@@ -888,7 +801,7 @@ describe('createChatPlugin routes', () => {
 
       const listRes = (await findRoute('GET', '/conversations').handle(
         makeReq({ method: 'GET', path: '/conversations' }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(listRes.status).toBe(200);
       const listed = (
         listRes.body as { conversations: Array<Record<string, unknown>> }
@@ -902,7 +815,7 @@ describe('createChatPlugin routes', () => {
           path: `/conversations/${convId}`,
           params: { id: convId },
         }),
-      )) as HostJsonResponse;
+      )) as HttpJsonResponse;
       expect(getRes.status).toBe(200);
       expect(
         'providerBindingJson' in
@@ -931,8 +844,8 @@ describe('createChatPlugin routes', () => {
           params: { id: convId },
           query: { afterSeq: '0' },
         }),
-      )) as HostSseResponse;
-      const replayed: HostSseEvent[] = [];
+      )) as HttpSseResponse;
+      const replayed: HttpSseEvent[] = [];
       let closeSse: (() => void) | undefined;
       await sseRes.stream({
         send(ev) {

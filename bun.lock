@@ -8,6 +8,31 @@
         "prettier": "3.9.10",
       },
     },
+    "packages/octo": {
+      "name": "@warmsea/octo",
+      "version": "0.1.0",
+      "bin": {
+        "octo": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@warmsea/octo-agent-copilot": "workspace:^",
+        "@warmsea/octo-agent-pi": "workspace:^",
+        "@warmsea/octo-agent-sdk": "workspace:^",
+        "@warmsea/octo-chat": "workspace:^",
+        "@warmsea/octo-core": "workspace:^",
+        "@warmsea/reef": "workspace:^",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@playwright/test": "1.64.0",
+        "@types/node": "24.10.1",
+        "eslint": "10.12.0",
+        "prettier": "3.9.10",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.71.2",
+        "vitest": "5.0.4",
+      },
+    },
     "packages/octo-agent-copilot": {
       "name": "@warmsea/octo-agent-copilot",
       "version": "0.1.0",
@@ -115,59 +140,6 @@
         "vite": "8.3.4",
         "vitest": "5.0.4",
         "vue": "3.5.44",
-        "vue-tsc": "3.3.13",
-      },
-    },
-    "packages/octo-server": {
-      "name": "@warmsea/octo-server",
-      "version": "0.1.0",
-      "bin": {
-        "octo-server": "./dist/cli.js",
-      },
-      "dependencies": {
-        "@earendil-works/pi-coding-agent": "1.6.0",
-        "@warmsea/octo-agent-copilot": "workspace:^",
-        "@warmsea/octo-agent-pi": "workspace:^",
-        "@warmsea/octo-agent-sdk": "workspace:^",
-        "@warmsea/octo-chat": "workspace:^",
-        "zod": "4.6.7",
-      },
-      "devDependencies": {
-        "@earendil-works/pi-ai": "1.6.0",
-        "@types/node": "24.10.1",
-        "eslint": "10.12.0",
-        "prettier": "3.9.10",
-        "typescript": "6.0.3",
-        "typescript-eslint": "8.71.2",
-        "vitest": "5.0.4",
-      },
-    },
-    "packages/octo-web": {
-      "name": "@warmsea/octo-web",
-      "version": "0.1.0",
-      "dependencies": {
-        "@warmsea/octo-chat": "workspace:^",
-        "@warmsea/ui-ai": "workspace:^",
-        "@warmsea/ui-tokens": "workspace:^",
-        "@warmsea/ui-vue": "workspace:^",
-        "vue": "3.5.44",
-      },
-      "devDependencies": {
-        "@playwright/test": "1.64.0",
-        "@types/node": "24.10.1",
-        "@vitejs/plugin-vue": "6.0.10",
-        "@vue/test-utils": "2.5.1",
-        "@warmsea/octo-agent-sdk": "workspace:^",
-        "@warmsea/octo-server": "workspace:^",
-        "eslint": "10.12.0",
-        "eslint-config-prettier": "10.1.8",
-        "eslint-plugin-vue": "10.11.1",
-        "jsdom": "30.1.2",
-        "prettier": "3.9.10",
-        "typescript": "6.0.3",
-        "typescript-eslint": "8.71.2",
-        "vite": "8.3.4",
-        "vitest": "5.0.4",
         "vue-tsc": "3.3.13",
       },
     },
@@ -746,6 +718,8 @@
 
     "@vue/test-utils": ["@vue/test-utils@2.5.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@vue/test-utils/-/test-utils-2.5.1.tgz", { "dependencies": { "js-beautify": "^2.0.0", "vue-component-type-helpers": "^3.0.0" }, "peerDependencies": { "@vue/compiler-dom": "3.x", "@vue/server-renderer": "3.x", "vue": "3.x" }, "optionalPeers": ["@vue/server-renderer"] }, "sha512-V/4a99odJ7hapr0bRt35XxljGk8hefq31gSOnlKTcEq2fUeoj2qb+FcpJYfQu4qfYhW9Ug+O2+CZ3QmZ7gXDzA=="],
 
+    "@warmsea/octo": ["@warmsea/octo@workspace:packages/octo"],
+
     "@warmsea/octo-agent-copilot": ["@warmsea/octo-agent-copilot@workspace:packages/octo-agent-copilot"],
 
     "@warmsea/octo-agent-pi": ["@warmsea/octo-agent-pi@workspace:packages/octo-agent-pi"],
@@ -755,10 +729,6 @@
     "@warmsea/octo-chat": ["@warmsea/octo-chat@workspace:packages/octo-chat"],
 
     "@warmsea/octo-core": ["@warmsea/octo-core@workspace:packages/octo-core"],
-
-    "@warmsea/octo-server": ["@warmsea/octo-server@workspace:packages/octo-server"],
-
-    "@warmsea/octo-web": ["@warmsea/octo-web@workspace:packages/octo-web"],
 
     "@warmsea/reef": ["@warmsea/reef@workspace:packages/reef"],
 

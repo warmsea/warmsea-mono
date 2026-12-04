@@ -1,6 +1,6 @@
 # `@warmsea/octo-chat` guide
 
-- Owns the full-stack `chat` capability plugin (`chatServerPlugin` from `./server`, `chatWebPlugin` from `./web`, and legacy `createChatPlugin` from `.`) mounted at `/api/chat`.
+- Owns the full-stack `chat` capability plugin (`chatServerPlugin` from `./server`, `chatWebPlugin` from `./web`, and wire DTOs/schemas from `./protocol`) mounted at `/api/chat`.
 - Keep `@warmsea/octo-chat/protocol` and `@warmsea/octo-chat/web` strictly browser-safe (zero `node:*` / `node:sqlite` imports); `tests/package.test.mjs` enforces this boundary via `module.registerHooks`.
 - Never import concrete provider adapters (`@warmsea/octo-agent-copilot`, `@warmsea/octo-agent-pi`) or HTTP server implementations here.
 - Keep all SQLite mutations transactional and persist events before publishing to SSE subscribers.

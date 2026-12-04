@@ -1,14 +1,25 @@
 import { glob, lstat, readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { hashRecords, packageEntry } from '../../../scripts/workspaces.mjs';
+
 const directory = resolve(import.meta.dirname, '..'),
   root = resolve(directory, '../..');
+
 async function inspect() {
   const inputs = [],
     outputs = [];
   async function walk(dir, prefix) {
     for (const item of await readdir(dir, { withFileTypes: true })) {
-      if (!prefix && ['.artifacts', 'node_modules', '.git'].includes(item.name))
+      if (
+        !prefix &&
+        [
+          '.artifacts',
+          'node_modules',
+          '.git',
+          'test-results',
+          'playwright-report',
+        ].includes(item.name)
+      )
         continue;
       const path = prefix ? `${prefix}/${item.name}` : item.name;
       const file = join(dir, item.name);
@@ -22,7 +33,7 @@ async function inspect() {
     }
   }
   await walk(directory, '');
-  const required = ['index.js', 'index.d.ts', 'cli.js'];
+  const required = ['index.js', 'index.d.ts', 'cli.js', 'cli.d.ts'];
   return {
     inputs: hashRecords(inputs),
     outputs: hashRecords(outputs),
@@ -31,15 +42,17 @@ async function inspect() {
     ),
   };
 }
+
 const files = [];
 for await (const file of glob('tests/**/*.test.ts', { cwd: directory })) {
   if ((await lstat(join(directory, file))).isFile())
     files.push(file.replaceAll('\\', '/'));
 }
+
 await packageEntry({
   directory,
   root,
-  name: '@warmsea/octo-server',
+  name: '@warmsea/octo',
   mode: process.argv[2],
   selectors: process.argv.slice(3),
   state: inspect,
@@ -49,7 +62,8 @@ await packageEntry({
     const pre = [['format:check'], ['lint'], ['typecheck:implementation']];
     const unit = ['test:implementation'],
       focused = [...unit, ...selected];
-    const full = [...pre, unit];
+    const code = [...pre, unit, ['test:package']];
+    const full = [...code, ['test:e2e']];
     return {
       'build-self': [['build:implementation']],
       'legacy-prepare': [['build:dependencies'], ['build:self']],
@@ -57,7 +71,7 @@ await packageEntry({
       focused: [focused],
       test: [unit],
       typecheck: [['typecheck:implementation']],
-      code: full,
+      code,
       integration: full,
       full,
       ci: full,

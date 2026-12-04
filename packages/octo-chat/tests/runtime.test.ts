@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  AgentProviderRegistry,
   ProviderError,
   type AgentProvider,
   type AgentSession,
@@ -14,14 +15,15 @@ import {
   type SetSessionConfigRequest,
   type TurnEvent,
 } from '@warmsea/octo-agent-sdk';
+import type { PluginLogger } from '@warmsea/reef';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { HostLogger, HostProviderRegistry } from '../src/host.js';
 import { ChatRuntime, type ChatRuntimeOptions } from '../src/runtime.js';
 import { ChatStorage } from '../src/storage.js';
 
 const tempDirs: string[] = [];
 
-const silentLogger: HostLogger = {
+const silentLogger: PluginLogger = {
+  debug() {},
   info() {},
   warn() {},
   error() {},
@@ -35,33 +37,13 @@ function createTestEnv(
   tempDirs.push(dir);
   const dbPath = join(dir, 'chat.db');
   const storage = new ChatStorage(dbPath);
-  const registry: HostProviderRegistry = {
-    async list() {
-      const result = [];
-      for (const [id, provider] of Object.entries(providersMap)) {
-        result.push({
-          id,
-          label: id,
-          capabilities: await provider.describe(),
-          available: true,
-        });
-      }
-      return result;
-    },
-    get(id) {
-      return providersMap[id];
-    },
-    async getDescriptor(id) {
-      const provider = providersMap[id];
-      if (!provider) return undefined;
-      return {
-        id,
-        label: id,
-        capabilities: await provider.describe(),
-        available: true,
-      };
-    },
-  };
+  const registry = new AgentProviderRegistry(
+    Object.entries(providersMap).map(([id, provider]) => ({
+      id,
+      label: id,
+      provider,
+    })),
+  );
   const runtime = new ChatRuntime(storage, registry, silentLogger, options);
   return { dir, dbPath, storage, registry, runtime };
 }
