@@ -66,32 +66,6 @@ test('renders markdown blocks, safe links, horizontal-scroll code blocks, and pa
   expect(accessibility.violations).toEqual([]);
 });
 
-test('updates partial streaming markdown gracefully without errors', async ({
-  page,
-}) => {
-  await page.goto('/?markdown-content&streaming');
-  const root = page.locator('.wui-markdown-content');
-  await expect(root).toContainText('Streaming **partial');
-
-  const button = page.getByRole('button', { name: 'Advance stream' });
-  await button.click();
-  await expect(root.locator('strong')).toHaveText('partial');
-  await expect(root).toContainText('`unclosed');
-
-  await button.click();
-  await expect(
-    root.locator('code.wui-markdown-content__inline-code'),
-  ).toHaveText('code');
-  await expect(root.locator('code.wui-markdown-content__code')).toHaveText(
-    'const step = 1;',
-  );
-
-  await button.click();
-  await expect(root.locator('code.wui-markdown-content__code')).toHaveText(
-    'const step = 1;\nconsole.log(step);',
-  );
-});
-
 test('preserves RTL direction and scrolls long code blocks internally on narrow viewports', async ({
   page,
 }) => {

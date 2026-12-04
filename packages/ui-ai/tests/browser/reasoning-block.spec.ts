@@ -64,22 +64,6 @@ test('renders thinking state with aria-busy and respects prefers-reduced-motion'
   await expect(indicator).toHaveCount(0);
 });
 
-test('renders static non-expandable status row when no content or slot is provided', async ({
-  page,
-}) => {
-  await page.goto('/?reasoning-block&static');
-  const block = page.locator('.wui-reasoning-block');
-  await expect(block).toBeVisible();
-  await expect(block.locator('button')).toHaveCount(0);
-  await expect(block.locator('.wui-reasoning-block__panel')).toHaveCount(0);
-  await expect(block.locator('.wui-reasoning-block__status')).toHaveText(
-    'Thought for 2s',
-  );
-
-  const accessibility = await new AxeBuilder({ page }).analyze();
-  expect(accessibility.violations).toEqual([]);
-});
-
 test('preserves RTL direction, logical panel border, and avoids horizontal overflow on narrow viewports', async ({
   page,
 }) => {

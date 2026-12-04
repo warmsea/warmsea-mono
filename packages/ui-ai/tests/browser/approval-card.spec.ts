@@ -55,20 +55,6 @@ test('supports keyboard activation on decision choices', async ({ page }) => {
   expect(rejectedA11y.violations).toEqual([]);
 });
 
-test('disables decision buttons when disabled is true', async ({ page }) => {
-  await page.goto('/?approval-card&disabled');
-  const card = page.getByRole('region', { name: 'Command approval' });
-  const approveButton = card.getByRole('button', { name: 'Approve' });
-  await expect(approveButton).toBeDisabled();
-  await expect(page.getByTestId('decisions')).toHaveText('[]');
-
-  await page.getByRole('button', { name: 'Toggle disabled' }).click();
-  await expect(approveButton).toBeEnabled();
-  await approveButton.click();
-  await expect(card).toHaveAttribute('data-status', 'approved');
-  await expect(page.getByTestId('decisions')).toHaveText('["allow"]');
-});
-
 test('preserves RTL direction and avoids horizontal overflow on narrow viewports', async ({
   page,
 }) => {

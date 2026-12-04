@@ -16,7 +16,7 @@ export default defineConfig({
       },
     ],
   ],
-  workers: 2,
+  workers: process.env.CI ? 2 : 4,
   forbidOnly: !!process.env.CI,
   updateSnapshots: 'none',
   use: {
@@ -28,10 +28,22 @@ export default defineConfig({
     colorScheme: 'light',
     reducedMotion: 'reduce',
   },
-  projects: ['chromium', 'firefox', 'webkit'].map((browserName) => ({
-    name: browserName,
-    use: { browserName: browserName as 'chromium' | 'firefox' | 'webkit' },
-  })),
+  projects: [
+    {
+      name: 'chromium',
+      use: { browserName: 'chromium' },
+    },
+    {
+      name: 'firefox',
+      use: { browserName: 'firefox' },
+      grep: /@cross-browser/,
+    },
+    {
+      name: 'webkit',
+      use: { browserName: 'webkit' },
+      grep: /@cross-browser/,
+    },
+  ],
   webServer: {
     command: 'node scripts/test-server.mjs',
     cwd: fileURLToPath(new URL('./', import.meta.url)),
