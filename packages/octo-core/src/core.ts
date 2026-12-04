@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import {
   createReef,
   type LoadEntry,
@@ -23,6 +24,7 @@ export interface OctoCoreOptions {
   readonly dataDir?: string;
   readonly allowedOrigins?: readonly string[];
   readonly maxBodyBytes?: number;
+  readonly webDir?: string | false;
   readonly plugins?: readonly (ReefPluginLike | LoadEntry)[];
   readonly logger?: PluginLogger;
   readonly healthTimeoutMs?: number;
@@ -40,6 +42,18 @@ export interface OctoCore {
   ): Promise<void>;
   unload(id: string, options?: UnloadOptions): Promise<void>;
   close(): Promise<void>;
+}
+
+function resolveDefaultWebDir(): string | undefined {
+  const sibling = resolve(import.meta.dirname, 'web');
+  if (existsSync(join(sibling, 'index.html'))) {
+    return sibling;
+  }
+  const distSibling = resolve(import.meta.dirname, '..', 'dist', 'web');
+  if (existsSync(join(distSibling, 'index.html'))) {
+    return distSibling;
+  }
+  return undefined;
 }
 
 function isLoadEntry(entry: ReefPluginLike | LoadEntry): entry is LoadEntry {
@@ -98,6 +112,11 @@ export async function createOctoCore(
     return join(dataDir, 'plugins', pluginId);
   }
 
+  const defaultStaticDir =
+    options.webDir === false
+      ? undefined
+      : (options.webDir ?? resolveDefaultWebDir());
+
   try {
     await reef.load(minimumServerPlugin, {
       protected: true,
@@ -107,6 +126,7 @@ export async function createOctoCore(
         port,
         allowedOrigins,
         maxBodyBytes,
+        ...(defaultStaticDir !== undefined ? { defaultStaticDir } : {}),
         runtime: runtimeBridge,
       },
     });

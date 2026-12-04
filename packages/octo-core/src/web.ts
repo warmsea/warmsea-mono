@@ -10,6 +10,7 @@ export interface AppBarSlotItem {
   readonly label: string;
   readonly icon?: string;
   readonly order?: number;
+  readonly placement?: 'top' | 'bottom';
   readonly viewId?: string;
   readonly component?: unknown;
 }
@@ -25,7 +26,7 @@ export interface ViewSlotItem {
 export interface WebShellService {
   readonly activeViewId: string | undefined;
   readonly apiBaseUrl: string;
-  setActiveView(viewId: string): void;
+  setActiveView(viewId: string, subPath?: string): void;
   onActiveViewChange(
     listener: (viewId: string | undefined) => void,
   ): () => void;

@@ -101,6 +101,7 @@ export const MinimumServerConfigSchema = z.object({
     .int()
     .positive()
     .default(1024 * 1024),
+  defaultStaticDir: z.string().optional(),
   runtime: z
     .custom<CoreRuntimeBridge>(
       (value) => typeof value === 'object' && value !== null,
@@ -429,12 +430,14 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
     configSchema: MinimumServerConfigSchema,
     provides: [serverInfoService],
     collects: [httpRouteSlot, staticAssetSlot, webBundleSlot],
+    contributesTo: [staticAssetSlot],
 
     async activate(ctx: PluginContext<MinimumServerConfig>) {
       const {
         host,
         port,
         maxBodyBytes: defaultMaxBodyBytes,
+        defaultStaticDir,
         runtime,
       } = ctx.config;
       const allowedOrigins = new Set<string>(ctx.config.allowedOrigins);
@@ -591,6 +594,12 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
       });
 
       const staticSlotView = ctx.slot(staticAssetSlot);
+      if (defaultStaticDir) {
+        ctx.inject(staticAssetSlot, {
+          dir: defaultStaticDir,
+          spaFallback: true,
+        });
+      }
 
       if (runtime) {
         runtime.setRouteValidator?.((pluginId) => rejectedRoutes.get(pluginId));
