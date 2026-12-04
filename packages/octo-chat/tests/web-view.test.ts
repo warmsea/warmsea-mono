@@ -1,0 +1,660 @@
+// @vitest-environment jsdom
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
+import { appBarSlot, viewSlot } from '@warmsea/octo-core/web';
+import { createReef, definePlugin } from '@warmsea/reef';
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  ChatSseEvent,
+  ConversationDto,
+  ConversationSnapshotDto,
+  MessageDto,
+  ProviderDescriptorDto,
+  SessionConfigOptionDto,
+  TurnDto,
+} from '../src/protocol.js';
+import {
+  ApiError,
+  ChatIcon,
+  ChatView,
+  chatWebPlugin,
+  type ChatApiClient,
+  type SubmitTurnResponse,
+} from '../src/web/index.js';
+
+function makeTurn(
+  overrides: Partial<TurnDto> & Pick<TurnDto, 'id' | 'status'>,
+): TurnDto {
+  return {
+    conversationId: 'c-1',
+    clientRequestId: 'req-1',
+    userMessageId: 'm-1',
+    assistantMessageId: null,
+    failureCode: null,
+    failureMessage: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    completedAt: null,
+    ...overrides,
+  };
+}
+
+const DEFAULT_CONFIG_OPTIONS: SessionConfigOptionDto[] = [
+  {
+    id: 'model',
+    category: 'model',
+    label: 'Model',
+    currentValue: 'gpt-5',
+    options: [
+      { value: 'gpt-5', label: 'GPT-5' },
+      { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+    ],
+  },
+];
+
+function makeStubClient(options?: {
+  providers?: ProviderDescriptorDto[];
+  conversations?: ConversationDto[];
+  messagesByConversation?: Record<string, MessageDto[]>;
+  configOptions?: SessionConfigOptionDto[];
+  latestSeqByConversation?: Record<string, number>;
+}) {
+  let onEvent: ((ev: ChatSseEvent) => void) | undefined;
+  let resolveSubmit: ((val: SubmitTurnResponse) => void) | undefined;
+  let rejectSubmit: ((err: unknown) => void) | undefined;
+
+  const initialProviders: ProviderDescriptorDto[] = options?.providers ?? [
+    {
+      id: 'copilot',
+      label: 'GitHub Copilot',
+      capabilities: {
+        tools: true,
+        approvals: true,
+        resume: true,
+        fork: 'none',
+      },
+      available: true,
+    },
+  ];
+  const initialConversations: ConversationDto[] = options?.conversations ?? [
+    {
+      id: 'c-1',
+      providerId: 'copilot',
+      title: 'Existing chat',
+      sessionState: 'ready',
+      tipTurnId: null,
+      resumeToken: null,
+      latestSeq: options?.latestSeqByConversation?.['c-1'] ?? 0,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    },
+  ];
+  const initialConfig = options?.configOptions ?? [];
+  const unsubscribeSpies: Array<ReturnType<typeof vi.fn>> = [];
+  const subscribeCalls: Array<{ conversationId: string; afterSeq: number }> =
+    [];
+
+  const client: ChatApiClient = {
+    listProviders: vi.fn(async () => initialProviders),
+    listConversations: vi.fn(async () => initialConversations),
+    createConversation: vi.fn(async (providerId: string) => ({
+      conversation: {
+        id: 'c-new',
+        providerId,
+        title: 'New chat',
+        sessionState: 'ready' as const,
+        tipTurnId: null,
+        resumeToken: null,
+        latestSeq: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      configOptions: initialConfig,
+    })),
+    getConversation: vi.fn(async (id: string) => {
+      const conv = initialConversations.find((c) => c.id === id) ?? {
+        id,
+        providerId: 'copilot',
+        title: 'Existing chat',
+        sessionState: 'ready' as const,
+        tipTurnId: null,
+        resumeToken: null,
+        latestSeq: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      };
+      const msgs = options?.messagesByConversation?.[id] ?? [];
+      const seq = options?.latestSeqByConversation?.[id] ?? conv.latestSeq;
+      return {
+        conversation: conv,
+        messages: msgs,
+        activeTurn: null,
+        pendingApprovals: [],
+        latestSeq: seq,
+        streamingText: '',
+        toolStatuses: [],
+        configOptions: initialConfig,
+      };
+    }),
+    deleteConversation: vi.fn(async () => {}),
+    updateConfigOption: vi.fn(async (_convId, optionId, value) => ({
+      configOptions: initialConfig.map((opt) =>
+        opt.id === optionId ? { ...opt, currentValue: value } : opt,
+      ),
+    })),
+    submitTurn: vi.fn(
+      () =>
+        new Promise<SubmitTurnResponse>((resolve, reject) => {
+          resolveSubmit = resolve;
+          rejectSubmit = reject;
+        }),
+    ),
+    cancelTurn: vi.fn(async () => {}),
+    decideApproval: vi.fn(async (approvalId: string, choice: string) => ({
+      id: approvalId,
+      requestId: 'req-1',
+      conversationId: 'c-1',
+      turnId: 't-1',
+      action: 'Run shell command',
+      choices: ['allow_once', 'reject_once'],
+      status: 'decided' as const,
+      selectedChoice: choice,
+      createdAt: '2026-01-01T00:00:00Z',
+      resolvedAt: '2026-01-01T00:00:01Z',
+    })),
+    subscribeEvents: vi.fn(
+      (
+        conversationId: string,
+        afterSeq: number,
+        cb: (ev: ChatSseEvent) => void,
+      ) => {
+        subscribeCalls.push({ conversationId, afterSeq });
+        onEvent = cb;
+        const unsub = vi.fn();
+        unsubscribeSpies.push(unsub);
+        return unsub;
+      },
+    ),
+  };
+
+  return {
+    client,
+    emit(ev: ChatSseEvent) {
+      onEvent?.(ev);
+    },
+    resolveSubmit(val: SubmitTurnResponse) {
+      resolveSubmit?.(val);
+    },
+    rejectSubmit(err: unknown) {
+      rejectSubmit?.(err);
+    },
+    unsubscribeSpies,
+    subscribeCalls,
+  };
+}
+
+describe('chatWebPlugin', () => {
+  it('injects Chat icon into appBarSlot and ChatView into viewSlot', async () => {
+    const reef = createReef();
+    const hostPlugin = definePlugin({
+      id: 'test-host',
+      collects: [appBarSlot, viewSlot],
+      activate() {},
+    });
+    await reef.load(hostPlugin);
+    await reef.load(chatWebPlugin);
+
+    const appBarEntries = reef.slot(appBarSlot).entries();
+    const viewEntries = reef.slot(viewSlot).entries();
+
+    expect(appBarEntries).toHaveLength(1);
+    expect(appBarEntries[0]!.value).toMatchObject({
+      id: 'chat',
+      label: 'Chat',
+      viewId: 'chat',
+      component: ChatIcon,
+    });
+
+    expect(viewEntries).toHaveLength(1);
+    expect(viewEntries[0]!.value).toMatchObject({
+      id: 'chat',
+      title: 'Chat',
+      component: ChatView,
+    });
+
+    await reef.dispose();
+  });
+});
+
+describe('ChatView zero-provider UX', () => {
+  it('shows clear guidance state when GET /api/chat/providers returns [] and no conversations exist', async () => {
+    const stub = makeStubClient({ providers: [], conversations: [] });
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    expect(stub.client.createConversation).not.toHaveBeenCalled();
+    const guidance = wrapper.get('[data-testid="octo-chat-no-provider"]');
+    expect(guidance.text()).toContain('No agent providers loaded');
+    expect(guidance.text()).toContain('provider plugin');
+
+    const newChatBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'New chat');
+    expect(newChatBtn?.attributes('disabled')).toBeDefined();
+    expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
+  });
+
+  it('keeps existing conversation history browsable when GET /api/chat/providers returns []', async () => {
+    const conversations: ConversationDto[] = [
+      {
+        id: 'c-1',
+        providerId: 'mock',
+        title: 'First history chat',
+        sessionState: 'ready',
+        tipTurnId: 't-1',
+        resumeToken: null,
+        latestSeq: 2,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:02Z',
+      },
+      {
+        id: 'c-2',
+        providerId: 'mock',
+        title: 'Second history chat',
+        sessionState: 'ready',
+        tipTurnId: 't-2',
+        resumeToken: null,
+        latestSeq: 2,
+        createdAt: '2026-01-01T00:01:00Z',
+        updatedAt: '2026-01-01T00:01:02Z',
+      },
+    ];
+    const stub = makeStubClient({
+      providers: [],
+      conversations,
+      messagesByConversation: {
+        'c-1': [
+          {
+            id: 'm-1',
+            conversationId: 'c-1',
+            turnId: 't-1',
+            role: 'user',
+            text: 'Saved question one',
+            createdAt: '2026-01-01T00:00:01Z',
+          },
+          {
+            id: 'm-2',
+            conversationId: 'c-1',
+            turnId: 't-1',
+            role: 'assistant',
+            text: 'Saved answer one',
+            createdAt: '2026-01-01T00:00:02Z',
+          },
+        ],
+        'c-2': [
+          {
+            id: 'm-3',
+            conversationId: 'c-2',
+            turnId: 't-2',
+            role: 'user',
+            text: 'Saved question two',
+            createdAt: '2026-01-01T00:01:01Z',
+          },
+        ],
+      },
+    });
+
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-testid="octo-chat-no-provider"]').text(),
+    ).toContain('provider plugin');
+    expect(wrapper.text()).toContain('Saved question one');
+    expect(wrapper.text()).toContain('Saved answer one');
+
+    // Switch to second conversation -> history remains browsable
+    const convButtons = wrapper.findAll('.octo-chat-conv-select');
+    expect(convButtons).toHaveLength(2);
+    await convButtons[1]!.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Saved question two');
+    expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
+  });
+
+  it('transitions to zero-provider guidance and preserves draft on 503 no_provider_loaded', async () => {
+    const stub = makeStubClient({
+      messagesByConversation: {
+        'c-1': [
+          {
+            id: 'm-0',
+            conversationId: 'c-1',
+            turnId: 't-0',
+            role: 'assistant',
+            text: 'Previous assistant reply',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+      },
+    });
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    const textarea = wrapper.find('textarea');
+    await textarea.setValue('Unsent message after provider unload');
+    await wrapper.find('form').trigger('submit');
+
+    stub.rejectSubmit(
+      new ApiError(503, 'No agent provider is loaded.', 'no_provider_loaded'),
+    );
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-testid="octo-chat-no-provider"]').text(),
+    ).toContain('provider plugin');
+    // Draft is preserved because submit failed
+    expect((textarea.element as HTMLTextAreaElement).value).toBe(
+      'Unsent message after provider unload',
+    );
+    // Existing history remains browsable
+    expect(wrapper.text()).toContain('Previous assistant reply');
+  });
+});
+
+describe('ChatView invariants', () => {
+  it('clears draft only after submit ack and only when draft still matches submitted text', async () => {
+    const stub = makeStubClient();
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    const textarea = wrapper.find('textarea');
+    await textarea.setValue('Hello Octo');
+    await wrapper.find('form').trigger('submit');
+
+    // Draft must NOT be cleared before server ack
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('Hello Octo');
+
+    // User edits draft while submit is in flight -> must NOT be overwritten on ack
+    await textarea.setValue('Hello Octo edited');
+    stub.resolveSubmit({
+      turn: makeTurn({ id: 't-1', status: 'queued' }),
+      userMessage: {
+        id: 'm-1',
+        conversationId: 'c-1',
+        turnId: 't-1',
+        role: 'user',
+        text: 'Hello Octo',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      duplicate: false,
+    });
+    await flushPromises();
+    expect((textarea.element as HTMLTextAreaElement).value).toBe(
+      'Hello Octo edited',
+    );
+
+    // Finish turn 1 so we can submit turn 2
+    stub.emit({
+      conversationId: 'c-1',
+      seq: 1,
+      type: 'turn.completed',
+      payload: { turn: makeTurn({ id: 't-1', status: 'completed' }) },
+      createdAt: '2026-01-01T00:00:01Z',
+    });
+    await flushPromises();
+
+    // Unmodified draft clears on ack
+    await textarea.setValue('Second message');
+    await wrapper.find('form').trigger('submit');
+    stub.resolveSubmit({
+      turn: makeTurn({ id: 't-2', status: 'queued' }),
+      userMessage: {
+        id: 'm-2',
+        conversationId: 'c-1',
+        turnId: 't-2',
+        role: 'user',
+        text: 'Second message',
+        createdAt: '2026-01-01T00:00:02Z',
+      },
+      duplicate: false,
+    });
+    await flushPromises();
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('renders approval choices verbatim from the server and submits exact choice', async () => {
+    const stub = makeStubClient();
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    stub.emit({
+      conversationId: 'c-1',
+      seq: 1,
+      type: 'turn.started',
+      payload: { turn: makeTurn({ id: 't-1', status: 'running' }) },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    stub.emit({
+      conversationId: 'c-1',
+      seq: 2,
+      type: 'approval.requested',
+      payload: {
+        approval: {
+          id: 'appr-1',
+          requestId: 'req-1',
+          conversationId: 'c-1',
+          turnId: 't-1',
+          action: 'Run git push --force',
+          choices: ['allow_once', 'allow_always', 'reject_once'],
+          status: 'pending',
+          selectedChoice: null,
+          createdAt: '2026-01-01T00:00:00Z',
+          resolvedAt: null,
+        },
+      },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    await flushPromises();
+
+    const approvalButtons = wrapper.findAll('.wui-approval-card button');
+    expect(approvalButtons.map((b) => b.text().trim())).toEqual([
+      'allow_once',
+      'allow_always',
+      'reject_once',
+    ]);
+
+    await approvalButtons[1]!.trigger('click');
+    await flushPromises();
+    expect(stub.client.decideApproval).toHaveBeenCalledWith(
+      'appr-1',
+      'allow_always',
+    );
+  });
+
+  it('hydrates full state on conversation.snapshot SSE recovery', async () => {
+    const stub = makeStubClient();
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    const snapshot: ConversationSnapshotDto = {
+      conversation: {
+        id: 'c-1',
+        providerId: 'copilot',
+        title: 'Recovered title',
+        sessionState: 'ready',
+        tipTurnId: 't-5',
+        resumeToken: null,
+        latestSeq: 42,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:42Z',
+      },
+      messages: [
+        {
+          id: 'm-10',
+          conversationId: 'c-1',
+          turnId: 't-5',
+          role: 'user',
+          text: 'Recovered prompt',
+          createdAt: '2026-01-01T00:00:10Z',
+        },
+        {
+          id: 'm-11',
+          conversationId: 'c-1',
+          turnId: 't-5',
+          role: 'assistant',
+          text: 'Recovered answer',
+          createdAt: '2026-01-01T00:00:20Z',
+        },
+      ],
+      activeTurn: null,
+      pendingApprovals: [],
+      latestSeq: 42,
+      streamingText: '',
+      toolStatuses: [],
+      configOptions: DEFAULT_CONFIG_OPTIONS,
+    };
+
+    stub.emit({
+      conversationId: 'c-1',
+      seq: 42,
+      type: 'conversation.snapshot',
+      payload: { snapshot },
+      createdAt: '2026-01-01T00:00:42Z',
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.octo-chat-conv-title').text()).toBe(
+      'Recovered title',
+    );
+    expect(wrapper.text()).toContain('Recovered prompt');
+    expect(wrapper.text()).toContain('Recovered answer');
+    expect(wrapper.find('.wui-chat-input__config > button').text()).toContain(
+      'GPT-5',
+    );
+  });
+});
+
+describe('ChatView <KeepAlive> SSE hygiene', () => {
+  function mountKeepAliveHost(apiClient: ChatApiClient) {
+    const activeTab = ref<'chat' | 'other'>('chat');
+    const OtherTab = defineComponent({
+      name: 'OtherTab',
+      setup() {
+        return () => h('div', { 'data-testid': 'other-tab' }, 'Other view');
+      },
+    });
+    const Host = defineComponent({
+      name: 'KeepAliveHost',
+      setup() {
+        return () =>
+          h(KeepAlive, null, {
+            default: () =>
+              activeTab.value === 'chat'
+                ? h(ChatView, { key: 'chat', apiClient })
+                : h(OtherTab, { key: 'other' }),
+          });
+      },
+    });
+    const wrapper = mount(Host);
+    return { wrapper, activeTab };
+  }
+
+  it('pauses idle SSE on deactivation, preserves draft, and reconnects via afterSeq on activation', async () => {
+    const stub = makeStubClient({ latestSeqByConversation: { 'c-1': 5 } });
+    const { wrapper, activeTab } = mountKeepAliveHost(stub.client);
+    await flushPromises();
+
+    // Initial mount opens exactly one SSE stream at latestSeq = 5 (no duplicate from initial onActivated)
+    expect(stub.subscribeCalls).toEqual([
+      { conversationId: 'c-1', afterSeq: 5 },
+    ]);
+    expect(stub.unsubscribeSpies[0]).not.toHaveBeenCalled();
+
+    // Receive an event advancing lastSeq to 7, and type a draft
+    stub.emit({
+      conversationId: 'c-1',
+      seq: 7,
+      type: 'conversation.updated',
+      payload: { title: 'Updated before switch' },
+      createdAt: '2026-01-01T00:00:07Z',
+    });
+    await flushPromises();
+    const textarea = wrapper.find('textarea');
+    await textarea.setValue('Draft kept across tab switch');
+
+    // Switch away -> onDeactivated pauses idle SSE
+    activeTab.value = 'other';
+    await nextTick();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="other-tab"]').exists()).toBe(true);
+    expect(stub.unsubscribeSpies[0]).toHaveBeenCalledTimes(1);
+
+    // Switch back -> onActivated reconnects with afterSeq = 7 and preserves draft
+    activeTab.value = 'chat';
+    await nextTick();
+    await flushPromises();
+
+    expect(stub.subscribeCalls).toEqual([
+      { conversationId: 'c-1', afterSeq: 5 },
+      { conversationId: 'c-1', afterSeq: 7 },
+    ]);
+    expect(
+      (wrapper.find('textarea').element as HTMLTextAreaElement).value,
+    ).toBe('Draft kept across tab switch');
+  });
+
+  it('pauses SSE once an in-flight turn completes while deactivated, then resumes on activation', async () => {
+    const stub = makeStubClient({ latestSeqByConversation: { 'c-1': 1 } });
+    const { wrapper, activeTab } = mountKeepAliveHost(stub.client);
+    await flushPromises();
+
+    // Start an active turn
+    stub.emit({
+      conversationId: 'c-1',
+      seq: 2,
+      type: 'turn.started',
+      payload: { turn: makeTurn({ id: 't-1', status: 'running' }) },
+      createdAt: '2026-01-01T00:00:02Z',
+    });
+    await flushPromises();
+
+    // Switch away while turn is running -> SSE stays open until turn settles
+    activeTab.value = 'other';
+    await nextTick();
+    await flushPromises();
+    expect(stub.unsubscribeSpies[0]).not.toHaveBeenCalled();
+
+    // Turn finishes while deactivated -> now-idle SSE closes automatically
+    stub.emit({
+      conversationId: 'c-1',
+      seq: 3,
+      type: 'turn.completed',
+      payload: {
+        turn: makeTurn({ id: 't-1', status: 'completed' }),
+        assistantMessage: {
+          id: 'm-a1',
+          conversationId: 'c-1',
+          turnId: 't-1',
+          role: 'assistant',
+          text: 'Done in background',
+          createdAt: '2026-01-01T00:00:03Z',
+        },
+      },
+      createdAt: '2026-01-01T00:00:03Z',
+    });
+    await flushPromises();
+    expect(stub.unsubscribeSpies[0]).toHaveBeenCalledTimes(1);
+
+    // Switch back -> reconnects at afterSeq = 3 and displays completed message
+    activeTab.value = 'chat';
+    await nextTick();
+    await flushPromises();
+    expect(stub.subscribeCalls).toEqual([
+      { conversationId: 'c-1', afterSeq: 1 },
+      { conversationId: 'c-1', afterSeq: 3 },
+    ]);
+    expect(wrapper.text()).toContain('Done in background');
+  });
+});

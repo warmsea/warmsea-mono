@@ -1,0 +1,194 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  createChatApiClient,
+  type ChatSseEvent,
+  type ConversationSnapshotDto,
+  type SessionConfigOptionDto,
+} from '../src/web/client.js';
+
+const SAMPLE_CONFIG_OPTIONS: SessionConfigOptionDto[] = [
+  {
+    id: 'model',
+    category: 'model',
+    label: 'Model',
+    currentValue: 'gpt-5',
+    options: [
+      { value: 'gpt-5', label: 'GPT-5' },
+      { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+    ],
+  },
+];
+
+describe('ChatApiClient', () => {
+  it('calls /api/chat endpoints with JSON payloads and parses ApiError codes', async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/chat/providers')) {
+          return new Response(
+            JSON.stringify({
+              providers: [
+                {
+                  id: 'copilot',
+                  label: 'Copilot',
+                  capabilities: {
+                    tools: true,
+                    approvals: true,
+                    resume: true,
+                    fork: 'none',
+                  },
+                  available: true,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (
+          url.endsWith('/api/chat/conversations') &&
+          init?.method === 'POST'
+        ) {
+          return new Response(
+            JSON.stringify({
+              conversation: {
+                id: 'conv-1',
+                providerId: 'copilot',
+                title: 'New chat',
+                sessionState: 'ready',
+                tipTurnId: null,
+                resumeToken: null,
+                latestSeq: 0,
+                createdAt: '2026-01-01T00:00:00Z',
+                updatedAt: '2026-01-01T00:00:00Z',
+              },
+              configOptions: SAMPLE_CONFIG_OPTIONS,
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (
+          url.endsWith('/api/chat/conversations/conv-1/turns') &&
+          init?.method === 'POST'
+        ) {
+          return new Response(
+            JSON.stringify({
+              error: 'no_provider_loaded',
+              message: 'No agent provider is loaded.',
+            }),
+            { status: 503, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 200 });
+      },
+    );
+
+    const client = createChatApiClient({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const providers = await client.listProviders();
+    expect(providers).toHaveLength(1);
+    expect(providers[0]!.id).toBe('copilot');
+
+    const created = await client.createConversation('copilot');
+    expect(created.conversation.id).toBe('conv-1');
+    expect(created.configOptions).toEqual(SAMPLE_CONFIG_OPTIONS);
+
+    await expect(
+      client.submitTurn('conv-1', 'hello', 'req-1'),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 503,
+      code: 'no_provider_loaded',
+    });
+
+    try {
+      await client.submitTurn('conv-1', 'hello', 'req-2');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+    }
+  });
+
+  it('subscribes to and delivers conversation.snapshot SSE events', () => {
+    const listeners = new Map<string, Set<EventListener>>();
+    const close = vi.fn();
+    const fakeEventSource = {
+      onerror: null as (() => void) | null,
+      onopen: null as (() => void) | null,
+      addEventListener: vi.fn((type: string, listener: EventListener) => {
+        let set = listeners.get(type);
+        if (!set) {
+          set = new Set();
+          listeners.set(type, set);
+        }
+        set.add(listener);
+      }),
+      removeEventListener: vi.fn((type: string, listener: EventListener) => {
+        listeners.get(type)?.delete(listener);
+      }),
+      close,
+    };
+
+    const client = createChatApiClient({
+      eventSourceFactory: () => fakeEventSource as unknown as EventSource,
+    });
+
+    const received: ChatSseEvent[] = [];
+    const unsubscribe = client.subscribeEvents('conv-1', 0, (ev) => {
+      received.push(ev);
+    });
+
+    const snapshot: ConversationSnapshotDto = {
+      conversation: {
+        id: 'conv-1',
+        providerId: 'copilot',
+        title: 'Replayed chat',
+        sessionState: 'ready',
+        tipTurnId: 't-1',
+        resumeToken: null,
+        latestSeq: 25,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:05Z',
+      },
+      messages: [
+        {
+          id: 'm-1',
+          conversationId: 'conv-1',
+          turnId: 't-1',
+          role: 'user',
+          text: 'Hello',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
+      ],
+      activeTurn: null,
+      pendingApprovals: [],
+      latestSeq: 25,
+      streamingText: '',
+      toolStatuses: [],
+      configOptions: SAMPLE_CONFIG_OPTIONS,
+    };
+
+    const snapshotEvent: ChatSseEvent = {
+      conversationId: 'conv-1',
+      seq: 25,
+      type: 'conversation.snapshot',
+      payload: { snapshot },
+      createdAt: '2026-01-01T00:00:05Z',
+    };
+
+    const snapshotListeners = listeners.get('conversation.snapshot');
+    expect(snapshotListeners?.size).toBe(1);
+    for (const listener of snapshotListeners ?? []) {
+      listener(
+        new MessageEvent('conversation.snapshot', {
+          data: JSON.stringify(snapshotEvent),
+        }),
+      );
+    }
+
+    expect(received).toEqual([snapshotEvent]);
+    unsubscribe();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});
