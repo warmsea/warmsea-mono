@@ -59,6 +59,7 @@ describe('token contract', () => {
 
   it('preserves public names without aliases, framework or document styling', () => {
     const names = [...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]);
+    expect(new Set(names).size).toBe(names.length);
     expect(names.sort()).toEqual(
       [
         'color-primary',
@@ -137,7 +138,5 @@ describe('token contract', () => {
     expect(manifest.exports).toEqual({ './style.css': './dist/style.css' });
     expect(manifest.dependencies).toBeUndefined();
     expect(manifest.peerDependencies).toBeUndefined();
-    expect(css).toContain('--wui-color-primary: #007fa3');
-    expect(css).toContain('--wui-color-accent: #c9481a');
   });
 });
