@@ -1,16 +1,10 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { agentRegistryService } from '@warmsea/octo-agent-sdk/plugin';
-import {
-  httpRouteSlot,
-  webBundleSlot,
-  type HttpRequest,
-  type HttpResponse,
-  type PluginRoute,
-} from '@warmsea/octo-core/server';
+import { httpRouteSlot, webBundleSlot } from '@warmsea/octo-core/server';
 import { definePlugin, type ReefPlugin } from '@warmsea/reef';
 import { z } from 'zod';
-import { createChatPlugin } from './routes.js';
+import { createChatRoutes } from './routes.js';
 
 export const chatServerConfigSchema = z
   .object({
@@ -57,7 +51,7 @@ export const chatServerPlugin: ReefPlugin<
       );
     }
 
-    const chatPlugin = createChatPlugin(
+    const chatRoutes = createChatRoutes(
       {
         dataDir: ctx.dataDir ?? resolve(dbPath, '..'),
         providers: agents,
@@ -70,30 +64,14 @@ export const chatServerPlugin: ReefPlugin<
       },
     );
 
-    await chatPlugin.start?.();
+    await chatRoutes.start();
     ctx.onDispose(async () => {
-      await chatPlugin.stop?.();
+      await chatRoutes.stop();
     });
 
-    const coreRoutes: PluginRoute[] = chatPlugin.routes.map((route) => ({
-      method: route.method,
-      pattern: route.pattern,
-      handle(req: HttpRequest): Promise<HttpResponse> | HttpResponse {
-        return route.handle({
-          method: req.method,
-          path: req.pathname,
-          params: { ...req.params },
-          query: req.query,
-          headers: { ...req.headers },
-          json: <T = unknown>() => req.json<T>(),
-          signal: req.signal,
-        });
-      },
-    }));
-
     ctx.inject(httpRouteSlot, {
-      basePath: chatPlugin.basePath,
-      routes: coreRoutes,
+      basePath: chatRoutes.basePath,
+      routes: chatRoutes.routes,
       capability: 'chat',
     });
 

@@ -122,6 +122,10 @@ assert.equal(server.chatServerPlugin.id, 'chat');
 assert.equal(typeof server.chatServerPlugin.activate, 'function');
 assert.equal(typeof server.chatServerConfigSchema.parse, 'function');
 
+const root = await import('@warmsea/octo-chat');
+assert.equal(root.chatServerPlugin, server.chatServerPlugin);
+assert.equal('createChatPlugin' in root, false);
+
 await assert.rejects(import('@warmsea/octo-chat/dist/storage.js'), {
   code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
 });

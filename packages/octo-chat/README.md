@@ -17,8 +17,8 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 
 ## Exports
 
-- `@warmsea/octo-chat` — legacy server-side `chat` plugin (`createChatPlugin`, `ChatRuntime`, `ChatStorage`, host interfaces).
-- `@warmsea/octo-chat/server` — Reef plugin export (`chatServerPlugin`, `chatServerConfigSchema`, `ChatServerConfig`) requiring `agentRegistryService` and injecting `/api/chat/*` into `httpRouteSlot` plus `dist/web/index.js` & `dist/web/style.css` into `webBundleSlot`.
+- `@warmsea/octo-chat` — root convenience export (`chatServerPlugin`, `chatServerConfigSchema`, `ChatRuntime`, `ChatStorage`, `toConversationDto`, and session config types).
+- `@warmsea/octo-chat/server` — Reef server plugin export (`chatServerPlugin`, `chatServerConfigSchema`, `ChatServerConfig`) requiring `agentRegistryService` and injecting `/api/chat/*` into `httpRouteSlot` plus `dist/web/index.js` & `dist/web/style.css` into `webBundleSlot`.
 - `@warmsea/octo-chat/web` — W2 browser Reef plugin export (`chatWebPlugin`, default export `chatWebPlugin`, `ChatView`, `ChatIcon`, `createChatApiClient`, `ApiError`) injecting the Chat icon into `appBarSlot` and `ChatView` into `viewSlot`.
 - `@warmsea/octo-chat/web/style.css` — compiled stylesheet for `chatWebPlugin`.
 - `@warmsea/octo-chat/protocol` — browser-safe Zod schemas, wire DTO types (`ConversationDto`, `MessageDto`, `TurnDto`, `ApprovalDto`, `ConversationSnapshotDto`, request DTOs), and SSE event contracts (`CHAT_SSE_EVENT_TYPES`, `ChatSseEvent`).

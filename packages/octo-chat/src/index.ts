@@ -4,7 +4,11 @@ export type {
   SessionOptionChoice,
   SetSessionConfigRequest,
 } from '@warmsea/octo-agent-sdk';
-export * from './host.js';
+export {
+  chatServerConfigSchema,
+  chatServerPlugin,
+  type ChatServerConfig,
+} from './server.js';
 export * from './storage.js';
 export * from './runtime.js';
-export * from './routes.js';
+export { toConversationDto } from './routes.js';

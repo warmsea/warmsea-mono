@@ -1,11 +1,12 @@
 import {
   ProviderError,
+  type AgentProviderRegistry,
   type AgentSession,
   type OpenSessionRequest,
   type SessionConfigOption,
   type SetSessionConfigRequest,
 } from '@warmsea/octo-agent-sdk';
-import type { HostLogger, HostProviderRegistry } from './host.js';
+import type { PluginLogger } from '@warmsea/reef';
 import type {
   AdmitTurnResult,
   ApprovalRecord,
@@ -80,8 +81,8 @@ export class ChatRuntime {
 
   constructor(
     readonly storage: ChatStorage,
-    readonly providers: HostProviderRegistry,
-    private readonly logger: HostLogger,
+    readonly providers: AgentProviderRegistry,
+    private readonly logger: PluginLogger,
     options?: ChatRuntimeOptions,
   ) {
     this.cancelGraceMs = options?.cancelGraceMs ?? 10_000;

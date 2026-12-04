@@ -4,18 +4,17 @@ import {
   AgentProviderUnavailableError,
   NoAgentProviderLoadedError,
   ProviderError,
+  type AgentProviderRegistry,
 } from '@warmsea/octo-agent-sdk';
-import { PayloadTooLargeError } from '@warmsea/octo-core/server';
-import type {
-  HostHttpRequest,
-  HostJsonResponse,
-  HostPlugin,
-  HostProviderRegistry,
-  HostSseResponse,
-  HostSseWriter,
-  PluginContext,
-  PluginRoute,
-} from './host.js';
+import {
+  PayloadTooLargeError,
+  type HttpJsonResponse,
+  type HttpRequest,
+  type HttpSseResponse,
+  type HttpSseWriter,
+  type PluginRoute,
+} from '@warmsea/octo-core/server';
+import type { PluginLogger } from '@warmsea/reef';
 import {
   createConversationRequestDtoSchema,
   decideApprovalRequestDtoSchema,
@@ -106,9 +105,9 @@ function toSseEvent(event: ChatEventRecord) {
 }
 
 async function readJsonBody(
-  req: HostHttpRequest,
+  req: HttpRequest,
 ): Promise<
-  { ok: true; value: unknown } | { ok: false; response: HostJsonResponse }
+  { ok: true; value: unknown } | { ok: false; response: HttpJsonResponse }
 > {
   try {
     return { ok: true, value: await req.json() };
@@ -127,52 +126,58 @@ async function readJsonBody(
 }
 
 function checkProviderAvailable(
-  providers: HostProviderRegistry,
+  providers: AgentProviderRegistry,
   providerId: string,
-): HostJsonResponse | undefined {
-  if (
-    'requireProvider' in providers &&
-    typeof providers.requireProvider === 'function'
-  ) {
-    try {
-      (providers as { requireProvider(id: string): unknown }).requireProvider(
-        providerId,
-      );
-    } catch (error) {
-      if (error instanceof NoAgentProviderLoadedError) {
-        return {
-          status: 503,
-          body: { error: error.code, message: error.message },
-        };
-      }
-      if (error instanceof AgentProviderNotFoundError) {
-        return {
-          status: 404,
-          body: { error: error.code, message: error.message },
-        };
-      }
-      if (error instanceof AgentProviderUnavailableError) {
-        return {
-          status: 503,
-          body: { error: error.code, message: error.message },
-        };
-      }
-      throw error;
+): HttpJsonResponse | undefined {
+  try {
+    providers.requireProvider(providerId);
+  } catch (error) {
+    if (error instanceof NoAgentProviderLoadedError) {
+      return {
+        status: 503,
+        body: { error: error.code, message: error.message },
+      };
     }
+    if (error instanceof AgentProviderNotFoundError) {
+      return {
+        status: 404,
+        body: { error: error.code, message: error.message },
+      };
+    }
+    if (error instanceof AgentProviderUnavailableError) {
+      return {
+        status: 503,
+        body: { error: error.code, message: error.message },
+      };
+    }
+    throw error;
   }
   return undefined;
 }
 
-export interface ChatPluginOptions extends ChatRuntimeOptions {
+export interface ChatRoutesContext {
+  dataDir: string;
+  providers: AgentProviderRegistry;
+  logger: PluginLogger;
+}
+
+export interface ChatRoutesOptions extends ChatRuntimeOptions {
   dbPath?: string;
   heartbeatMs?: number;
   maxReplayEvents?: number;
 }
 
-export function createChatPlugin(
-  ctx: PluginContext,
-  options?: ChatPluginOptions,
-): HostPlugin {
+export interface ChatRoutesHandle {
+  basePath: string;
+  routes: PluginRoute[];
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export function createChatRoutes(
+  ctx: ChatRoutesContext,
+  options?: ChatRoutesOptions,
+): ChatRoutesHandle {
   const dbPath = options?.dbPath ?? join(ctx.dataDir, 'chat.db');
   const heartbeatMs = options?.heartbeatMs ?? 15_000;
   const maxReplayEvents = Math.max(
@@ -181,7 +186,7 @@ export function createChatPlugin(
   );
   const storage = new ChatStorage(dbPath);
   const runtime = new ChatRuntime(storage, ctx.providers, ctx.logger, options);
-  const activeSseWriters = new Set<HostSseWriter>();
+  const activeSseWriters = new Set<HttpSseWriter>();
 
   const routes: PluginRoute[] = [
     {
@@ -576,7 +581,7 @@ export function createChatPlugin(
           req.query.get('afterSeq'),
         );
 
-        const sseResponse: HostSseResponse = {
+        const sseResponse: HttpSseResponse = {
           kind: 'sse',
           stream(writer) {
             activeSseWriters.add(writer);
@@ -647,7 +652,6 @@ export function createChatPlugin(
   ];
 
   return {
-    id: 'chat',
     basePath: '/api/chat',
     routes,
     async start() {
