@@ -65,6 +65,12 @@
   runtime, gate-selection, preparation/freshness and writer-lock policy.
   Use [README's owner loop and coverage](README.md#development-and-acceptance)
   for commands; [preview](README.md#preview-the-examples) is not acceptance.
+  Browser specs run in full on Chromium and run only `@cross-browser` smoke
+  checks on Firefox and WebKit for engine-sensitive behavior (IME, native
+  form/fieldset/Teleport, ResizeObserver/scroll auto-stick); keep browser
+  assertions focused on real layout/scroll/focus/a11y, CSS-var override wiring,
+  and behavioral invariants rather than hardcoded default RGB/hex color pins or
+  Vitest duplicates.
   Package tests verify built exports, declarations, dependencies and CSS
   without installing consumers.
 - Manual screen-reader, touch, zoom and forced-color checks remain separate.

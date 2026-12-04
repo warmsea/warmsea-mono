@@ -1,55 +1,57 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 test.beforeEach(async ({ page }) => page.goto('/'));
-test('Teleport preserves the mounted form and tracks native destination fieldset state', async ({
-  page,
-}) => {
-  await page.goto('/?native&teleport');
-  const input = page.getByRole('textbox', { name: 'Native message' });
-  const send = page.getByRole('button', { name: 'Native send' });
-  const state = page.getByTestId('slot-state');
-  const form = await input.evaluateHandle(
-    (element) => (element as HTMLTextAreaElement).form!,
-  );
-  await expect(input).toBeDisabled();
-  await expect(state).toHaveText('true/false');
-  await page
-    .getByRole('button', { name: 'Move to enabled', exact: true })
-    .click();
-  await expect(input).toBeEnabled();
-  await expect(send).toBeEnabled();
-  await expect(state).toHaveText('false/true');
-  await input.press('Enter');
-  await expect(page.getByTestId('submissions')).toHaveText(
-    '["  Controlled draft  "]',
-  );
-  await page
-    .getByRole('button', { name: 'Toggle destination fieldset' })
-    .click();
-  await expect(input).toBeDisabled();
-  await expect(send).toBeDisabled();
-  await expect(state).toHaveText('true/false');
-  await page
-    .getByRole('button', { name: 'Move to disabled', exact: true })
-    .click();
-  await expect(state).toHaveText('true/false');
-  await page.getByRole('button', { name: 'Move to first legend' }).click();
-  await expect(input).toBeEnabled();
-  await expect(send).toBeEnabled();
-  await expect(state).toHaveText('false/true');
-  await page
-    .getByRole('button', { name: 'Move to disabled', exact: true })
-    .click();
-  await expect(input).toBeDisabled();
-  await expect(send).toBeDisabled();
-  await expect(state).toHaveText('true/false');
-  expect(
-    await form.evaluate(
-      (element) => element === document.querySelector('form.wui-chat-input'),
-    ),
-  ).toBe(true);
-  await form.dispose();
-});
+test(
+  'Teleport preserves the mounted form and tracks native destination fieldset state',
+  { tag: '@cross-browser' },
+  async ({ page }) => {
+    await page.goto('/?native&teleport');
+    const input = page.getByRole('textbox', { name: 'Native message' });
+    const send = page.getByRole('button', { name: 'Native send' });
+    const state = page.getByTestId('slot-state');
+    const form = await input.evaluateHandle(
+      (element) => (element as HTMLTextAreaElement).form!,
+    );
+    await expect(input).toBeDisabled();
+    await expect(state).toHaveText('true/false');
+    await page
+      .getByRole('button', { name: 'Move to enabled', exact: true })
+      .click();
+    await expect(input).toBeEnabled();
+    await expect(send).toBeEnabled();
+    await expect(state).toHaveText('false/true');
+    await input.press('Enter');
+    await expect(page.getByTestId('submissions')).toHaveText(
+      '["  Controlled draft  "]',
+    );
+    await page
+      .getByRole('button', { name: 'Toggle destination fieldset' })
+      .click();
+    await expect(input).toBeDisabled();
+    await expect(send).toBeDisabled();
+    await expect(state).toHaveText('true/false');
+    await page
+      .getByRole('button', { name: 'Move to disabled', exact: true })
+      .click();
+    await expect(state).toHaveText('true/false');
+    await page.getByRole('button', { name: 'Move to first legend' }).click();
+    await expect(input).toBeEnabled();
+    await expect(send).toBeEnabled();
+    await expect(state).toHaveText('false/true');
+    await page
+      .getByRole('button', { name: 'Move to disabled', exact: true })
+      .click();
+    await expect(input).toBeDisabled();
+    await expect(send).toBeDisabled();
+    await expect(state).toHaveText('true/false');
+    expect(
+      await form.evaluate(
+        (element) => element === document.querySelector('form.wui-chat-input'),
+      ),
+    ).toBe(true);
+    await form.dispose();
+  },
+);
 for (const clear of [false, true])
   test(`native reset notifies once and ${clear ? 'accepts parent clearing' : 'retains the controlled draft'}`, async ({
     page,
@@ -74,27 +76,31 @@ for (const clear of [false, true])
     await expect(page.getByTestId('resets')).toHaveText('2/true');
   });
 
-test('native required validation stays with the owned form for Enter and Send', async ({
-  page,
-}) => {
-  await page.goto('/?native&required');
-  const input = page.getByRole('textbox', { name: 'Native message' });
-  expect(
-    await input.evaluate(
-      (element) =>
-        (element as HTMLTextAreaElement).form === element.closest('form'),
-    ),
-  ).toBe(true);
-  await expect(input).not.toHaveAttribute('form');
-  await input.press('Enter');
-  await expect(page.getByTestId('submissions')).toHaveText('[]');
-  await page.getByRole('button', { name: 'Native send' }).click();
-  await expect(page.getByTestId('submissions')).toHaveText('[]');
-  await input.fill('Valid');
-  await input.press('Enter');
-  await page.getByRole('button', { name: 'Native send' }).click();
-  await expect(page.getByTestId('submissions')).toHaveText('["Valid","Valid"]');
-});
+test(
+  'native required validation stays with the owned form for Enter and Send',
+  { tag: '@cross-browser' },
+  async ({ page }) => {
+    await page.goto('/?native&required');
+    const input = page.getByRole('textbox', { name: 'Native message' });
+    expect(
+      await input.evaluate(
+        (element) =>
+          (element as HTMLTextAreaElement).form === element.closest('form'),
+      ),
+    ).toBe(true);
+    await expect(input).not.toHaveAttribute('form');
+    await input.press('Enter');
+    await expect(page.getByTestId('submissions')).toHaveText('[]');
+    await page.getByRole('button', { name: 'Native send' }).click();
+    await expect(page.getByTestId('submissions')).toHaveText('[]');
+    await input.fill('Valid');
+    await input.press('Enter');
+    await page.getByRole('button', { name: 'Native send' }).click();
+    await expect(page.getByTestId('submissions')).toHaveText(
+      '["Valid","Valid"]',
+    );
+  },
+);
 
 for (const legend of [false, true])
   test(`native fieldset slot state refreshes after local disabled transitions${legend ? ' in the first legend' : ''}`, async ({
@@ -165,47 +171,49 @@ test('rejected native edits retain both controlled content and matching height',
     .poll(async () => (await input.boundingBox())!.height)
     .toBe(height);
 });
-test('native editing, IME, controlled submission and slot-only content remain independent', async ({
-  page,
-}) => {
-  const input = page.getByRole('textbox', { name: 'Message', exact: true });
-  await expect(input).toHaveAccessibleDescription(
-    'Enter to send. Shift+Enter for a new line. Your draft is controlled by this demo.',
-  );
-  await input.fill('  Keep whitespace  ');
-  await input.press('Shift+Enter');
-  await expect(input).toHaveValue('  Keep whitespace  \n');
-  await input.dispatchEvent('compositionstart');
-  await input.dispatchEvent('keydown', { key: 'Enter', bubbles: true });
-  await expect(page.getByRole('status')).toHaveText('Submitted 0 times');
-  await input.dispatchEvent('compositionend');
-  await input.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('Submitted 1 times');
-  await expect(input).toHaveValue('  Keep whitespace  \n');
-  await input.fill('');
-  await expect(
-    page.getByRole('button', { name: 'Send', exact: true }),
-  ).toBeDisabled();
-  await page
-    .getByRole('button', { name: 'Toggle attachment', exact: true })
-    .click();
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('Submitted 2 times');
-  for (const name of [
-    'Toggle disabled',
-    'Toggle readonly',
-    'Toggle fieldset',
-  ]) {
-    await page.getByRole('button', { name, exact: true }).click();
+test(
+  'native editing, IME, controlled submission and slot-only content remain independent',
+  { tag: '@cross-browser' },
+  async ({ page }) => {
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await expect(input).toHaveAccessibleDescription(
+      'Enter to send. Shift+Enter for a new line. Your draft is controlled by this demo.',
+    );
+    await input.fill('  Keep whitespace  ');
+    await input.press('Shift+Enter');
+    await expect(input).toHaveValue('  Keep whitespace  \n');
+    await input.dispatchEvent('compositionstart');
+    await input.dispatchEvent('keydown', { key: 'Enter', bubbles: true });
+    await expect(page.getByRole('status')).toHaveText('Submitted 0 times');
+    await input.dispatchEvent('compositionend');
+    await input.press('Enter');
+    await expect(page.getByRole('status')).toHaveText('Submitted 1 times');
+    await expect(input).toHaveValue('  Keep whitespace  \n');
+    await input.fill('');
     await expect(
       page.getByRole('button', { name: 'Send', exact: true }),
     ).toBeDisabled();
-    await expect(
-      page.getByRole('button', { name: 'Remove local attachment' }),
-    ).toBeDisabled();
-    await page.getByRole('button', { name, exact: true }).click();
-  }
-});
+    await page
+      .getByRole('button', { name: 'Toggle attachment', exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText('Submitted 2 times');
+    for (const name of [
+      'Toggle disabled',
+      'Toggle readonly',
+      'Toggle fieldset',
+    ]) {
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(
+        page.getByRole('button', { name: 'Send', exact: true }),
+      ).toBeDisabled();
+      await expect(
+        page.getByRole('button', { name: 'Remove local attachment' }),
+      ).toBeDisabled();
+      await page.getByRole('button', { name, exact: true }).click();
+    }
+  },
+);
 test('error descriptions, keyboard focus, nested tokens and narrow RTL layout remain accessible', async ({
   page,
 }) => {
@@ -316,45 +324,47 @@ async function settledFrames(page: import('@playwright/test').Page) {
   );
 }
 
-test('uncapped width changes grow and shrink the same controlled draft without vertical overflow', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 900, height: 900 });
-  const input = page.getByRole('textbox', { name: 'Message', exact: true });
-  const draft = Array(3)
-    .fill('One line that wraps only in a narrow viewport.')
-    .join('\n');
-  await input.fill(draft);
-  await expect
-    .poll(async () => (await input.boundingBox())!.height)
-    .toBeGreaterThan(56);
-  await settledFrames(page);
-  const wide = (await input.boundingBox())!;
-  expect(wide.height).toBeLessThan(160);
-  await page.setViewportSize({ width: 320, height: 900 });
-  await expect
-    .poll(async () => (await input.boundingBox())!.height)
-    .toBeGreaterThan(wide.height);
-  const narrow = (await input.boundingBox())!;
-  expect(narrow.width).toBeLessThan(wide.width);
-  expect(narrow.height).toBeLessThan(160);
-  expect(
-    await input.evaluate(
-      (element) => element.scrollHeight <= element.clientHeight,
-    ),
-  ).toBe(true);
-  await expect(input).toHaveValue(draft);
-  await page.setViewportSize({ width: 900, height: 900 });
-  await expect
-    .poll(async () => (await input.boundingBox())!.height)
-    .toBeCloseTo(wide.height, 0);
-  expect(
-    await input.evaluate(
-      (element) => element.scrollHeight <= element.clientHeight,
-    ),
-  ).toBe(true);
-  await expect(input).toHaveValue(draft);
-});
+test(
+  'uncapped width changes grow and shrink the same controlled draft without vertical overflow',
+  { tag: '@cross-browser' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    const draft = Array(3)
+      .fill('One line that wraps only in a narrow viewport.')
+      .join('\n');
+    await input.fill(draft);
+    await expect
+      .poll(async () => (await input.boundingBox())!.height)
+      .toBeGreaterThan(56);
+    await settledFrames(page);
+    const wide = (await input.boundingBox())!;
+    expect(wide.height).toBeLessThan(160);
+    await page.setViewportSize({ width: 320, height: 900 });
+    await expect
+      .poll(async () => (await input.boundingBox())!.height)
+      .toBeGreaterThan(wide.height);
+    const narrow = (await input.boundingBox())!;
+    expect(narrow.width).toBeLessThan(wide.width);
+    expect(narrow.height).toBeLessThan(160);
+    expect(
+      await input.evaluate(
+        (element) => element.scrollHeight <= element.clientHeight,
+      ),
+    ).toBe(true);
+    await expect(input).toHaveValue(draft);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect
+      .poll(async () => (await input.boundingBox())!.height)
+      .toBeCloseTo(wide.height, 0);
+    expect(
+      await input.evaluate(
+        (element) => element.scrollHeight <= element.clientHeight,
+      ),
+    ).toBe(true);
+    await expect(input).toHaveValue(draft);
+  },
+);
 
 test('uncapped inherited font changes grow and restore the draft without vertical overflow', async ({
   page,

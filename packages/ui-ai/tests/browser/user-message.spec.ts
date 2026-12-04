@@ -5,14 +5,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/?user-message');
 });
 
-test('passes axe accessibility checks on the UserMessage demo page', async ({
-  page,
-}) => {
-  const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations).toEqual([]);
-});
-
-test('aligns compact bubbles to the right in LTR and to the left in RTL', async ({
+test('aligns compact bubbles to the right in LTR and to the left in RTL and passes axe', async ({
   page,
 }) => {
   const ltrArticle = page.getByTestId('short-message');
@@ -36,6 +29,9 @@ test('aligns compact bubbles to the right in LTR and to the left in RTL', async 
 
   expect(rtlBubbleBox.width).toBeLessThan(rtlArticleBox.width * 0.85 + 2);
   expect(Math.abs(rtlBubbleBox.x - rtlArticleBox.x)).toBeLessThanOrEqual(2);
+
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
 });
 
 test('wraps long unbroken URLs cleanly without horizontal overflow, including on narrow viewports', async ({

@@ -60,21 +60,6 @@ test('renders full-width borderless unboxed layout with chronological blocks and
   expect(accessibility.violations).toEqual([]);
 });
 
-test('toggles streaming aria-busy and state attributes cleanly', async ({
-  page,
-}) => {
-  await page.goto('/?agent-turn&streaming');
-  const article = page.getByRole('article', { name: 'Assistant response' });
-  await expect(article).toHaveAttribute('aria-busy', 'true');
-  await expect(article).toHaveAttribute('data-streaming', 'true');
-  await expect(article).toHaveClass(/wui-agent-turn--streaming/);
-
-  await page.getByRole('button', { name: 'Toggle streaming' }).click();
-  await expect(article).not.toHaveAttribute('aria-busy');
-  await expect(article).not.toHaveAttribute('data-streaming');
-  await expect(article).not.toHaveClass(/wui-agent-turn--streaming/);
-});
-
 test('preserves RTL direction and avoids horizontal overflow on narrow viewports', async ({
   page,
 }) => {

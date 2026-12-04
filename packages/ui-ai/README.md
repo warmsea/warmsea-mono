@@ -77,15 +77,19 @@ native focus/keyboard/IME, token resolution or visual evidence.
 Then use root `bun run check:affected --base <trusted-ref> --explain` under the
 layered policy. Owner `check:integration` adds Chromium browser and Storybook smoke checks to
 `check:code`, which covers all units, packed exports/declarations/CSS and static
-Storybook. `check` and `check:ci` add Chromium, Firefox and WebKit browser
-checks plus the Storybook smoke check (`test:storybook`).
+Storybook. `check` and `check:ci` run the full Playwright browser suite on
+Chromium, a focused `@cross-browser` smoke subset on Firefox and WebKit
+(covering engine-sensitive IME composition, native form/fieldset/Teleport
+behavior, and ResizeObserver/scroll auto-stick), plus the single Storybook smoke
+check (`test:storybook`).
 `ci:setup` prepares browser assets; routine checks need no credentials.
 Root policy defines when complete acceptance is required and prohibits duplicate
 full-test/full-check runs. Prepared types/tests require fresh invocation evidence;
 source/upstream/output changes invalidate the pass, and concurrent builds fail
 rather than sharing a writer. Raw `*:implementation` scripts and `build:self`
 alone are not acceptance.
-No persistent cache, fixture acceleration or browser parallelism is introduced.
+No persistent cache or fixture acceleration is introduced; Playwright runs with
+4 local workers (2 in CI).
 Standalone Storybook builds retain their CLI arguments and hold the owner build
 lock; run `build` first to prepare public dependencies.
 
