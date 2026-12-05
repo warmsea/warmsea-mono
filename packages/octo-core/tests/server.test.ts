@@ -355,7 +355,7 @@ describe('@warmsea/octo-core', () => {
   it('supports live core.load()/core.unload(), immediate SSE teardown, and /api/plugins/events notifications', async () => {
     const core = await startCore();
 
-    // Protect minimumServerPlugin against unload
+    // Protect serverPlugin against unload
     await expect(core.unload('server')).rejects.toBeInstanceOf(
       PluginProtectedError,
     );
