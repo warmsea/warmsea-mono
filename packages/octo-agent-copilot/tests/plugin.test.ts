@@ -1,3 +1,5 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import {
   createReef,
@@ -13,6 +15,7 @@ import {
   agentRegistryService,
 } from '@warmsea/octo-agent-sdk/plugin';
 import { CopilotAgentProvider } from '../src/index.js';
+import { createCopilotPlugin } from '../src/plugin/create-plugin.js';
 import {
   copilotPlugin,
   copilotPluginConfigSchema,
@@ -224,6 +227,188 @@ describe('@warmsea/octo-agent-copilot/plugin', () => {
           config: { instances: [{ id: '' }] },
         }),
       ).rejects.toThrow(PluginConfigError);
+    } finally {
+      await reef.dispose();
+    }
+  });
+
+  test('rejects unsafe and duplicate instance IDs', async () => {
+    expect(() =>
+      copilotPluginConfigSchema.parse({ instances: [{ id: '../escape' }] }),
+    ).toThrow();
+    expect(() =>
+      copilotPluginConfigSchema.parse({ instances: [{ id: '-leading' }] }),
+    ).toThrow();
+    expect(() =>
+      copilotPluginConfigSchema.parse({ instances: [{ id: 'trailing-' }] }),
+    ).toThrow();
+    expect(() =>
+      copilotPluginConfigSchema.parse({ instances: [{ id: 'has space' }] }),
+    ).toThrow();
+    expect(() =>
+      copilotPluginConfigSchema.parse({
+        instances: [{ id: 'dup' }, { id: 'dup' }],
+      }),
+    ).toThrow(/unique/i);
+
+    // Single-char and safe multi-char IDs remain valid
+    expect(
+      copilotPluginConfigSchema.parse({
+        instances: [{ id: 'a' }, { id: 'copilot.v2_main-1' }],
+      }).instances,
+    ).toEqual([{ id: 'a' }, { id: 'copilot.v2_main-1' }]);
+
+    const reef = createReef();
+    try {
+      await reef.load(agentAdapterPlugin);
+      await expect(
+        reef.load(copilotPlugin, {
+          config: { instances: [{ id: '../escape' }] },
+        }),
+      ).rejects.toThrow(PluginConfigError);
+      await expect(
+        reef.load(copilotPlugin, {
+          config: { instances: [{ id: 'dup' }, { id: 'dup' }] },
+        }),
+      ).rejects.toThrow(PluginConfigError);
+    } finally {
+      await reef.dispose();
+    }
+  });
+
+  test('rejects empty string values for cwd, executable, and label', () => {
+    expect(() => copilotPluginConfigSchema.parse({ cwd: '' })).toThrow();
+    expect(() =>
+      copilotPluginConfigSchema.parse({
+        instances: [{ id: 'copilot', cwd: '' }],
+      }),
+    ).toThrow();
+    expect(() =>
+      copilotPluginConfigSchema.parse({
+        instances: [{ id: 'copilot', executable: '' }],
+      }),
+    ).toThrow();
+    expect(() =>
+      copilotPluginConfigSchema.parse({
+        instances: [{ id: 'copilot', label: '' }],
+      }),
+    ).toThrow();
+  });
+
+  test('disposes registered providers on plugin unload', async () => {
+    const missingExecutable =
+      process.platform === 'win32'
+        ? 'C:\\nonexistent\\copilot.exe'
+        : '/nonexistent/copilot';
+    const reef = createReef();
+    try {
+      await reef.loadAll([
+        agentAdapterPlugin,
+        {
+          plugin: copilotPlugin,
+          config: {
+            instances: [
+              {
+                id: 'copilot-a',
+                cwd: process.cwd(),
+                executable: missingExecutable,
+              },
+              {
+                id: 'copilot-b',
+                cwd: process.cwd(),
+                executable: missingExecutable,
+              },
+            ],
+          },
+        },
+      ]);
+
+      const registry = reef.service(agentRegistryService)!;
+      const providerA = registry.requireProvider('copilot-a');
+      const providerB = registry.requireProvider('copilot-b');
+
+      await reef.unload('agent-copilot');
+
+      await expect(
+        providerA.open({ start: 'fresh', branch: 'main' }),
+      ).rejects.toMatchObject({ code: 'context_unavailable' });
+      await expect(
+        providerB.open({ start: 'fresh', branch: 'main' }),
+      ).rejects.toMatchObject({ code: 'context_unavailable' });
+    } finally {
+      await reef.dispose();
+    }
+  });
+
+  test('tears down active sessions and subprocesses on plugin unload', async () => {
+    const script = fileURLToPath(
+      new URL('./fixtures/peer.mjs', import.meta.url),
+    );
+    const children: ChildProcess[] = [];
+    const plugin = createCopilotPlugin((file, args, options) => {
+      const child = spawn(file, [script, 'ok', ...args], options);
+      children.push(child);
+      return child;
+    });
+
+    const reef = createReef();
+    try {
+      await reef.loadAll([
+        agentAdapterPlugin,
+        {
+          plugin,
+          config: {
+            instances: [
+              {
+                id: 'copilot-peer',
+                cwd: process.cwd(),
+                executable: process.execPath,
+              },
+            ],
+          },
+        },
+      ]);
+
+      const registry = reef.service(agentRegistryService)!;
+      const provider = registry.requireProvider(
+        'copilot-peer',
+      ) as CopilotAgentProvider;
+
+      const closedEarly = await provider.open({
+        start: 'fresh',
+        branch: 'early',
+      });
+      const activeSession = await provider.open({
+        start: 'fresh',
+        branch: 'active',
+      });
+
+      expect(children).toHaveLength(2);
+      expect(children[1]?.exitCode).toBeNull();
+      expect(children[1]?.signalCode).toBeNull();
+
+      await closedEarly.close();
+      expect(
+        children[0]?.exitCode !== null || children[0]?.signalCode !== null,
+      ).toBe(true);
+
+      await reef.unload('agent-copilot');
+
+      expect(
+        children[1]?.exitCode !== null || children[1]?.signalCode !== null,
+      ).toBe(true);
+      await expect(
+        activeSession
+          .prompt({ turnId: '1', parentTurnId: null, input: 'hi' })
+          [Symbol.asyncIterator]()
+          .next(),
+      ).rejects.toMatchObject({ code: 'context_unavailable' });
+      await expect(
+        provider.open({ start: 'fresh', branch: 'after-unload' }),
+      ).rejects.toMatchObject({ code: 'context_unavailable' });
+
+      // Calling dispose again is idempotent.
+      await expect(provider.dispose()).resolves.toBeUndefined();
     } finally {
       await reef.dispose();
     }

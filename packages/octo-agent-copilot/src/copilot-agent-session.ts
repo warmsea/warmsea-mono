@@ -234,6 +234,7 @@ export async function openCopilotSession(
   request: OpenSessionRequest,
   options: CopilotOptions,
   launch?: Launch,
+  onClose?: () => void,
 ): Promise<AgentSession> {
   const active: { session?: CopilotSession } = {};
   const app = acp
@@ -258,6 +259,7 @@ export async function openCopilotSession(
     request.branch,
     request.start === 'resume' ? request.tip : null,
     connection,
+    onClose,
   );
   return active.session;
 }
@@ -274,6 +276,7 @@ class CopilotSession implements AgentSession {
     branch: string,
     tip: string | null,
     private connection: Connection,
+    private readonly onClose?: () => void,
   ) {
     this.capabilities = connection.resumable
       ? capabilities
@@ -533,6 +536,10 @@ class CopilotSession implements AgentSession {
       type: 'failed',
       error: { code: 'outcome_unknown', message: 'Session closed during turn' },
     });
-    await this.connection.close();
+    try {
+      await this.connection.close();
+    } finally {
+      this.onClose?.();
+    }
   }
 }

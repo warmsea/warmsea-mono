@@ -13,8 +13,8 @@ const session = await provider.open({ branch: 'local', start: 'fresh' });
 
 Import `copilotPlugin` and `copilotPluginConfigSchema` from `@warmsea/octo-agent-copilot/plugin` to register configured Copilot provider instances into `@warmsea/octo-agent-sdk/plugin`'s `agentProviderSlot` inside a `@warmsea/reef` container. The root `.` export remains Reef-free.
 
-- `copilotPlugin` (`id: 'agent-copilot'`): injects each configured instance (defaulting to `[{ id: 'copilot', label: 'GitHub Copilot' }]`) into `agentProviderSlot`, logs a warning and injects an unavailable entry if per-instance construction fails, and removes all injected providers on unload.
-- `copilotPluginConfigSchema`: Zod schema for `{ cwd?: string; instances?: Array<{ id: string; label?: string; cwd?: string; executable?: string }> }`.
+- `copilotPlugin` (`id: 'agent-copilot'`): injects each configured instance (defaulting to `[{ id: 'copilot', label: 'GitHub Copilot' }]`) into `agentProviderSlot`, logs a warning and injects an unavailable entry if per-instance construction fails, and disposes and removes all injected providers (tearing down active sessions and subprocesses) on unload.
+- `copilotPluginConfigSchema`: Zod schema for `{ cwd?: string; instances?: Array<{ id: string; label?: string; cwd?: string; executable?: string }> }` requiring unique safe instance IDs and non-empty string fields.
 
 ## Identity and trust
 
