@@ -9,6 +9,7 @@ import {
 } from '@warmsea/reef';
 import {
   appBarSlot,
+  settingsSectionSlot,
   viewSlot,
   webShellService,
   type OctoWebPluginProps,
@@ -18,6 +19,22 @@ import { bootstrapOctoWeb } from '../src/web/bootstrap.js';
 
 let mountEl: HTMLDivElement;
 const cleanups: (() => Promise<void>)[] = [];
+
+// jsdom does not implement HTMLDialogElement.showModal/close natively
+if (
+  typeof HTMLDialogElement !== 'undefined' &&
+  typeof HTMLDialogElement.prototype.showModal !== 'function'
+) {
+  HTMLDialogElement.prototype.showModal = function showModal(
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+}
 
 async function flushUi(): Promise<void> {
   await nextTick();
@@ -31,6 +48,14 @@ beforeEach(() => {
   mountEl.id = 'app';
   document.body.innerHTML = '';
   document.body.appendChild(mountEl);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ revision: 0, plugins: [] }),
+    })),
+  );
 });
 
 afterEach(async () => {
@@ -39,6 +64,7 @@ afterEach(async () => {
     await fn();
   }
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.head.querySelectorAll('link[data-octo-plugin]').forEach((el) => {
     el.remove();
   });
@@ -58,13 +84,24 @@ async function createShellReef(): Promise<Reef> {
 }
 
 describe('webPlugin', () => {
-  it('renders clean empty state when zero views are injected', async () => {
+  it('renders built-in bottom Settings AppBar item and Plugins section by default', async () => {
     await createShellReef();
 
-    const empty = mountEl.querySelector('[data-testid="octo-empty-state"]');
-    expect(empty).not.toBeNull();
-    expect(empty?.textContent).toContain('No views loaded');
-    expect(mountEl.querySelectorAll('.wui-app-bar__link')).toHaveLength(0);
+    expect(
+      mountEl.querySelector(
+        '.wui-app-bar__group--bottom [data-testid="settings-icon"]',
+      ),
+    ).not.toBeNull();
+    expect(
+      mountEl.querySelector('[data-testid="settings-view"]'),
+    ).not.toBeNull();
+    expect(
+      mountEl.querySelector('[data-testid="settings-nav-plugins"]'),
+    ).not.toBeNull();
+    expect(
+      mountEl.querySelector('[data-testid="plugins-settings"]'),
+    ).not.toBeNull();
+    expect(window.location.pathname).toBe('/settings/plugins');
   });
 
   it('reactively updates AppBar top/bottom items, dynamic #icon slot, and workspace views', async () => {
@@ -103,17 +140,17 @@ describe('webPlugin', () => {
       },
     });
 
-    const SettingsIcon = defineComponent({
-      name: 'SettingsIcon',
+    const ExtraBottomIcon = defineComponent({
+      name: 'ExtraBottomIcon',
       setup() {
-        return () => h('span', { 'data-testid': 'settings-icon' }, 'S');
+        return () => h('span', { 'data-testid': 'extra-bottom-icon' }, 'E');
       },
     });
 
-    const SettingsView = defineComponent({
-      name: 'SettingsView',
+    const ExtraView = defineComponent({
+      name: 'ExtraView',
       setup() {
-        return () => h('div', { 'data-testid': 'settings-view' }, 'Settings');
+        return () => h('div', { 'data-testid': 'extra-view' }, 'Extra');
       },
     });
 
@@ -137,34 +174,31 @@ describe('webPlugin', () => {
       },
     });
 
-    const settingsPlugin = definePlugin({
-      id: 'settings',
+    const extraPlugin = definePlugin({
+      id: 'extra',
       contributesTo: [appBarSlot, viewSlot],
       activate(ctx) {
         ctx.inject(appBarSlot, {
-          id: 'settings-nav',
-          label: 'Settings',
-          viewId: 'settings',
+          id: 'extra-nav',
+          label: 'Extra',
+          viewId: 'extra',
           placement: 'bottom',
           order: 10,
-          component: SettingsIcon,
+          component: ExtraBottomIcon,
         });
         ctx.inject(viewSlot, {
-          id: 'settings',
-          title: 'Settings',
+          id: 'extra',
+          title: 'Extra',
           order: 10,
-          component: SettingsView,
+          component: ExtraView,
         });
       },
     });
 
     await reef.load(alphaPlugin);
-    await reef.load(settingsPlugin);
+    await reef.load(extraPlugin);
     await flushUi();
 
-    expect(
-      mountEl.querySelector('[data-testid="octo-empty-state"]'),
-    ).toBeNull();
     expect(
       mountEl
         .querySelector('[data-testid="alpha-icon"]')
@@ -172,7 +206,7 @@ describe('webPlugin', () => {
     ).toBe('true');
     expect(
       mountEl.querySelector(
-        '.wui-app-bar__group--bottom [data-testid="settings-icon"]',
+        '.wui-app-bar__group--bottom [data-testid="extra-bottom-icon"]',
       ),
     ).not.toBeNull();
     expect(
@@ -353,13 +387,13 @@ describe('webPlugin', () => {
     expect(alphaUnmounts).toBe(1);
     expect(mountEl.querySelector('[data-testid="beta-view"]')).not.toBeNull();
 
-    // Unload Beta -> back to empty state
+    // Unload Beta -> falls back to built-in Settings view
     await reef.unload('beta');
     await flushUi();
     expect(
-      mountEl.querySelector('[data-testid="octo-empty-state"]'),
+      mountEl.querySelector('[data-testid="settings-view"]'),
     ).not.toBeNull();
-    expect(window.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/settings/plugins');
   });
 
   it('bootstrapOctoWeb protects webPlugin and syncs plugin.loaded / plugin.unloaded SSE', async () => {
@@ -490,7 +524,7 @@ describe('webPlugin', () => {
       document.head.querySelector('link[data-octo-plugin="dyn"]'),
     ).toBeNull();
     expect(
-      mountEl.querySelector('[data-testid="octo-empty-state"]'),
+      mountEl.querySelector('[data-testid="settings-view"]'),
     ).not.toBeNull();
   });
 
@@ -640,13 +674,14 @@ describe('webPlugin', () => {
     });
 
     await flushUi();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const initialFetchCount = fetchMock.mock.calls.length;
+    expect(initialFetchCount).toBeGreaterThanOrEqual(1);
     expect(runtime.reef.has('alpha')).toBe(true);
 
     // Initial EventSource open must not duplicate the bootstrap fetch
     emitSse('open');
     await flushUi();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(initialFetchCount);
 
     // Simulate server changes during disconnect: alpha unloaded, beta loaded
     serverPlugins = [
@@ -662,12 +697,233 @@ describe('webPlugin', () => {
     emitSse('open');
 
     await vi.waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(initialFetchCount);
       expect(runtime.reef.has('alpha')).toBe(false);
       expect(runtime.reef.has('beta')).toBe(true);
     });
     await flushUi();
     expect(mountEl.querySelector('[data-testid="alpha-view"]')).toBeNull();
     expect(mountEl.querySelector('[data-testid="beta-view"]')).not.toBeNull();
+  });
+
+  it('reactively renders settingsSectionSlot entries with grouping, URL sync, and unload fallback', async () => {
+    const reef = await createShellReef();
+
+    const CustomSettingsPanel = defineComponent({
+      name: 'CustomSettingsPanel',
+      props: {
+        pluginId: { type: String, required: true },
+        shell: { type: Object, required: true },
+      },
+      setup(props) {
+        return () =>
+          h(
+            'div',
+            { 'data-testid': 'custom-settings-panel' },
+            `Custom settings from ${props.pluginId}`,
+          );
+      },
+    });
+
+    const customPlugin = definePlugin({
+      id: 'custom-ext',
+      contributesTo: [settingsSectionSlot],
+      activate(ctx) {
+        ctx.inject(settingsSectionSlot, {
+          id: 'appearance',
+          label: 'Appearance',
+          group: 'Workspace',
+          order: 10,
+          component: CustomSettingsPanel,
+        });
+      },
+    });
+
+    await reef.load(customPlugin);
+    await flushUi();
+
+    expect(
+      mountEl.querySelector('[data-testid="settings-group-Workspace"]'),
+    ).not.toBeNull();
+    const appearanceLink = mountEl.querySelector<HTMLAnchorElement>(
+      '[data-testid="settings-nav-appearance"]',
+    );
+    expect(appearanceLink).not.toBeNull();
+
+    appearanceLink!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+    );
+    await flushUi();
+
+    expect(window.location.pathname).toBe('/settings/appearance');
+    expect(
+      mountEl.querySelector('[data-testid="custom-settings-panel"]')
+        ?.textContent,
+    ).toBe('Custom settings from custom-ext');
+
+    // Unload plugin -> sidebar item disappears and Settings falls back to plugins
+    await reef.unload('custom-ext');
+    await flushUi();
+
+    expect(
+      mountEl.querySelector('[data-testid="settings-nav-appearance"]'),
+    ).toBeNull();
+    expect(window.location.pathname).toBe('/settings/plugins');
+    expect(
+      mountEl.querySelector('[data-testid="plugins-settings"]'),
+    ).not.toBeNull();
+  });
+
+  it('PluginsSettings prompts with cascade dialog on 409 dependent_plugins_active and calls unload with cascade: true', async () => {
+    let pluginsState = [
+      {
+        id: 'server',
+        name: 'Server',
+        version: '0.1.0',
+        status: 'active',
+        protected: true,
+        provides: ['octo:server:info'],
+        requires: [],
+        optional: [],
+        dependents: [],
+        basePaths: [],
+        health: { status: 'healthy' },
+      },
+      {
+        id: 'provider',
+        name: 'Provider',
+        version: '1.0.0',
+        status: 'active',
+        protected: false,
+        provides: ['svc:shared'],
+        requires: [],
+        optional: [],
+        dependents: ['consumer'],
+        basePaths: [],
+        health: { status: 'healthy' },
+      },
+      {
+        id: 'consumer',
+        name: 'Consumer',
+        version: '1.0.0',
+        status: 'active',
+        protected: false,
+        provides: [],
+        requires: ['svc:shared'],
+        optional: [],
+        dependents: [],
+        basePaths: [],
+        health: { status: 'healthy' },
+      },
+    ];
+
+    const calls: { url: string; method: string; body?: string }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        const body = typeof init?.body === 'string' ? init.body : undefined;
+        calls.push({ url, method, body });
+
+        if (method === 'GET' && url.endsWith('/api/plugins')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ revision: 1, plugins: pluginsState }),
+          };
+        }
+
+        if (method === 'POST' && url.endsWith('/api/plugins/provider/unload')) {
+          const parsed = body
+            ? (JSON.parse(body) as { cascade?: boolean })
+            : {};
+          if (!parsed.cascade) {
+            return {
+              ok: false,
+              status: 409,
+              json: async () => ({
+                error: 'dependent_plugins_active',
+                message: 'Dependent plugins active.',
+                dependents: ['consumer'],
+              }),
+            };
+          }
+          pluginsState = pluginsState.map((p) =>
+            p.id === 'provider' || p.id === 'consumer'
+              ? { ...p, status: 'unloaded', dependents: [], health: undefined }
+              : p,
+          ) as typeof pluginsState;
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ unloaded: ['consumer', 'provider'] }),
+          };
+        }
+
+        return { ok: true, status: 200, json: async () => ({}) };
+      }),
+    );
+
+    await createShellReef();
+
+    await vi.waitFor(() => {
+      expect(
+        mountEl.querySelector('[data-testid="plugin-item-provider"]'),
+      ).not.toBeNull();
+    });
+
+    expect(
+      mountEl.querySelector('[data-testid="plugin-protected-server"]'),
+    ).not.toBeNull();
+    expect(
+      mountEl.querySelector('[data-testid="plugin-unload-server"]'),
+    ).toBeNull();
+    expect(
+      mountEl.querySelector('[data-testid="plugin-dependents-provider"]')
+        ?.textContent,
+    ).toContain('consumer');
+
+    // Click Unload on provider -> 409 opens cascade dialog
+    mountEl
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="plugin-unload-provider"]',
+      )!
+      .click();
+
+    await vi.waitFor(() => {
+      const dialog = mountEl.querySelector<HTMLDialogElement>(
+        '[data-testid="cascade-unload-dialog"]',
+      );
+      expect(dialog?.hasAttribute('open')).toBe(true);
+    });
+    expect(
+      mountEl.querySelector('[data-testid="cascade-dependents"]')?.textContent,
+    ).toContain('consumer');
+
+    // Confirm cascade unload
+    mountEl
+      .querySelector<HTMLButtonElement>('[data-testid="cascade-confirm"]')!
+      .click();
+
+    await vi.waitFor(() => {
+      expect(
+        mountEl.querySelector('[data-testid="plugin-status-provider"]')
+          ?.textContent,
+      ).toContain('unloaded');
+      expect(
+        mountEl.querySelector('[data-testid="plugin-status-consumer"]')
+          ?.textContent,
+      ).toContain('unloaded');
+    });
+
+    expect(
+      calls.some(
+        (c) =>
+          c.method === 'POST' &&
+          c.url.endsWith('/api/plugins/provider/unload') &&
+          c.body === JSON.stringify({ cascade: true }),
+      ),
+    ).toBe(true);
   });
 });

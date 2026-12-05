@@ -23,6 +23,15 @@ export interface ViewSlotItem {
   readonly component: unknown;
 }
 
+export interface SettingsSectionSlotItem {
+  readonly id: string;
+  readonly label: string;
+  readonly group?: string;
+  readonly order?: number;
+  readonly icon?: string;
+  readonly component: unknown;
+}
+
 export interface WebShellService {
   readonly activeViewId: string | undefined;
   readonly apiBaseUrl: string;
@@ -42,6 +51,9 @@ export const appBarSlot: SlotToken<AppBarSlotItem> =
 
 export const viewSlot: SlotToken<ViewSlotItem> =
   defineSlot<ViewSlotItem>('octo:web:views');
+
+export const settingsSectionSlot: SlotToken<SettingsSectionSlotItem> =
+  defineSlot<SettingsSectionSlotItem>('octo:web:settings-sections');
 
 export const webShellService: ServiceToken<WebShellService> =
   defineService<WebShellService>('octo:web:shell');

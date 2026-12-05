@@ -4,14 +4,16 @@ Node Reef host runtime, protected `serverPlugin`, built-in import-map `webPlugin
 
 ## Entrypoints
 
-- `@warmsea/octo-core` (Node runtime): `createOctoCore`, `serverPlugin`, `defaultDataDir`, `loadCoreConfig`, `CoreConfigSchema`.
+- `@warmsea/octo-core` (Node runtime): `createOctoCore` (with plugin catalog, `load`, `loadById`, `unload`, `reload`, and `enabled` persistence), `serverPlugin`, `defaultDataDir`, `loadCoreConfig`, `extractPluginConfig`, `persistPluginEnabledStates`, `CoreConfigSchema`.
 - `@warmsea/octo-core/server` (pure contract, zero `node:http` runtime): `httpRouteSlot`, `staticAssetSlot`, `webBundleSlot`, `serverInfoService`, HTTP request/response types, and `HostHttpError` / `PayloadTooLargeError` / `InvalidJsonError` / `RouteValidationError`.
-- `@warmsea/octo-core/web` (pure browser-safe TS contract): `appBarSlot`, `viewSlot`, `webShellService`, `AppBarSlotItem`, `ViewSlotItem`, `OctoWebPluginProps`.
-- `@warmsea/octo-core/protocol` (browser-safe Zod schemas + DTOs): `HealthResponseDto`, `PluginDescriptorDto`, `PluginListResponseDto`, `PluginLifecycleEventDto`.
+- `@warmsea/octo-core/web` (pure browser-safe TS contract): `appBarSlot`, `viewSlot`, `settingsSectionSlot`, `webShellService`, `AppBarSlotItem`, `ViewSlotItem`, `SettingsSectionSlotItem`, `OctoWebPluginProps`.
+- `@warmsea/octo-core/protocol` (browser-safe Zod schemas + DTOs): `HealthResponseDto`, `PluginDescriptorDto`, `PluginListResponseDto`, `PluginLifecycleEventDto`, `PluginUnloadRequestDto`, `PluginUnloadResponseDto`, `PluginDependentConflictDto`.
 
-## Built-in Web Shell & Import-Map Plugin Loader
+## Plugin Management & Built-in Web Shell
 
-`vite.web.config.ts` builds `dist/web/` containing the protected `webPlugin` (`id: 'web'`) shell and shared ESM shims (`/assets/shared/{vue,ui-vue,ui-ai,reef,octo-core-web}.js`) mapped in a single `<script type="importmap">` before any module script. `createOctoCore()` registers `dist/web` into `staticAssetSlot` by default (pass `webDir: false` to disable or `webDir: '<path>'` to override).
+`createOctoCore()` maintains a runtime catalog of known plugins and persists `plugins.<id>.enabled` atomically to `<dataDir>/config.json` on hot load/unload (stripping the reserved `enabled` key before passing plugin config to `reef.load()`). `serverPlugin` exposes `GET /api/plugins`, `GET /api/plugins/events` (SSE), and same-origin `POST /api/plugins/:id/{load,unload,reload}` management endpoints (returning `409 dependent_plugins_active` when unloading a plugin with active dependents unless `{ cascade: true }`).
+
+`vite.web.config.ts` builds `dist/web/` containing the protected `webPlugin` (`id: 'web'`) shell and shared ESM shims (`/assets/shared/{vue,ui-vue,ui-ai,reef,octo-core-web}.js`) mapped in a single `<script type="importmap">` before any module script. `webPlugin` provides a bottom `AppBar` Settings item, a two-pane Settings view synced to `/settings/<sectionId>` extensible via `settingsSectionSlot`, and a built-in **Plugins** management section. `createOctoCore()` registers `dist/web` into `staticAssetSlot` by default (pass `webDir: false` to disable or `webDir: '<path>'` to override).
 
 ## Example
 
