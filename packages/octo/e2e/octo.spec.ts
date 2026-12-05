@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -231,6 +231,95 @@ test('supports config.json plugin toggles and full-stack live provider chat inte
     await expect(
       page.locator('.wui-agent-turn .wui-markdown-content').first(),
     ).toContainText('Hello from Octo: hello octo');
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('manages default plugins in Settings -> Plugins with hot-load, unload, cascade-unload, and config persistence', async ({
+  page,
+}) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'octo-plugins-e2e-'));
+  writeFileSync(
+    join(dataDir, 'config.json'),
+    JSON.stringify({
+      plugins: {
+        'agent-copilot': { enabled: false },
+        'agent-pi': { enabled: false },
+      },
+    }),
+    'utf8',
+  );
+
+  const app = await createOctoApp({ port: 0, dataDir });
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  try {
+    await page.goto(app.url);
+    await expect(page.getByTestId('octo-chat-icon')).toBeVisible();
+
+    await page.getByTestId('settings-icon').click();
+    await expect(page.getByTestId('plugins-settings')).toBeVisible();
+
+    await expect(page.getByTestId('plugin-status-agent-copilot')).toHaveText(
+      'unloaded',
+    );
+    await expect(page.getByTestId('plugin-status-agent-pi')).toHaveText(
+      'unloaded',
+    );
+    await expect(page.getByTestId('plugin-status-agent-sdk')).toHaveText(
+      'active',
+    );
+    await expect(page.getByTestId('plugin-status-chat')).toHaveText('active');
+
+    // Hot-load disabled default plugin from Settings -> Plugins
+    await page.getByTestId('plugin-load-agent-copilot').click();
+    await expect(page.getByTestId('plugin-status-agent-copilot')).toHaveText(
+      'active',
+    );
+
+    const providersAfterLoad = (await (
+      await fetch(`${app.url}/api/chat/providers`)
+    ).json()) as { providers: Array<{ id: string }> };
+    expect(providersAfterLoad.providers.map((p) => p.id)).toContain('copilot');
+
+    const configAfterLoad = JSON.parse(
+      readFileSync(join(dataDir, 'config.json'), 'utf8'),
+    ) as { plugins: Record<string, { enabled?: boolean }> };
+    expect(configAfterLoad.plugins['agent-copilot']?.enabled).toBe(true);
+
+    // Hot-unload agent-copilot
+    await page.getByTestId('plugin-unload-agent-copilot').click();
+    await expect(page.getByTestId('plugin-status-agent-copilot')).toHaveText(
+      'unloaded',
+    );
+
+    const configAfterUnload = JSON.parse(
+      readFileSync(join(dataDir, 'config.json'), 'utf8'),
+    ) as { plugins: Record<string, { enabled?: boolean }> };
+    expect(configAfterUnload.plugins['agent-copilot']?.enabled).toBe(false);
+
+    // Cascade-unload agent-sdk and confirm dependent chat plugin is unloaded too
+    await page.getByTestId('plugin-unload-agent-sdk').click();
+    await expect(page.getByTestId('cascade-unload-dialog')).toBeVisible();
+    await expect(page.getByTestId('cascade-dependents')).toContainText('chat');
+    await page.getByTestId('cascade-confirm').click();
+
+    await expect(page.getByTestId('plugin-status-agent-sdk')).toHaveText(
+      'unloaded',
+    );
+    await expect(page.getByTestId('plugin-status-chat')).toHaveText('unloaded');
+    await expect(page.getByTestId('octo-chat-icon')).toHaveCount(0);
+
+    const configAfterCascade = JSON.parse(
+      readFileSync(join(dataDir, 'config.json'), 'utf8'),
+    ) as { plugins: Record<string, { enabled?: boolean }> };
+    expect(configAfterCascade.plugins['agent-sdk']?.enabled).toBe(false);
+    expect(configAfterCascade.plugins.chat?.enabled).toBe(false);
 
     expect(pageErrors).toEqual([]);
   } finally {

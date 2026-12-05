@@ -4,7 +4,7 @@ Thin leaf launcher for Octo. Wires `@warmsea/octo-core` with the default plugin 
 
 ## Exports & CLI
 
-- `createOctoApp(options?)` — boots `createOctoCore()` with the enabled default plugins plus any extra `options.plugins`.
+- `createOctoApp(options?)` — boots `createOctoCore()` with all `DEFAULT_OCTO_PLUGINS` registered in the runtime plugin catalog (respecting each plugin's `enabled` state from `config.json`) plus any extra `options.plugins`.
 - `DEFAULT_OCTO_PLUGINS` — ordered default plugin list (`[agentAdapterPlugin, copilotPlugin, piPlugin, chatServerPlugin]`).
 - `defaultDataDir`, `loadCoreConfig` — re-exported from `@warmsea/octo-core`.
 - `octo` binary (`./dist/cli.js`) — starts `createOctoApp()` with CLI flag and environment overrides, friendly startup error formatting, and graceful `SIGINT`/`SIGTERM` shutdown.
@@ -71,7 +71,7 @@ bun run dev -- doctor
 }
 ```
 
-Any default plugin entry with `"enabled": false` is skipped on startup. Explicit options passed to `createOctoApp(options)` override `plugins.server` and top-level `config.json` values.
+Any default plugin entry with `"enabled": false` is registered in the runtime plugin catalog as `'unloaded'` on startup and can be hot-loaded later via Settings → Plugins or `POST /api/plugins/:id/load` (which persists `enabled: true` back to `config.json`). Active default plugins can also be hot-unloaded or reloaded at runtime. Explicit options passed to `createOctoApp(options)` override `plugins.server` and top-level `config.json` values.
 
 ## Verification
 

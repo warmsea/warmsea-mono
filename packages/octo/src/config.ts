@@ -1,4 +1,8 @@
-import type { LoadEntry, ReefPluginLike } from '@warmsea/reef';
+import {
+  extractPluginConfig,
+  type OctoCoreLoadEntry,
+} from '@warmsea/octo-core';
+import type { ReefPluginLike } from '@warmsea/reef';
 import { z } from 'zod';
 
 export const ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '::1'] as const;
@@ -18,26 +22,16 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function isPluginEnabled(rawConfig: unknown): boolean {
-  if (!isRecord(rawConfig)) {
-    return true;
-  }
-  return rawConfig.enabled !== false;
+  return extractPluginConfig(rawConfig).enabled !== false;
 }
 
 export function resolveDefaultPluginEntry(
   plugin: ReefPluginLike,
   rawConfig: unknown,
-): LoadEntry | undefined {
-  if (!isRecord(rawConfig)) {
-    return { plugin };
-  }
-  if (rawConfig.enabled === false) {
-    return undefined;
-  }
-  if ('enabled' in rawConfig) {
-    const rest = { ...rawConfig };
-    delete rest.enabled;
-    return { plugin, config: rest };
-  }
-  return { plugin, config: rawConfig };
+): OctoCoreLoadEntry {
+  const { enabled } = extractPluginConfig(rawConfig);
+  return {
+    plugin,
+    enabled: enabled !== false,
+  };
 }
