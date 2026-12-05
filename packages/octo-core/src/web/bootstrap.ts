@@ -169,9 +169,56 @@ export async function bootstrapOctoWeb(
     }
   }
 
+  async function syncPluginsFromServer(): Promise<void> {
+    const res = await fetch(`${apiBaseUrl}/api/plugins`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch /api/plugins (${res.status}).`);
+    }
+    const payload = (await res.json()) as RemotePluginListResponse;
+    const activeWebIds = new Set<string>();
+
+    for (const plugin of payload.plugins) {
+      if (disposed) return;
+      if (plugin.status === 'active' && plugin.web) {
+        activeWebIds.add(plugin.id);
+        try {
+          await loadRemotePlugin(plugin);
+        } catch (error) {
+          console.error(
+            `[octo-web] failed to load plugin "${plugin.id}":`,
+            error,
+          );
+        }
+      }
+    }
+
+    for (const loadedId of [...loadedRevisions.keys()]) {
+      if (disposed) return;
+      if (!activeWebIds.has(loadedId)) {
+        try {
+          await unloadRemotePlugin(loadedId);
+        } catch (error) {
+          console.error(
+            `[octo-web] failed to unload plugin "${loadedId}":`,
+            error,
+          );
+        }
+      }
+    }
+  }
+
   let eventSource: EventSource | undefined;
   if (typeof EventSource !== 'undefined') {
     eventSource = new EventSource(`${apiBaseUrl}/api/plugins/events`);
+    let needsReconnectSync = false;
+    eventSource.addEventListener('error', () => {
+      needsReconnectSync = true;
+    });
+    eventSource.addEventListener('open', () => {
+      if (!needsReconnectSync) return;
+      needsReconnectSync = false;
+      enqueue(() => syncPluginsFromServer());
+    });
     eventSource.addEventListener('plugin.loaded', (ev: Event) => {
       const msg = ev as MessageEvent<string>;
       try {
@@ -199,18 +246,7 @@ export async function bootstrapOctoWeb(
     });
   }
 
-  enqueue(async () => {
-    const res = await fetch(`${apiBaseUrl}/api/plugins`);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch /api/plugins (${res.status}).`);
-    }
-    const payload = (await res.json()) as RemotePluginListResponse;
-    for (const plugin of payload.plugins) {
-      if (plugin.status === 'active' && plugin.web) {
-        await loadRemotePlugin(plugin);
-      }
-    }
-  });
+  enqueue(() => syncPluginsFromServer());
 
   await queue;
 
