@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import * as runner from '../scripts/workspace-runner.mjs';
+
 let workflow = {};
 try {
   workflow = await import('../scripts/workspaces.mjs');
@@ -931,4 +933,142 @@ test('prepared commands without evidence safely prepare, unmatched focused selec
     () => runCLI(directory, ['code'], { WARMSEA_FIXTURE_FAIL: '1' }),
     (error) => error.status === 23,
   );
+});
+
+test('full-tree workspace inspector tracks inputs/outputs, ignores configured directories and checks required outputs', async (t) => {
+  const { directory, put } = await fixture(t);
+  await put('src/index.ts', 'export const value = 1;\n');
+  await put('.artifacts/run.log', 'ignored\n');
+  await put('playwright-report/index.html', 'ignored\n');
+
+  const inspect = runner.createWorkspaceInspector({
+    directory,
+    ignore: ['.artifacts', 'playwright-report'],
+    outputDir: 'dist',
+    requiredOutputs: ['dist/index.js', 'dist/index.d.ts'],
+  });
+
+  const before = await inspect();
+  assert.equal(before.ready, false);
+
+  await put('.artifacts/other.log', 'still ignored\n');
+  assert.deepEqual(await inspect(), before);
+
+  await put('dist/index.js', 'export const value = 1;\n');
+  assert.equal((await inspect()).ready, false);
+
+  await put('dist/index.d.ts', 'export declare const value: number;\n');
+  const built = await inspect();
+  assert.equal(built.ready, true);
+  assert.equal(built.inputs, before.inputs);
+  assert.notEqual(built.outputs, before.outputs);
+
+  await put('src/index.ts', 'export const value = 2;\n');
+  const edited = await inspect();
+  assert.notEqual(edited.inputs, built.inputs);
+  assert.equal(edited.outputs, built.outputs);
+});
+
+test('scoped workspace inspector hashes declared root globs and input directories while ignoring unlisted trees', async (t) => {
+  const { directory, put } = await fixture(t);
+  await put('package.json', JSON.stringify({ name: 'scoped-owner' }));
+  await put('src/item.ts', 'export const item = 1;\n');
+  await put('src/node_modules/nested.js', 'ignored\n');
+  await put('coverage/report.json', 'unlisted\n');
+
+  const inspect = runner.createWorkspaceInspector({
+    rootInputs: ['package.json', '*.config.*'],
+    inputDirectories: ['src', 'docs'],
+    ignore: ['node_modules', '.artifacts'],
+    outputDir: 'dist',
+    requiredOutputs: ['dist/style.css'],
+  });
+
+  const before = await inspect(directory);
+  assert.equal(before.ready, false);
+
+  await put('coverage/other.json', 'still unlisted\n');
+  await put('src/node_modules/nested.js', 'changed ignored\n');
+  assert.deepEqual(await inspect(directory), before);
+
+  await put('docs/guide.md', '# Guide\n');
+  const withDocs = await inspect(directory);
+  assert.notEqual(withDocs.inputs, before.inputs);
+
+  await put('dist/style.css', '.item {}');
+  const built = await inspect(directory);
+  assert.equal(built.ready, true);
+  assert.equal(built.inputs, withDocs.inputs);
+  assert.notEqual(built.outputs, withDocs.outputs);
+});
+
+test('collectTestFiles normalizes separators, ignores directories and sorts matches', async (t) => {
+  const { directory, put } = await fixture(t);
+  await put('src/b.test.ts', 'export {};');
+  await put('tests/nested/a.test.ts', 'export {};');
+  await mkdir(join(directory, 'tests', 'dir.test.ts'), { recursive: true });
+
+  const files = await runner.collectTestFiles(directory, [
+    'src/**/*.test.ts',
+    'tests/**/*.test.ts',
+  ]);
+  assert.deepEqual(files, ['src/b.test.ts', 'tests/nested/a.test.ts']);
+});
+
+test('runWorkspaceCheck resolves package name from package.json and delegates inputs/select contracts', async (t) => {
+  const { directory, put } = await fixture(t);
+  const runnerUrl = new URL('../scripts/workspace-runner.mjs', import.meta.url)
+    .href;
+  await put(
+    'package.json',
+    JSON.stringify({ name: '@fixture/owner', type: 'module' }),
+  );
+  await put('src/index.ts', 'export const ok = true;\n');
+  await put('tests/alpha.test.ts', 'export {};\n');
+  await put('tests/beta.test.ts', 'export {};\n');
+  await put(
+    'scripts/check-workspace.mjs',
+    `
+      import {
+        createWorkspaceInspector,
+        isMainModule,
+        runWorkspaceCheck,
+      } from ${JSON.stringify(runnerUrl)};
+
+      export const inspect = createWorkspaceInspector({
+        entryUrl: import.meta.url,
+        ignore: ['.artifacts', 'node_modules'],
+        outputDir: 'dist',
+        requiredOutputs: ['dist/index.js'],
+      });
+
+      if (isMainModule(import.meta.url)) {
+        await runWorkspaceCheck({
+          entryUrl: import.meta.url,
+          inspect,
+          testFiles: ['tests/**/*.test.ts'],
+          commands: () => ({}),
+        });
+      }
+    `,
+  );
+
+  const scriptPath = join(directory, 'scripts', 'check-workspace.mjs');
+  const inputsOutput = JSON.parse(
+    execFileSync(process.execPath, [scriptPath, 'inputs'], {
+      cwd: directory,
+      encoding: 'utf8',
+    }),
+  );
+  assert.equal(inputsOutput.ready, false);
+  assert.equal(typeof inputsOutput.inputs, 'string');
+  assert.equal(typeof inputsOutput.outputs, 'string');
+
+  const selectOutput = JSON.parse(
+    execFileSync(process.execPath, [scriptPath, 'select', 'alpha'], {
+      cwd: directory,
+      encoding: 'utf8',
+    }),
+  );
+  assert.deepEqual(selectOutput, ['tests/alpha.test.ts']);
 });
