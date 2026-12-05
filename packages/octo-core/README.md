@@ -1,6 +1,6 @@
 # `@warmsea/octo-core`
 
-Node Reef host runtime, protected `minimumServerPlugin`, built-in W2 Import Map `minimumWebPlugin` shell (`dist/web/`), pure `./server` and `./web` slot contracts, and browser-safe `./protocol` Zod DTOs.
+Node Reef host runtime, protected `minimumServerPlugin`, built-in import-map `minimumWebPlugin` shell (`dist/web/`), pure `./server` and `./web` slot contracts, and browser-safe `./protocol` Zod DTOs.
 
 ## Entrypoints
 
@@ -9,7 +9,7 @@ Node Reef host runtime, protected `minimumServerPlugin`, built-in W2 Import Map 
 - `@warmsea/octo-core/web` (pure browser-safe TS contract): `appBarSlot`, `viewSlot`, `webShellService`, `AppBarSlotItem`, `ViewSlotItem`, `OctoWebPluginProps`.
 - `@warmsea/octo-core/protocol` (browser-safe Zod schemas + DTOs): `HealthResponseDto`, `PluginDescriptorDto`, `PluginListResponseDto`, `PluginLifecycleEventDto`.
 
-## Built-in Web Shell & W2 Loader
+## Built-in Web Shell & Import-Map Plugin Loader
 
 `vite.web.config.ts` builds `dist/web/` containing the protected `minimumWebPlugin` (`id: 'web'`) shell and shared ESM shims (`/assets/shared/{vue,ui-vue,ui-ai,reef,octo-core-web}.js`) mapped in a single `<script type="importmap">` before any module script. `createOctoCore()` registers `dist/web` into `staticAssetSlot` by default (pass `webDir: false` to disable or `webDir: '<path>'` to override).
 
@@ -25,7 +25,7 @@ Run focused checks from `packages/octo-core` (prefix with `npm exec --yes --pack
 bun run check:local tests/minimum-web.test.ts
 ```
 
-Run Playwright W2 loader E2E tests (requires Chromium via `bun run ci:setup`):
+Run Playwright web plugin loader E2E tests (requires Chromium via `bun run ci:setup`):
 
 ```sh
 bun run test:e2e

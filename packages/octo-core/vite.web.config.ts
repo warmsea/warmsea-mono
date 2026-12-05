@@ -70,10 +70,10 @@ function virtualEntryPlugin(virtualId: string, source: string): Plugin {
   };
 }
 
-function w2ImportMapAndShimsPlugin(): Plugin {
+function importMapAndShimsPlugin(): Plugin {
   let builtShims = false;
   return {
-    name: 'octo-w2-import-map-and-shims',
+    name: 'octo-import-map-and-shims',
     enforce: 'post',
     transformIndexHtml: {
       order: 'post',
@@ -128,7 +128,7 @@ function w2ImportMapAndShimsPlugin(): Plugin {
 export default defineConfig({
   root: webRoot,
   base: '/',
-  plugins: [vue(), w2ImportMapAndShimsPlugin()],
+  plugins: [vue(), importMapAndShimsPlugin()],
   build: {
     outDir: webOutDir,
     emptyOutDir: true,

@@ -72,7 +72,7 @@ const FIXTURE_WEB_CSS = `
 }
 `;
 
-test('W2 import map dynamically loads & unloads a fixture plugin over SSE with shared Vue singleton', async ({
+test('import-map web plugin loader dynamically loads & unloads a fixture plugin over SSE with shared Vue singleton', async ({
   page,
 }) => {
   const tempDir = await mkdtemp(join(tmpdir(), 'octo-core-e2e-'));

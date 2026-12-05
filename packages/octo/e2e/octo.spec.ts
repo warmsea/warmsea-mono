@@ -121,7 +121,7 @@ function makeLiveProviderPlugin() {
   });
 }
 
-test('boots default @warmsea/octo app with W2 web shell, default plugins, and providers', async ({
+test('boots default @warmsea/octo app with built-in web shell, default plugins, and providers', async ({
   page,
 }) => {
   const dataDir = mkdtempSync(join(tmpdir(), 'octo-default-e2e-'));
