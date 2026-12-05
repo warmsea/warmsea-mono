@@ -107,9 +107,13 @@ assert.equal(typeof protocolMod.HealthResponseDto.parse, 'function');
 assert.equal(typeof protocolMod.PluginDescriptorDto.parse, 'function');
 assert.equal(typeof protocolMod.PluginListResponseDto.parse, 'function');
 assert.equal(typeof protocolMod.PluginLifecycleEventDto.parse, 'function');
+assert.equal(typeof protocolMod.PluginUnloadRequestDto.parse, 'function');
+assert.equal(typeof protocolMod.PluginUnloadResponseDto.parse, 'function');
+assert.equal(typeof protocolMod.PluginDependentConflictDto.parse, 'function');
 
 assert.equal(typeof webMod.appBarSlot.id, 'string');
 assert.equal(typeof webMod.viewSlot.id, 'string');
+assert.equal(typeof webMod.settingsSectionSlot.id, 'string');
 assert.equal(typeof webMod.webShellService.id, 'string');
 
 const noNodeHttpHook = registerHooks({

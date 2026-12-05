@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { definePlugin } from '@warmsea/reef';
+import { definePlugin, defineService } from '@warmsea/reef';
 import { createOctoCore } from '../dist/index.js';
 import { httpRouteSlot, webBundleSlot } from '../dist/server.js';
 
@@ -115,9 +115,10 @@ test('import-map web plugin loader dynamically loads & unloads a fixture plugin 
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   try {
-    // 1. Open shell with zero plugins -> verify single importmap before module script + empty state
+    // 1. Open shell with zero plugins -> verify single importmap before module script + default Settings view
     await page.goto(core.url);
-    await expect(page.getByTestId('octo-empty-state')).toBeVisible();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('plugins-settings')).toBeVisible();
 
     const scriptOrder = await page.evaluate(() => {
       const scripts = Array.from(document.querySelectorAll('script'));
@@ -137,7 +138,6 @@ test('import-map web plugin loader dynamically loads & unloads a fixture plugin 
 
     await expect(page.getByTestId('fixture-icon')).toBeVisible();
     await expect(page.getByTestId('fixture-view')).toBeVisible();
-    await expect(page.getByTestId('octo-empty-state')).toBeHidden();
 
     // Verify plugin <link> stylesheet was injected and applied
     const cssLink = page.locator('link[data-octo-plugin="fixture"]');
@@ -162,7 +162,7 @@ test('import-map web plugin loader dynamically loads & unloads a fixture plugin 
     expect(liveRes.status).toBe(200);
     expect(await liveRes.json()).toEqual({ ok: true, plugin: 'fixture' });
 
-    // 3. Unload fixture plugin -> removes icon, view, <link>, restores empty state, API returns 404
+    // 3. Unload fixture plugin -> removes icon, view, <link>, falls back to Settings, API returns 404
     await core.unload('fixture');
 
     await expect(page.getByTestId('fixture-icon')).toHaveCount(0);
@@ -170,10 +170,167 @@ test('import-map web plugin loader dynamically loads & unloads a fixture plugin 
     await expect(page.locator('link[data-octo-plugin="fixture"]')).toHaveCount(
       0,
     );
-    await expect(page.getByTestId('octo-empty-state')).toBeVisible();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
 
     const afterUnloadRes = await fetch(`${core.url}/api/fixture/ping`);
     expect(afterUnloadRes.status).toBe(404);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await core.close();
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+const SETTINGS_EXT_WEB_JS = `
+import { defineComponent, h } from 'vue';
+import { definePlugin } from '@warmsea/reef';
+import { settingsSectionSlot } from '@warmsea/octo-core/web';
+
+const CustomPanel = defineComponent({
+  name: 'CustomSettingsSection',
+  setup() {
+    return () =>
+      h('div', { 'data-testid': 'ext-settings-panel' }, 'Extension Settings Panel');
+  },
+});
+
+export default definePlugin({
+  id: 'ext',
+  name: 'Extension Settings Plugin',
+  version: '1.0.0',
+  contributesTo: [settingsSectionSlot],
+  activate(ctx) {
+    ctx.inject(settingsSectionSlot, {
+      id: 'ext-config',
+      label: 'Extension Config',
+      group: 'Extensions',
+      order: 10,
+      component: CustomPanel,
+    });
+  },
+});
+`;
+
+test('Settings UI supports hot load, dependent cascade unload dialog, reload, config persistence, and settingsSectionSlot injection', async ({
+  page,
+}) => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'octo-core-settings-e2e-'));
+  const dataDir = join(tempDir, 'data');
+  const extJs = join(tempDir, 'ext-web.js');
+  await writeFile(extJs, SETTINGS_EXT_WEB_JS, 'utf8');
+
+  const sharedSvc = defineService<{ ok: boolean }>('e2e:shared');
+
+  const makePlugins = () => {
+    const provider = definePlugin({
+      id: 'provider',
+      name: 'Provider Plugin',
+      version: '1.0.0',
+      provides: [sharedSvc],
+      activate(ctx) {
+        ctx.provide(sharedSvc, { ok: true });
+      },
+    });
+
+    const consumer = definePlugin({
+      id: 'consumer',
+      name: 'Consumer Plugin',
+      version: '1.0.0',
+      requires: [sharedSvc],
+      activate(ctx) {
+        ctx.require(sharedSvc);
+      },
+    });
+
+    const ext = definePlugin({
+      id: 'ext',
+      name: 'Extension Plugin',
+      version: '1.0.0',
+      contributesTo: [webBundleSlot],
+      activate(ctx) {
+        ctx.inject(webBundleSlot, { entryFile: extJs });
+      },
+    });
+
+    return [provider, consumer, ext];
+  };
+
+  let core = await createOctoCore({
+    port: 0,
+    dataDir,
+    plugins: makePlugins(),
+  });
+
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  try {
+    await page.goto(core.url);
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('plugin-item-provider')).toBeVisible();
+    await expect(page.getByTestId('plugin-dependents-provider')).toContainText(
+      'consumer',
+    );
+
+    // 1. External plugin injects a Settings sidebar section
+    await expect(page.getByTestId('settings-nav-ext-config')).toBeVisible();
+    await page.getByTestId('settings-nav-ext-config').click();
+    await expect(page).toHaveURL(/\/settings\/ext-config$/);
+    await expect(page.getByTestId('ext-settings-panel')).toBeVisible();
+
+    // Unloading ext while viewing its settings section removes it and falls back to /settings/plugins
+    await core.unload('ext');
+    await expect(page.getByTestId('settings-nav-ext-config')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/settings\/plugins$/);
+    await expect(page.getByTestId('plugins-settings')).toBeVisible();
+
+    // 2. Load ext back from the Plugins UI
+    await expect(page.getByTestId('plugin-load-ext')).toBeVisible();
+    await page.getByTestId('plugin-load-ext').click();
+    await expect(page.getByTestId('plugin-status-ext')).toHaveText('active');
+    await expect(page.getByTestId('settings-nav-ext-config')).toBeVisible();
+
+    // 3. Reload provider from the Plugins UI -> stays active with consumer
+    await page.getByTestId('plugin-reload-provider').click();
+    await expect(page.getByTestId('plugin-status-provider')).toHaveText(
+      'active',
+    );
+    await expect(page.getByTestId('plugin-status-consumer')).toHaveText(
+      'active',
+    );
+
+    // 4. Unload provider -> prompts cascade Dialog listing consumer -> confirm unloads both
+    await page.getByTestId('plugin-unload-provider').click();
+    await expect(page.getByTestId('cascade-unload-dialog')).toBeVisible();
+    await expect(page.getByTestId('cascade-dependents')).toContainText(
+      'consumer',
+    );
+    await page.getByTestId('cascade-confirm').click();
+
+    await expect(page.getByTestId('plugin-status-provider')).toHaveText(
+      'unloaded',
+    );
+    await expect(page.getByTestId('plugin-status-consumer')).toHaveText(
+      'unloaded',
+    );
+
+    // 5. Restart OctoCore with same dataDir -> provider and consumer remain unloaded
+    await core.close();
+    core = await createOctoCore({
+      port: 0,
+      dataDir,
+      plugins: makePlugins(),
+    });
+
+    await page.goto(`${core.url}/settings/plugins`);
+    await expect(page.getByTestId('plugin-status-provider')).toHaveText(
+      'unloaded',
+    );
+    await expect(page.getByTestId('plugin-status-consumer')).toHaveText(
+      'unloaded',
+    );
+    await expect(page.getByTestId('plugin-status-ext')).toHaveText('active');
 
     expect(pageErrors).toEqual([]);
   } finally {

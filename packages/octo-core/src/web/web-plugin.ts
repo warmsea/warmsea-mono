@@ -16,13 +16,21 @@ import {
 } from '@warmsea/reef';
 import {
   appBarSlot,
+  settingsSectionSlot,
   viewSlot,
   webShellService,
   type AppBarSlotItem,
+  type SettingsSectionSlotItem,
   type ViewSlotItem,
   type WebShellService,
 } from '@warmsea/octo-core/web';
 import AppShell, { type ResolvedViewEntry } from './AppShell.vue';
+import PluginsSettings from './PluginsSettings.vue';
+import SettingsIcon from './SettingsIcon.vue';
+import SettingsView, { type ResolvedSettingsSection } from './SettingsView.vue';
+
+const SETTINGS_VIEW_ID = 'settings';
+const DEFAULT_SETTINGS_SECTION_ID = 'plugins';
 
 export interface WebConfig {
   readonly mountTarget?: string | Element;
@@ -57,6 +65,16 @@ export function buildRoutePath(viewId: string, subPath?: string): string {
   return cleanSub ? `/${encodedId}/${cleanSub}` : `/${encodedId}`;
 }
 
+function decodeFirstSegment(subPath: string): string | undefined {
+  const first = subPath.replace(/^\/+/, '').split('/')[0];
+  if (!first) return undefined;
+  try {
+    return decodeURIComponent(first);
+  } catch {
+    return first;
+  }
+}
+
 function resolveMountElement(target: string | Element | undefined): Element {
   if (target && typeof target !== 'string') {
     return target;
@@ -74,7 +92,8 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
   name: 'Web Shell',
   version: '0.1.0',
   provides: [webShellService],
-  collects: [appBarSlot, viewSlot],
+  collects: [appBarSlot, viewSlot, settingsSectionSlot],
+  contributesTo: [appBarSlot, viewSlot, settingsSectionSlot],
 
   activate(ctx: PluginContext<WebConfig | undefined>) {
     const config = ctx.config ?? {};
@@ -84,6 +103,9 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
 
     const appBarEntries = shallowRef<readonly SlotEntry<AppBarSlotItem>[]>([]);
     const viewEntries = shallowRef<readonly SlotEntry<ViewSlotItem>[]>([]);
+    const settingsSectionEntries = shallowRef<
+      readonly SlotEntry<SettingsSectionSlotItem>[]
+    >([]);
 
     const initialPath =
       typeof window !== 'undefined'
@@ -92,6 +114,7 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
 
     const requestedViewId = ref<string | undefined>(initialPath.viewId);
     const activeViewId = ref<string | undefined>(undefined);
+    const activeSubPath = ref<string>(initialPath.subPath);
     const listeners = new Set<(viewId: string | undefined) => void>();
     const wrapperCache = new Map<string, Component>();
 
@@ -105,26 +128,72 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
       }
     }
 
+    const resolvedSettingsSections = computed<
+      readonly ResolvedSettingsSection[]
+    >(() =>
+      [...settingsSectionEntries.value]
+        .sort((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
+        .map((entry) => ({
+          id: entry.value.id,
+          pluginId: entry.pluginId,
+          item: entry.value,
+          component: markRaw(entry.value.component as Component),
+        })),
+    );
+
+    function resolveFallbackSettingsSectionId(): string | undefined {
+      const sections = resolvedSettingsSections.value;
+      if (sections.some((s) => s.id === DEFAULT_SETTINGS_SECTION_ID)) {
+        return DEFAULT_SETTINGS_SECTION_ID;
+      }
+      return sections[0]?.id;
+    }
+
+    const activeSettingsSectionId = computed<string | undefined>(() => {
+      const requested = decodeFirstSegment(activeSubPath.value);
+      if (
+        requested &&
+        resolvedSettingsSections.value.some((s) => s.id === requested)
+      ) {
+        return requested;
+      }
+      return resolveFallbackSettingsSectionId();
+    });
+
     function setActiveViewInternal(
       nextId: string | undefined,
       historyMode: 'none' | 'push' | 'replace',
       subPath?: string,
     ): void {
+      let resolvedSubPath = subPath;
+      if (nextId === SETTINGS_VIEW_ID) {
+        const candidate = resolvedSubPath
+          ? decodeFirstSegment(resolvedSubPath)
+          : undefined;
+        const valid =
+          candidate !== undefined &&
+          resolvedSettingsSections.value.some((s) => s.id === candidate);
+        if (!valid) {
+          resolvedSubPath = resolveFallbackSettingsSectionId() ?? '';
+        }
+      }
+
       const changed = activeViewId.value !== nextId;
       activeViewId.value = nextId;
+      activeSubPath.value = resolvedSubPath ?? '';
 
       if (typeof window !== 'undefined' && historyMode !== 'none') {
-        const nextUrl = nextId ? buildRoutePath(nextId, subPath) : '/';
+        const nextUrl = nextId ? buildRoutePath(nextId, resolvedSubPath) : '/';
         if (window.location.pathname !== nextUrl) {
           if (historyMode === 'push') {
             window.history.pushState(
-              { viewId: nextId, subPath: subPath ?? '' },
+              { viewId: nextId, subPath: resolvedSubPath ?? '' },
               '',
               nextUrl,
             );
           } else {
             window.history.replaceState(
-              { viewId: nextId, subPath: subPath ?? '' },
+              { viewId: nextId, subPath: resolvedSubPath ?? '' },
               '',
               nextUrl,
             );
@@ -156,6 +225,46 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
     };
 
     ctx.provide(webShellService, shell);
+
+    const SettingsViewHost = markRaw(
+      defineComponent({
+        name: 'OctoSettingsViewHost',
+        setup() {
+          return () =>
+            h(SettingsView, {
+              sections: resolvedSettingsSections.value,
+              activeSectionId: activeSettingsSectionId.value,
+              shell,
+              onSelect: (sectionId: string) => {
+                shell.setActiveView(SETTINGS_VIEW_ID, sectionId);
+              },
+            });
+        },
+      }),
+    );
+
+    ctx.inject(appBarSlot, {
+      id: SETTINGS_VIEW_ID,
+      label: 'Settings',
+      placement: 'bottom',
+      order: 1000,
+      viewId: SETTINGS_VIEW_ID,
+      component: markRaw(SettingsIcon),
+    });
+
+    ctx.inject(viewSlot, {
+      id: SETTINGS_VIEW_ID,
+      title: 'Settings',
+      order: 1000,
+      component: SettingsViewHost,
+    });
+
+    ctx.inject(settingsSectionSlot, {
+      id: DEFAULT_SETTINGS_SECTION_ID,
+      label: 'Plugins',
+      order: 0,
+      component: markRaw(PluginsSettings),
+    });
 
     function getOrCreateWrapper(entry: SlotEntry<ViewSlotItem>): {
       keepAliveName: string;
@@ -228,6 +337,23 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
       return matched?.id;
     });
 
+    function syncSettingsSections(
+      entries: readonly SlotEntry<SettingsSectionSlotItem>[],
+    ): void {
+      settingsSectionEntries.value = entries;
+      if (activeViewId.value !== SETTINGS_VIEW_ID) {
+        return;
+      }
+      const currentSection = decodeFirstSegment(activeSubPath.value);
+      const stillValid =
+        currentSection !== undefined &&
+        resolvedSettingsSections.value.some((s) => s.id === currentSection);
+      if (!stillValid) {
+        const fallback = resolveFallbackSettingsSectionId();
+        setActiveViewInternal(SETTINGS_VIEW_ID, 'replace', fallback);
+      }
+    }
+
     function syncViews(entries: readonly SlotEntry<ViewSlotItem>[]): void {
       const currentIds = new Set(entries.map((e) => e.id));
       for (const cachedId of [...wrapperCache.keys()]) {
@@ -246,19 +372,29 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
 
       const requested = requestedViewId.value;
       if (requested && views.some((v) => v.id === requested)) {
-        setActiveViewInternal(requested, 'none');
+        const historyMode =
+          requested === SETTINGS_VIEW_ID && !activeSubPath.value
+            ? 'replace'
+            : 'none';
+        setActiveViewInternal(requested, historyMode, activeSubPath.value);
         return;
       }
 
       if (
         activeViewId.value &&
-        views.some((v) => v.id === activeViewId.value)
+        views.some((v) => v.id === activeViewId.value) &&
+        !(
+          requested === undefined &&
+          activeViewId.value === SETTINGS_VIEW_ID &&
+          views[0]!.id !== SETTINGS_VIEW_ID
+        )
       ) {
         return;
       }
 
       const fallback = views[0]!.id;
-      requestedViewId.value = fallback;
+      requestedViewId.value =
+        fallback === SETTINGS_VIEW_ID ? undefined : fallback;
       setActiveViewInternal(fallback, 'replace');
     }
 
@@ -266,6 +402,12 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
     appBarEntries.value = appBarView.entries();
     appBarView.subscribe((entries) => {
       appBarEntries.value = entries;
+    });
+
+    const settingsSectionView = ctx.slot(settingsSectionSlot);
+    syncSettingsSections(settingsSectionView.entries());
+    settingsSectionView.subscribe((entries) => {
+      syncSettingsSections(entries);
     });
 
     const viewSlotView = ctx.slot(viewSlot);
@@ -298,7 +440,7 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
       requestedViewId.value = parsed.viewId;
       const views = resolvedViews.value;
       if (parsed.viewId && views.some((v) => v.id === parsed.viewId)) {
-        setActiveViewInternal(parsed.viewId, 'none');
+        setActiveViewInternal(parsed.viewId, 'none', parsed.subPath);
       } else if (!parsed.viewId && views.length > 0) {
         setActiveViewInternal(views[0]!.id, 'none');
       } else {

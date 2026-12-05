@@ -15,7 +15,15 @@ import {
   sep,
 } from 'node:path';
 import {
+  CyclicDependencyError,
   definePlugin,
+  DependentPluginsActiveError,
+  DuplicateServiceError,
+  MissingDependencyError,
+  PluginAlreadyLoadedError,
+  PluginConfigError,
+  PluginNotFoundError,
+  PluginProtectedError,
   type PluginContext,
   type PluginHealth,
   type PluginSummary,
@@ -23,12 +31,13 @@ import {
   type SlotEntry,
 } from '@warmsea/reef';
 import { z } from 'zod';
-import type {
-  HealthResponseDto,
-  PluginDescriptorDto,
-  PluginLifecycleEventDto,
-  PluginListResponseDto,
-  PluginWebBundleDto,
+import {
+  PluginUnloadRequestDto,
+  type HealthResponseDto,
+  type PluginDescriptorDto,
+  type PluginLifecycleEventDto,
+  type PluginListResponseDto,
+  type PluginWebBundleDto,
 } from './protocol.js';
 import {
   compileRouteTable,
@@ -92,14 +101,25 @@ function getStaticCacheControl(root: string, target: string): string {
   return 'no-cache';
 }
 
+export interface CoreCatalogPluginSummary extends PluginSummary {
+  readonly dependents: readonly string[];
+  readonly error?: string;
+}
+
 export interface CorePluginLifecycleEvent {
   readonly type: 'plugin.loaded' | 'plugin.unloaded';
   readonly pluginId: string;
 }
 
 export interface CoreRuntimeBridge {
-  listPlugins(): readonly PluginSummary[];
+  listPlugins(): readonly CoreCatalogPluginSummary[];
   getHealth(): Promise<Record<string, PluginHealth>>;
+  loadPlugin?(id: string): Promise<void>;
+  unloadPlugin?(
+    id: string,
+    options?: { readonly cascade?: boolean },
+  ): Promise<readonly string[]>;
+  reloadPlugin?(id: string): Promise<void>;
   onPluginChange(
     listener: (event: CorePluginLifecycleEvent) => void,
   ): () => void;
@@ -544,8 +564,12 @@ export const serverPlugin: ReefPlugin<ServerConfig> = definePlugin({
       }
     }
 
-    function toPluginDescriptor(summary: PluginSummary): PluginDescriptorDto {
-      const bundle = webBundles.get(summary.id);
+    function toPluginDescriptor(
+      summary: CoreCatalogPluginSummary,
+      healthMap?: Readonly<Record<string, PluginHealth>>,
+    ): PluginDescriptorDto {
+      const bundle =
+        summary.status === 'active' ? webBundles.get(summary.id) : undefined;
       const web: PluginWebBundleDto | undefined = bundle
         ? {
             jsUrl: `/api/plugins/${summary.id}/web.js`,
@@ -555,6 +579,8 @@ export const serverPlugin: ReefPlugin<ServerConfig> = definePlugin({
             revision: bundle.revision,
           }
         : undefined;
+      const health =
+        summary.status === 'active' ? healthMap?.[summary.id] : undefined;
 
       return {
         id: summary.id,
@@ -565,25 +591,36 @@ export const serverPlugin: ReefPlugin<ServerConfig> = definePlugin({
         provides: [...summary.provides],
         requires: [...summary.requires],
         optional: [...summary.optional],
-        basePaths: [...(pluginBasePaths.get(summary.id) ?? [])],
+        dependents: [...summary.dependents],
+        basePaths:
+          summary.status === 'active'
+            ? [...(pluginBasePaths.get(summary.id) ?? [])]
+            : [],
         ...(web ? { web } : {}),
+        ...(health ? { health } : {}),
+        ...(summary.error !== undefined ? { error: summary.error } : {}),
       };
     }
 
-    function listPluginDescriptors(): PluginDescriptorDto[] {
-      const summaries = runtime?.listPlugins() ?? [
-        {
-          id: 'server',
-          name: 'Server',
-          version: '0.1.0',
-          status: 'active' as const,
-          protected: true,
-          provides: [serverInfoService.id],
-          requires: [],
-          optional: [],
-        },
-      ];
-      return summaries.map(toPluginDescriptor);
+    async function listPluginDescriptors(): Promise<PluginDescriptorDto[]> {
+      const summaries: readonly CoreCatalogPluginSummary[] =
+        runtime?.listPlugins() ?? [
+          {
+            id: 'server',
+            name: 'Server',
+            version: '0.1.0',
+            status: 'active' as const,
+            protected: true,
+            provides: [serverInfoService.id],
+            requires: [],
+            optional: [],
+            dependents: [],
+          },
+        ];
+      const healthMap = runtime
+        ? await runtime.getHealth().catch(() => ({}))
+        : { server: { status: 'healthy' as const } };
+      return summaries.map((summary) => toPluginDescriptor(summary, healthMap));
     }
 
     function broadcastLifecycle(event: PluginLifecycleEventDto): void {
@@ -811,10 +848,175 @@ export const serverPlugin: ReefPlugin<ServerConfig> = definePlugin({
           ) {
             const payload: PluginListResponseDto = {
               revision,
-              plugins: listPluginDescriptors(),
+              plugins: await listPluginDescriptors(),
             };
             sendJson(res, 200, payload, undefined, rawMethod);
             return;
+          }
+
+          if (rawMethod === 'POST') {
+            const manageMatch =
+              /^\/api\/plugins\/([^/]+)\/(load|unload|reload)$/.exec(pathname);
+            if (manageMatch) {
+              let pluginId: string;
+              try {
+                pluginId = decodeURIComponent(manageMatch[1]!);
+              } catch (error) {
+                throw new HostHttpError(
+                  400,
+                  'bad_request',
+                  'Malformed request URL.',
+                  { cause: error },
+                );
+              }
+              if (!PLUGIN_ID_RE.test(pluginId)) {
+                sendJson(res, 400, {
+                  error: 'invalid_plugin_id',
+                  message: 'Invalid plugin ID.',
+                });
+                return;
+              }
+              const action = manageMatch[2] as 'load' | 'unload' | 'reload';
+
+              try {
+                if (action === 'load') {
+                  if (!runtime?.loadPlugin) {
+                    sendJson(res, 501, {
+                      error: 'not_implemented',
+                      message: 'Plugin loading is not available.',
+                    });
+                    return;
+                  }
+                  await runtime.loadPlugin(pluginId);
+                  const descriptors = await listPluginDescriptors();
+                  const updated = descriptors.find((d) => d.id === pluginId);
+                  sendJson(res, 200, updated ?? { id: pluginId });
+                  return;
+                }
+
+                if (action === 'unload') {
+                  if (!runtime?.unloadPlugin) {
+                    sendJson(res, 501, {
+                      error: 'not_implemented',
+                      message: 'Plugin unloading is not available.',
+                    });
+                    return;
+                  }
+                  const rawBytes = await readAllBytes(
+                    createCappedBodyStream(req, defaultMaxBodyBytes),
+                  );
+                  const rawText = new TextDecoder().decode(rawBytes).trim();
+                  let cascade = false;
+                  if (rawText.length > 0) {
+                    let parsedJson: unknown;
+                    try {
+                      parsedJson = JSON.parse(rawText);
+                    } catch (error) {
+                      throw new InvalidJsonError(
+                        'Malformed JSON request body.',
+                        { cause: error },
+                      );
+                    }
+                    const parsed = PluginUnloadRequestDto.safeParse(parsedJson);
+                    if (!parsed.success) {
+                      sendJson(res, 400, {
+                        error: 'invalid_request',
+                        message: 'Invalid unload request body.',
+                      });
+                      return;
+                    }
+                    cascade = parsed.data.cascade === true;
+                  }
+
+                  const unloaded = await runtime.unloadPlugin(pluginId, {
+                    cascade,
+                  });
+                  sendJson(res, 200, { unloaded: [...unloaded] });
+                  return;
+                }
+
+                if (!runtime?.reloadPlugin) {
+                  sendJson(res, 501, {
+                    error: 'not_implemented',
+                    message: 'Plugin reloading is not available.',
+                  });
+                  return;
+                }
+                await runtime.reloadPlugin(pluginId);
+                const descriptors = await listPluginDescriptors();
+                const updated = descriptors.find((d) => d.id === pluginId);
+                sendJson(res, 200, updated ?? { id: pluginId });
+                return;
+              } catch (error) {
+                if (error instanceof HostHttpError) {
+                  throw error;
+                }
+                if (error instanceof PluginNotFoundError) {
+                  sendJson(res, 404, {
+                    error: 'not_found',
+                    message: error.message,
+                  });
+                  return;
+                }
+                if (error instanceof PluginProtectedError) {
+                  sendJson(res, 403, {
+                    error: 'plugin_protected',
+                    message: error.message,
+                  });
+                  return;
+                }
+                if (error instanceof DependentPluginsActiveError) {
+                  sendJson(res, 409, {
+                    error: 'dependent_plugins_active',
+                    message: error.message,
+                    dependents: [...error.dependents],
+                  });
+                  return;
+                }
+                if (error instanceof PluginAlreadyLoadedError) {
+                  sendJson(res, 409, {
+                    error: 'plugin_already_loaded',
+                    message: error.message,
+                  });
+                  return;
+                }
+                if (error instanceof MissingDependencyError) {
+                  sendJson(res, 409, {
+                    error: 'missing_dependency',
+                    message: error.message,
+                  });
+                  return;
+                }
+                if (
+                  error instanceof DuplicateServiceError ||
+                  error instanceof CyclicDependencyError
+                ) {
+                  sendJson(res, 409, {
+                    error: 'plugin_conflict',
+                    message: error.message,
+                  });
+                  return;
+                }
+                if (
+                  error instanceof PluginConfigError ||
+                  error instanceof RouteValidationError
+                ) {
+                  sendJson(res, 400, {
+                    error: 'invalid_config',
+                    message: error.message,
+                  });
+                  return;
+                }
+                sendJson(res, 500, {
+                  error: 'plugin_operation_failed',
+                  message:
+                    error instanceof Error
+                      ? error.message
+                      : 'Plugin operation failed.',
+                });
+                return;
+              }
+            }
           }
 
           if (rawMethod === 'GET' && pathname === '/api/plugins/events') {

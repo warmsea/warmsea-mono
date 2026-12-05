@@ -46,11 +46,36 @@ export const PluginDescriptorDto = z.object({
   provides: z.array(z.string()),
   requires: z.array(z.string()),
   optional: z.array(z.string()),
+  dependents: z.array(z.string()),
   basePaths: z.array(z.string()),
   web: PluginWebBundleDtoSchema.optional(),
+  health: PluginHealthDtoSchema.optional(),
+  error: z.string().optional(),
 });
 export type PluginDescriptorDto = z.infer<typeof PluginDescriptorDto>;
 export const PluginDescriptorDtoSchema = PluginDescriptorDto;
+
+export const PluginUnloadRequestDto = z.object({
+  cascade: z.boolean().optional(),
+});
+export type PluginUnloadRequestDto = z.infer<typeof PluginUnloadRequestDto>;
+export const PluginUnloadRequestDtoSchema = PluginUnloadRequestDto;
+
+export const PluginUnloadResponseDto = z.object({
+  unloaded: z.array(z.string()),
+});
+export type PluginUnloadResponseDto = z.infer<typeof PluginUnloadResponseDto>;
+export const PluginUnloadResponseDtoSchema = PluginUnloadResponseDto;
+
+export const PluginDependentConflictDto = z.object({
+  error: z.literal('dependent_plugins_active'),
+  message: z.string(),
+  dependents: z.array(z.string()),
+});
+export type PluginDependentConflictDto = z.infer<
+  typeof PluginDependentConflictDto
+>;
+export const PluginDependentConflictDtoSchema = PluginDependentConflictDto;
 
 export const PluginListResponseDto = z.object({
   revision: z.number().int().nonnegative(),

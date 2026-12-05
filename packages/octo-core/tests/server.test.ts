@@ -1,14 +1,22 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { definePlugin, PluginProtectedError } from '@warmsea/reef';
+import { z } from 'zod';
+import {
+  definePlugin,
+  defineService,
+  PluginProtectedError,
+} from '@warmsea/reef';
 import { createOctoCore, type OctoCore } from '../src/index.js';
 import {
   HealthResponseDto,
+  PluginDependentConflictDto,
+  PluginDescriptorDto,
   PluginLifecycleEventDto,
   PluginListResponseDto,
+  PluginUnloadResponseDto,
 } from '../src/protocol.js';
 import {
   httpRouteSlot,
@@ -802,5 +810,245 @@ describe('@warmsea/octo-core', () => {
     expect(sseRes.headers.get('cache-control')).toBe('no-cache, no-transform');
     sseController.abort();
     await sseRes.body?.cancel().catch(() => {});
+  });
+
+  it('supports plugin catalog, enabled: false boot, strict Zod config stripping, and atomic config.json persistence', async () => {
+    const dataDir = await makeTempDir();
+    await writeFile(
+      join(dataDir, 'config.json'),
+      JSON.stringify(
+        {
+          host: '127.0.0.1',
+          allowedOrigins: ['http://127.0.0.1:4123'],
+          plugins: {
+            strict: { enabled: true, greeting: 'hello' },
+            disabled: { enabled: false, note: 'keep-me' },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const StrictConfigSchema = z
+      .object({
+        greeting: z.string().default('hi'),
+      })
+      .strict();
+
+    let lastGreeting = '';
+    const strictPlugin = definePlugin({
+      id: 'strict',
+      name: 'Strict Plugin',
+      version: '1.0.0',
+      configSchema: StrictConfigSchema,
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        lastGreeting = ctx.config.greeting;
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/strict',
+          routes: [
+            {
+              method: 'GET',
+              pattern: '/greeting',
+              handle: () => ({ status: 200, body: { greeting: lastGreeting } }),
+            },
+          ],
+        });
+      },
+    });
+
+    const disabledPlugin = definePlugin({
+      id: 'disabled',
+      name: 'Disabled Plugin',
+      version: '0.2.0',
+      activate() {},
+    });
+
+    const entryDisabledPlugin = definePlugin({
+      id: 'entry-off',
+      name: 'Entry Off',
+      activate() {},
+    });
+
+    const core = await startCore({
+      dataDir,
+      plugins: [
+        strictPlugin,
+        disabledPlugin,
+        { plugin: entryDisabledPlugin, enabled: false },
+      ],
+    });
+
+    const listRes = await fetch(`${core.url}/api/plugins`);
+    expect(listRes.status).toBe(200);
+    const list = PluginListResponseDto.parse(await listRes.json());
+    const byId = new Map(list.plugins.map((p) => [p.id, p]));
+
+    expect(byId.get('strict')?.status).toBe('active');
+    expect(byId.get('strict')?.health?.status).toBe('healthy');
+    expect(byId.get('disabled')?.status).toBe('unloaded');
+    expect(byId.get('entry-off')?.status).toBe('unloaded');
+    expect(lastGreeting).toBe('hello');
+
+    // Load disabled plugin via HTTP API -> persists enabled: true & preserves other keys
+    const loadRes = await fetch(`${core.url}/api/plugins/disabled/load`, {
+      method: 'POST',
+      headers: { origin: core.url },
+    });
+    expect(loadRes.status).toBe(200);
+    const loadedDesc = PluginDescriptorDto.parse(await loadRes.json());
+    expect(loadedDesc.status).toBe('active');
+
+    const persistedAfterLoad = JSON.parse(
+      await readFile(join(dataDir, 'config.json'), 'utf8'),
+    ) as {
+      allowedOrigins: string[];
+      plugins: Record<string, Record<string, unknown>>;
+    };
+    expect(persistedAfterLoad.allowedOrigins).toEqual([
+      'http://127.0.0.1:4123',
+    ]);
+    expect(persistedAfterLoad.plugins.disabled).toEqual({
+      enabled: true,
+      note: 'keep-me',
+    });
+
+    // Update strict plugin config on disk and reload -> picks up latest config
+    await writeFile(
+      join(dataDir, 'config.json'),
+      JSON.stringify(
+        {
+          ...persistedAfterLoad,
+          plugins: {
+            ...persistedAfterLoad.plugins,
+            strict: { enabled: true, greeting: 'updated' },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const reloadRes = await fetch(`${core.url}/api/plugins/strict/reload`, {
+      method: 'POST',
+      headers: { origin: core.url },
+    });
+    expect(reloadRes.status).toBe(200);
+    const greetingRes = await fetch(`${core.url}/api/strict/greeting`);
+    expect(await greetingRes.json()).toEqual({ greeting: 'updated' });
+  });
+
+  it('handles dependent unload conflicts (409), cascade unload persistence, protected 403, and reload with web bundle revision bump', async () => {
+    const tempDir = await makeTempDir();
+    const dataDir = join(tempDir, 'data');
+    const bundleFile = join(tempDir, 'provider-web.js');
+    await writeFile(bundleFile, 'export default {};\n', 'utf8');
+
+    const sharedSvc = defineService<{ tag: string }>('test:shared');
+
+    const providerPlugin = definePlugin({
+      id: 'provider',
+      name: 'Provider',
+      provides: [sharedSvc],
+      contributesTo: [webBundleSlot],
+      activate(ctx) {
+        ctx.provide(sharedSvc, { tag: 'v1' });
+        ctx.inject(webBundleSlot, { entryFile: bundleFile });
+      },
+    });
+
+    const consumerPlugin = definePlugin({
+      id: 'consumer',
+      name: 'Consumer',
+      requires: [sharedSvc],
+      activate(ctx) {
+        ctx.require(sharedSvc);
+      },
+    });
+
+    const core = await startCore({
+      dataDir,
+      plugins: [providerPlugin, consumerPlugin],
+    });
+
+    // Verify Origin guard on mutating management endpoints
+    const noOrigin = await fetch(`${core.url}/api/plugins/consumer/unload`, {
+      method: 'POST',
+    });
+    expect(noOrigin.status).toBe(403);
+
+    // Protected server plugin cannot be unloaded or reloaded
+    const unloadServer = await fetch(`${core.url}/api/plugins/server/unload`, {
+      method: 'POST',
+      headers: { origin: core.url },
+    });
+    expect(unloadServer.status).toBe(403);
+
+    const reloadServer = await fetch(`${core.url}/api/plugins/server/reload`, {
+      method: 'POST',
+      headers: { origin: core.url },
+    });
+    expect(reloadServer.status).toBe(403);
+
+    // Verify dependents list and initial web bundle revision
+    const initialList = PluginListResponseDto.parse(
+      await (await fetch(`${core.url}/api/plugins`)).json(),
+    );
+    const initialProvider = initialList.plugins.find(
+      (p) => p.id === 'provider',
+    )!;
+    expect(initialProvider.dependents).toEqual(['consumer']);
+    const initialWebRev = initialProvider.web!.revision;
+
+    // Reload provider -> preserves active dependent consumer AND increments web bundle revision
+    const reloadRes = await fetch(`${core.url}/api/plugins/provider/reload`, {
+      method: 'POST',
+      headers: { origin: core.url },
+    });
+    expect(reloadRes.status).toBe(200);
+    const reloadedProvider = PluginDescriptorDto.parse(await reloadRes.json());
+    expect(reloadedProvider.status).toBe('active');
+    expect(reloadedProvider.dependents).toEqual(['consumer']);
+    expect(reloadedProvider.web!.revision).toBeGreaterThan(initialWebRev);
+
+    // Unload provider without cascade -> 409 dependent_plugins_active, nothing unloaded
+    const conflictRes = await fetch(`${core.url}/api/plugins/provider/unload`, {
+      method: 'POST',
+      headers: { origin: core.url, 'content-type': 'application/json' },
+      body: JSON.stringify({ cascade: false }),
+    });
+    expect(conflictRes.status).toBe(409);
+    const conflict = PluginDependentConflictDto.parse(await conflictRes.json());
+    expect(conflict.dependents).toEqual(['consumer']);
+    expect(core.reef.has('provider')).toBe(true);
+    expect(core.reef.has('consumer')).toBe(true);
+
+    // Unload provider with cascade: true -> unloads both and persists enabled: false for both
+    const cascadeRes = await fetch(`${core.url}/api/plugins/provider/unload`, {
+      method: 'POST',
+      headers: { origin: core.url, 'content-type': 'application/json' },
+      body: JSON.stringify({ cascade: true }),
+    });
+    expect(cascadeRes.status).toBe(200);
+    const cascadeBody = PluginUnloadResponseDto.parse(await cascadeRes.json());
+    expect(cascadeBody.unloaded.sort()).toEqual(['consumer', 'provider']);
+    expect(core.reef.has('provider')).toBe(false);
+    expect(core.reef.has('consumer')).toBe(false);
+
+    const saved = JSON.parse(
+      await readFile(join(dataDir, 'config.json'), 'utf8'),
+    ) as { plugins: Record<string, { enabled?: boolean }> };
+    expect(saved.plugins.provider?.enabled).toBe(false);
+    expect(saved.plugins.consumer?.enabled).toBe(false);
+
+    // Restart core with same dataDir -> both stay unloaded on boot
+    await core.close();
+    const restarted = await startCore({
+      dataDir,
+      plugins: [providerPlugin, consumerPlugin],
+    });
+    expect(restarted.reef.has('provider')).toBe(false);
+    expect(restarted.reef.has('consumer')).toBe(false);
   });
 });
