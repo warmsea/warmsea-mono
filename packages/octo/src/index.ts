@@ -7,9 +7,10 @@ import {
   defaultDataDir,
   loadCoreConfig,
   type OctoCore,
+  type OctoCoreLoadEntry,
   type OctoCoreOptions,
 } from '@warmsea/octo-core';
-import type { LoadEntry, ReefPluginLike } from '@warmsea/reef';
+import type { ReefPluginLike } from '@warmsea/reef';
 import {
   resolveDefaultPluginEntry,
   serverPluginConfigSchema,
@@ -35,16 +36,10 @@ export async function createOctoApp(
     fileConfig.plugins.server,
   );
 
-  const plugins: (ReefPluginLike | LoadEntry)[] = [];
-  for (const plugin of DEFAULT_OCTO_PLUGINS) {
-    const entry = resolveDefaultPluginEntry(
-      plugin,
-      fileConfig.plugins[plugin.id],
+  const plugins: (ReefPluginLike | OctoCoreLoadEntry)[] =
+    DEFAULT_OCTO_PLUGINS.map((plugin) =>
+      resolveDefaultPluginEntry(plugin, fileConfig.plugins[plugin.id]),
     );
-    if (entry) {
-      plugins.push(entry);
-    }
-  }
   if (options.plugins) {
     plugins.push(...options.plugins);
   }
