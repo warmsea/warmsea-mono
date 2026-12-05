@@ -7,7 +7,47 @@ Thin leaf launcher for Octo. Wires `@warmsea/octo-core` with the default plugin 
 - `createOctoApp(options?)` — boots `createOctoCore()` with the enabled default plugins plus any extra `options.plugins`.
 - `DEFAULT_OCTO_PLUGINS` — ordered default plugin list (`[agentAdapterPlugin, copilotPlugin, piPlugin, chatServerPlugin]`).
 - `defaultDataDir`, `loadCoreConfig` — re-exported from `@warmsea/octo-core`.
-- `octo` binary (`./dist/cli.js`) — starts `createOctoApp()` with optional `OCTO_HOST`, `OCTO_PORT`, and `OCTO_DATA_DIR` environment overrides and graceful `SIGINT`/`SIGTERM` shutdown.
+- `octo` binary (`./dist/cli.js`) — starts `createOctoApp()` with CLI flag and environment overrides, friendly startup error formatting, and graceful `SIGINT`/`SIGTERM` shutdown.
+
+### CLI usage
+
+```sh
+octo [options]
+octo doctor [--data-dir <path>]
+```
+
+Options (CLI flags override environment variables and `config.json`):
+
+| Flag                | Environment variable | Description                                             |
+| ------------------- | -------------------- | ------------------------------------------------------- |
+| `--host <host>`     | `OCTO_HOST`          | Loopback host to bind (`127.0.0.1`, `localhost`, `::1`) |
+| `--port <port>`     | `OCTO_PORT`          | Port to listen on (`0`–`65535`)                         |
+| `--data-dir <path>` | `OCTO_DATA_DIR`      | Data directory containing `config.json`                 |
+| `-h`, `--help`      | —                    | Show CLI usage                                          |
+| `-v`, `--version`   | —                    | Print `@warmsea/octo` version                           |
+
+### `octo doctor`
+
+Runs read-only diagnostics without modifying user state or making network/paid calls:
+
+- Node and Bun runtime versions
+- `<dataDir>/config.json` existence, JSON syntax, and schema validity
+- Enabled/disabled default plugins
+- Local agent provider readiness (Copilot CLI executable discovery on `PATH` and local Pi config/credential availability)
+
+Exits `0` when all checks pass (including warnings) and `1` when a blocking error such as invalid `config.json` is detected.
+
+## Local development
+
+From `packages/octo` (prefix with `npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 --` if pinned Node/Bun are not on `PATH`):
+
+```sh
+bun run dev
+bun run dev -- --port 4000 --data-dir ./.local-octo
+bun run dev -- doctor
+```
+
+`bun run dev` rebuilds workspace dependencies and `@warmsea/octo`, then launches `./dist/cli.js` with any forwarded CLI flags or subcommands.
 
 ## Configuration (`<dataDir>/config.json`)
 

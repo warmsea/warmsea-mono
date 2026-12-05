@@ -17,6 +17,7 @@
     }
   },
   "scripts": {
+    "dev": "node scripts/dev.mjs",
     "build": "node scripts/check-workspace.mjs build",
     "build:self": "node scripts/check-workspace.mjs build-self",
     "build:implementation": "tsc -p tsconfig.build.json",
