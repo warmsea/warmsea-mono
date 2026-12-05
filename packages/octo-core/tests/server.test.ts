@@ -639,4 +639,168 @@ describe('@warmsea/octo-core', () => {
     const missingRes = await fetch(`${disabledCore.url}/`);
     expect(missingRes.status).toBe(404);
   });
+
+  it('returns 500 internal_error when a route handler throws TypeError and 400 bad_request for malformed URLs', async () => {
+    const buggyPlugin = definePlugin({
+      id: 'buggy',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/buggy',
+          routes: [
+            {
+              method: 'GET',
+              pattern: '/type-error',
+              handle() {
+                throw new TypeError(
+                  "Cannot read properties of undefined (reading 'foo')",
+                );
+              },
+            },
+            {
+              method: 'GET',
+              pattern: '/items/:id',
+              handle(req) {
+                return { status: 200, body: { id: req.params.id } };
+              },
+            },
+          ],
+        });
+      },
+    });
+    const core = await startCore({ plugins: [buggyPlugin] });
+
+    const handlerTypeError = await fetch(`${core.url}/api/buggy/type-error`);
+    expect(handlerTypeError.status).toBe(500);
+    expect(await handlerTypeError.json()).toEqual({
+      error: 'internal_error',
+      message: 'Internal server error.',
+    });
+
+    const malformedUrl = await rawHttpRequest({
+      port: core.port,
+      path: '//[::1/api/health',
+      headers: { host: `127.0.0.1:${core.port}` },
+    });
+    expect(malformedUrl.statusCode).toBe(400);
+    expect(JSON.parse(malformedUrl.body)).toEqual({
+      error: 'bad_request',
+      message: 'Malformed request URL.',
+    });
+
+    const malformedParam = await rawHttpRequest({
+      port: core.port,
+      path: '/api/buggy/items/%E0%A4%A',
+      headers: { host: `127.0.0.1:${core.port}` },
+    });
+    expect(malformedParam.statusCode).toBe(400);
+    expect(JSON.parse(malformedParam.body)).toEqual({
+      error: 'bad_request',
+      message: 'Malformed request URL.',
+    });
+
+    const malformedBundleId = await rawHttpRequest({
+      port: core.port,
+      path: '/api/plugins/%E0%A4%A/web.js',
+      headers: { host: `127.0.0.1:${core.port}` },
+    });
+    expect(malformedBundleId.statusCode).toBe(400);
+    expect(JSON.parse(malformedBundleId.body)).toEqual({
+      error: 'bad_request',
+      message: 'Malformed request URL.',
+    });
+  });
+
+  it('sets baseline security headers and appropriate cache-control headers across API and static responses', async () => {
+    const tempDir = await makeTempDir();
+    const staticDir = join(tempDir, 'static');
+    await mkdir(join(staticDir, 'assets', 'shared'), { recursive: true });
+    await writeFile(join(staticDir, 'index.html'), '<html>App</html>');
+    await writeFile(
+      join(staticDir, 'assets', 'app-1234abcd.js'),
+      'export const v = 1;\n',
+    );
+    await writeFile(
+      join(staticDir, 'assets', 'shared', 'vue.js'),
+      'export const vue = true;\n',
+    );
+    await writeFile(join(staticDir, 'favicon.ico'), 'ico');
+
+    const rawPlugin = definePlugin({
+      id: 'raw-hdr',
+      contributesTo: [httpRouteSlot],
+      activate(ctx) {
+        ctx.inject(httpRouteSlot, {
+          basePath: '/api/raw-hdr',
+          routes: [
+            {
+              method: 'GET',
+              pattern: '/text',
+              handle: () => ({
+                kind: 'raw',
+                status: 200,
+                contentType: 'text/plain; charset=utf-8',
+                body: 'ok',
+              }),
+            },
+          ],
+        });
+      },
+    });
+
+    const core = await startCore({
+      dataDir: join(tempDir, 'data'),
+      webDir: staticDir,
+      plugins: [rawPlugin],
+    });
+
+    const healthRes = await fetch(`${core.url}/api/health`);
+    expect(healthRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(healthRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(healthRes.headers.get('cache-control')).toBe('no-store');
+
+    const rawRes = await fetch(`${core.url}/api/raw-hdr/text`);
+    expect(rawRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(rawRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(rawRes.headers.get('cache-control')).toBe('no-store');
+
+    const indexRes = await fetch(`${core.url}/`);
+    expect(indexRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(indexRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(indexRes.headers.get('cache-control')).toBe('no-cache');
+
+    const spaRes = await fetch(`${core.url}/nested/route`);
+    expect(spaRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(spaRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(spaRes.headers.get('cache-control')).toBe('no-cache');
+
+    const hashedAssetRes = await fetch(`${core.url}/assets/app-1234abcd.js`);
+    expect(hashedAssetRes.headers.get('x-content-type-options')).toBe(
+      'nosniff',
+    );
+    expect(hashedAssetRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(hashedAssetRes.headers.get('cache-control')).toBe(
+      'public, max-age=31536000, immutable',
+    );
+
+    const sharedShimRes = await fetch(`${core.url}/assets/shared/vue.js`);
+    expect(sharedShimRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(sharedShimRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(sharedShimRes.headers.get('cache-control')).toBe('no-cache');
+
+    const faviconRes = await fetch(`${core.url}/favicon.ico`);
+    expect(faviconRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(faviconRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(faviconRes.headers.get('cache-control')).toBe('no-cache');
+
+    const sseController = new AbortController();
+    const sseRes = await fetch(`${core.url}/api/plugins/events`, {
+      signal: sseController.signal,
+    });
+    expect(sseRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(sseRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(sseRes.headers.get('cache-control')).toBe('no-cache, no-transform');
+    sseController.abort();
+    await sseRes.body?.cancel().catch(() => {});
+  });
 });

@@ -76,6 +76,22 @@ const MIME_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const BASELINE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+};
+
+function getStaticCacheControl(root: string, target: string): string {
+  if (extname(target).toLowerCase() === '.html') {
+    return 'no-cache';
+  }
+  const relPath = relative(root, target).replace(/\\/g, '/');
+  if (relPath.startsWith('assets/') && !relPath.startsWith('assets/shared/')) {
+    return 'public, max-age=31536000, immutable';
+  }
+  return 'no-cache';
+}
+
 export interface CorePluginLifecycleEvent {
   readonly type: 'plugin.loaded' | 'plugin.unloaded';
   readonly pluginId: string;
@@ -119,6 +135,7 @@ function sendJson(
   method = 'GET',
 ): void {
   const outHeaders: Record<string, string> = {
+    ...BASELINE_SECURITY_HEADERS,
     'cache-control': 'no-store',
     ...(headers ?? {}),
   };
@@ -140,6 +157,8 @@ async function sendRaw(
   method: string,
 ): Promise<void> {
   const outHeaders: Record<string, string> = {
+    ...BASELINE_SECURITY_HEADERS,
+    'cache-control': 'no-store',
     'content-type': result.contentType,
     ...(result.headers ?? {}),
   };
@@ -323,8 +342,10 @@ async function serveStaticFromMount(
   const mime =
     MIME_TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream';
   res.writeHead(200, {
+    ...BASELINE_SECURITY_HEADERS,
     'content-type': mime,
     'content-length': String(data.length),
+    'cache-control': getStaticCacheControl(root, target),
   });
   res.end(method === 'HEAD' ? undefined : data);
   return true;
@@ -696,6 +717,7 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
           const data = await readFile(resolvedPath);
           if (res.writableEnded || res.destroyed) return;
           res.writeHead(200, {
+            ...BASELINE_SECURITY_HEADERS,
             'content-type':
               asset === 'js'
                 ? 'text/javascript; charset=utf-8'
@@ -732,7 +754,17 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
           const urlHost = host === '::1' ? '[::1]' : host;
           const rawUrl = req.url ?? '/';
           const rawPath = rawUrl.split('?', 1)[0] ?? '/';
-          const url = new URL(rawUrl, `http://${urlHost}`);
+          let url: URL;
+          try {
+            url = new URL(rawUrl, `http://${urlHost}`);
+          } catch (error) {
+            throw new HostHttpError(
+              400,
+              'bad_request',
+              'Malformed request URL.',
+              { cause: error },
+            );
+          }
           const pathname = url.pathname;
 
           if (pathname.startsWith('/api/') || rawPath.startsWith('/api/')) {
@@ -795,6 +827,7 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
 
             if (rawMethod === 'GET' && pathname === '/api/plugins/events') {
               res.writeHead(200, {
+                ...BASELINE_SECURITY_HEADERS,
                 'content-type': 'text/event-stream; charset=utf-8',
                 'cache-control': 'no-cache, no-transform',
                 connection: 'keep-alive',
@@ -833,7 +866,17 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
               const webBundleMatch =
                 /^\/api\/plugins\/([^/]+)\/web\.(js|css)$/.exec(pathname);
               if (webBundleMatch) {
-                const pluginId = decodeURIComponent(webBundleMatch[1]!);
+                let pluginId: string;
+                try {
+                  pluginId = decodeURIComponent(webBundleMatch[1]!);
+                } catch (error) {
+                  throw new HostHttpError(
+                    400,
+                    'bad_request',
+                    'Malformed request URL.',
+                    { cause: error },
+                  );
+                }
                 const asset = webBundleMatch[2] as 'js' | 'css';
                 await handleWebBundleRequest(pluginId, asset, rawMethod, res);
                 return;
@@ -849,11 +892,20 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
             }
 
             const method = rawMethod as HttpMethod;
-            const matched = matchCompiledRoute(
-              compiledRoutes,
-              method,
-              pathname,
-            );
+            let matched: ReturnType<typeof matchCompiledRoute>;
+            try {
+              matched = matchCompiledRoute(compiledRoutes, method, pathname);
+            } catch (error) {
+              if (error instanceof URIError) {
+                throw new HostHttpError(
+                  400,
+                  'bad_request',
+                  'Malformed request URL.',
+                  { cause: error },
+                );
+              }
+              throw error;
+            }
             if (!matched) {
               sendJson(
                 res,
@@ -923,6 +975,7 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
 
             if (result.kind === 'sse') {
               res.writeHead(200, {
+                ...BASELINE_SECURITY_HEADERS,
                 'content-type': 'text/event-stream; charset=utf-8',
                 'cache-control': 'no-cache, no-transform',
                 connection: 'keep-alive',
@@ -1032,13 +1085,6 @@ export const minimumServerPlugin: ReefPlugin<MinimumServerConfig> =
             sendJson(res, error.statusCode, {
               error: error.code,
               message: error.message,
-            });
-            return;
-          }
-          if (error instanceof URIError || error instanceof TypeError) {
-            sendJson(res, 400, {
-              error: 'bad_request',
-              message: 'Malformed request URL.',
             });
             return;
           }

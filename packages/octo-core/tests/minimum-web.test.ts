@@ -493,4 +493,181 @@ describe('minimumWebPlugin', () => {
       mountEl.querySelector('[data-testid="octo-empty-state"]'),
     ).not.toBeNull();
   });
+
+  it('isolates per-plugin load failures during initial bootstrap so remaining plugins still load', async () => {
+    class FakeEventSource {
+      constructor(public url: string) {}
+      addEventListener() {}
+      close() {}
+    }
+
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          revision: 1,
+          plugins: [
+            {
+              id: 'broken',
+              status: 'active',
+              web: { jsUrl: '/api/plugins/broken/web.js', revision: 1 },
+            },
+            {
+              id: 'healthy',
+              status: 'active',
+              web: { jsUrl: '/api/plugins/healthy/web.js', revision: 1 },
+            },
+          ],
+        }),
+      })),
+    );
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const healthyPlugin = definePlugin({
+      id: 'healthy',
+      contributesTo: [appBarSlot, viewSlot],
+      activate(ctx) {
+        ctx.inject(appBarSlot, {
+          id: 'healthy',
+          label: 'Healthy',
+          viewId: 'healthy',
+        });
+        ctx.inject(viewSlot, {
+          id: 'healthy',
+          title: 'Healthy',
+          component: defineComponent({
+            setup: () => () =>
+              h('div', { 'data-testid': 'healthy-view' }, 'Healthy View'),
+          }),
+        });
+      },
+    });
+
+    const runtime = await bootstrapOctoWeb({
+      mountTarget: mountEl,
+      apiBaseUrl: 'http://127.0.0.1:3789',
+      importModule: async (url) => {
+        if (url.includes('/broken/')) {
+          throw new Error('broken plugin bundle failed');
+        }
+        return { default: healthyPlugin };
+      },
+    });
+    cleanups.push(async () => {
+      await runtime.dispose();
+    });
+
+    await flushUi();
+
+    expect(runtime.reef.has('broken')).toBe(false);
+    expect(runtime.reef.has('healthy')).toBe(true);
+    expect(
+      mountEl.querySelector('[data-testid="healthy-view"]'),
+    ).not.toBeNull();
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('re-syncs GET /api/plugins on EventSource reconnect without duplicating initial fetch', async () => {
+    const sseListeners = new Map<string, ((ev: Event) => void)[]>();
+    class FakeEventSource {
+      constructor(public url: string) {}
+      addEventListener(type: string, listener: (ev: Event) => void) {
+        const list = sseListeners.get(type) ?? [];
+        list.push(listener);
+        sseListeners.set(type, list);
+      }
+      close() {}
+    }
+
+    const emitSse = (type: string) => {
+      for (const listener of sseListeners.get(type) ?? []) {
+        listener(new Event(type));
+      }
+    };
+
+    const makeSimplePlugin = (id: string, label: string) =>
+      definePlugin({
+        id,
+        contributesTo: [appBarSlot, viewSlot],
+        activate(ctx) {
+          ctx.inject(appBarSlot, { id, label, viewId: id });
+          ctx.inject(viewSlot, {
+            id,
+            title: label,
+            component: defineComponent({
+              setup: () => () =>
+                h('div', { 'data-testid': `${id}-view` }, label),
+            }),
+          });
+        },
+      });
+
+    let serverPlugins = [
+      {
+        id: 'alpha',
+        status: 'active',
+        web: { jsUrl: '/api/plugins/alpha/web.js', revision: 1 },
+      },
+    ];
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ revision: 1, plugins: serverPlugins }),
+    }));
+
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const alphaPlugin = makeSimplePlugin('alpha', 'Alpha');
+    const betaPlugin = makeSimplePlugin('beta', 'Beta');
+
+    const runtime = await bootstrapOctoWeb({
+      mountTarget: mountEl,
+      apiBaseUrl: 'http://127.0.0.1:3789',
+      importModule: async (url) => {
+        if (url.includes('/alpha/')) return { default: alphaPlugin };
+        if (url.includes('/beta/')) return { default: betaPlugin };
+        throw new Error(`Unexpected module URL: ${url}`);
+      },
+    });
+    cleanups.push(async () => {
+      await runtime.dispose();
+    });
+
+    await flushUi();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(runtime.reef.has('alpha')).toBe(true);
+
+    // Initial EventSource open must not duplicate the bootstrap fetch
+    emitSse('open');
+    await flushUi();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Simulate server changes during disconnect: alpha unloaded, beta loaded
+    serverPlugins = [
+      {
+        id: 'beta',
+        status: 'active',
+        web: { jsUrl: '/api/plugins/beta/web.js', revision: 2 },
+      },
+    ];
+
+    // Connection drops, then reconnects
+    emitSse('error');
+    emitSse('open');
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(runtime.reef.has('alpha')).toBe(false);
+      expect(runtime.reef.has('beta')).toBe(true);
+    });
+    await flushUi();
+    expect(mountEl.querySelector('[data-testid="alpha-view"]')).toBeNull();
+    expect(mountEl.querySelector('[data-testid="beta-view"]')).not.toBeNull();
+  });
 });
