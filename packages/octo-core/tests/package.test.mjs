@@ -134,7 +134,7 @@ assert.equal(typeof serverMod.InvalidJsonError, 'function');
 
 const rootMod = await import('@warmsea/octo-core');
 assert.equal(typeof rootMod.createOctoCore, 'function');
-assert.equal(typeof rootMod.minimumServerPlugin, 'object');
+assert.equal(typeof rootMod.serverPlugin, 'object');
 assert.equal(typeof rootMod.defaultDataDir, 'function');
 assert.equal(typeof rootMod.loadCoreConfig, 'function');
 assert.equal(typeof rootMod.CoreConfigSchema.parse, 'function');

@@ -12,10 +12,10 @@ import {
 } from '@warmsea/reef';
 import { defaultDataDir, loadCoreConfig } from './config.js';
 import {
-  minimumServerPlugin,
+  serverPlugin,
   type CorePluginLifecycleEvent,
   type CoreRuntimeBridge,
-} from './minimum-server.js';
+} from './server-plugin.js';
 import { serverInfoService, type RouteValidationError } from './server.js';
 
 export interface OctoCoreOptions {
@@ -118,9 +118,9 @@ export async function createOctoCore(
       : (options.webDir ?? resolveDefaultWebDir());
 
   try {
-    await reef.load(minimumServerPlugin, {
+    await reef.load(serverPlugin, {
       protected: true,
-      dataDir: pluginDataDir(minimumServerPlugin.id),
+      dataDir: pluginDataDir(serverPlugin.id),
       config: {
         host,
         port,
@@ -161,7 +161,7 @@ export async function createOctoCore(
   const serverInfo = reef.service(serverInfoService);
   if (!serverInfo) {
     await reef.dispose();
-    throw new Error('minimumServerPlugin did not provide serverInfoService.');
+    throw new Error('serverPlugin did not provide serverInfoService.');
   }
 
   return {

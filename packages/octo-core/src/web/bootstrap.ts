@@ -1,5 +1,5 @@
 import { createReef, type Reef, type ReefPluginLike } from '@warmsea/reef';
-import { minimumWebPlugin } from './minimum-web.js';
+import { webPlugin } from './web-plugin.js';
 
 interface RemotePluginWebBundle {
   readonly jsUrl: string;
@@ -95,7 +95,7 @@ export async function bootstrapOctoWeb(
       import(/* @vite-ignore */ url) as Promise<{ default?: unknown }>);
 
   const browserReef = createReef();
-  await browserReef.load(minimumWebPlugin, {
+  await browserReef.load(webPlugin, {
     protected: true,
     config: {
       mountTarget: options.mountTarget,

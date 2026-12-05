@@ -13,7 +13,7 @@ import {
   webShellService,
   type OctoWebPluginProps,
 } from '@warmsea/octo-core/web';
-import { minimumWebPlugin } from '../src/web/minimum-web.js';
+import { webPlugin } from '../src/web/web-plugin.js';
 import { bootstrapOctoWeb } from '../src/web/bootstrap.js';
 
 let mountEl: HTMLDivElement;
@@ -46,7 +46,7 @@ afterEach(async () => {
 
 async function createShellReef(): Promise<Reef> {
   const reef = createReef();
-  await reef.load(minimumWebPlugin, {
+  await reef.load(webPlugin, {
     protected: true,
     config: { mountTarget: mountEl, apiBaseUrl: 'http://127.0.0.1:3789' },
   });
@@ -57,7 +57,7 @@ async function createShellReef(): Promise<Reef> {
   return reef;
 }
 
-describe('minimumWebPlugin', () => {
+describe('webPlugin', () => {
   it('renders clean empty state when zero views are injected', async () => {
     await createShellReef();
 
@@ -362,7 +362,7 @@ describe('minimumWebPlugin', () => {
     expect(window.location.pathname).toBe('/');
   });
 
-  it('bootstrapOctoWeb protects minimumWebPlugin and syncs plugin.loaded / plugin.unloaded SSE', async () => {
+  it('bootstrapOctoWeb protects webPlugin and syncs plugin.loaded / plugin.unloaded SSE', async () => {
     const sseListeners = new Map<string, ((ev: Event) => void)[]>();
     class FakeEventSource {
       closed = false;

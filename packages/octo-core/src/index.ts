@@ -6,9 +6,9 @@ export {
 } from './config.js';
 export { createOctoCore, type OctoCore, type OctoCoreOptions } from './core.js';
 export {
-  minimumServerPlugin,
-  MinimumServerConfigSchema,
+  serverPlugin,
+  ServerConfigSchema,
   type CorePluginLifecycleEvent,
   type CoreRuntimeBridge,
-  type MinimumServerConfig,
-} from './minimum-server.js';
+  type ServerConfig,
+} from './server-plugin.js';

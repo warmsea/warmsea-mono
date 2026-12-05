@@ -1,7 +1,7 @@
 {
   "name": "@warmsea/octo-core",
   "version": "0.1.0",
-  "description": "Node Reef host runtime, protected minimum server plugin, and browser-safe server/web/protocol contracts for Octo.",
+  "description": "Node Reef host runtime, protected server plugin, and browser-safe server/web/protocol contracts for Octo.",
   "type": "module",
   "files": [
     "dist",
