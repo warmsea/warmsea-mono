@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "jsx": "preserve"
+  },
+  "include": [
+    "src",
+    "tests",
+    "e2e",
+    "vite.web.config.ts",
+    "playwright.config.ts"
+  ]
+}

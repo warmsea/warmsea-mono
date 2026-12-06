@@ -1,5 +1,5 @@
 import './style.css';
-import { appBarSlot, viewSlot } from '@warmsea/octo-core/web';
+import { appBarSlot, viewSlot } from '@warmsea/reef-web';
 import { definePlugin, type ReefPlugin } from '@warmsea/reef';
 import ChatIcon from './ChatIcon.vue';
 import ChatView from './ChatView.vue';

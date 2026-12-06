@@ -33,7 +33,7 @@
     "build": "node scripts/check-workspace.mjs build",
     "build:self": "node scripts/check-workspace.mjs build-self",
     "build:implementation": "tsc -p tsconfig.build.json && vite build --config vite.web.config.ts && vue-tsc -p tsconfig.web.json",
-    "build:dependencies": "bun run --filter @warmsea/reef --filter @warmsea/octo-agent-sdk --filter @warmsea/ui-tokens --filter @warmsea/ui-vue --filter @warmsea/ui-ai --filter @warmsea/octo-core build",
+    "build:dependencies": "bun run --filter @warmsea/reef --filter @warmsea/reef-server --filter @warmsea/reef-web --filter @warmsea/octo-agent-sdk --filter @warmsea/ui-tokens --filter @warmsea/ui-vue --filter @warmsea/ui-ai build",
     "typecheck": "node scripts/check-workspace.mjs typecheck",
     "typecheck:prepared": "node scripts/check-workspace.mjs typecheck",
     "typecheck:implementation": "vue-tsc --noEmit -p tsconfig.json",
@@ -57,8 +57,9 @@
   },
   "dependencies": {
     "@warmsea/octo-agent-sdk": "workspace:^",
-    "@warmsea/octo-core": "workspace:^",
     "@warmsea/reef": "workspace:^",
+    "@warmsea/reef-server": "workspace:^",
+    "@warmsea/reef-web": "workspace:^",
     "zod": "4.6.7"
   },
   "devDependencies": {

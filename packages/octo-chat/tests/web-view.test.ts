@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { appBarSlot, viewSlot } from '@warmsea/octo-core/web';
+import { appBarSlot, viewSlot } from '@warmsea/reef-web';
 import { createReef, definePlugin } from '@warmsea/reef';
 import { describe, expect, it, vi } from 'vitest';
 import type {

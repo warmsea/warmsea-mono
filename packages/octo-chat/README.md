@@ -25,7 +25,7 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 
 ## Boundary
 
-Depends on `@warmsea/reef`, `@warmsea/octo-core`, `@warmsea/octo-agent-sdk`, and `zod`. Does not import concrete provider adapters or HTTP server implementations. Keep `@warmsea/octo-chat/protocol` and `@warmsea/octo-chat/web` strictly browser-safe (zero `node:*` imports); `dist/web/index.js` externalizes `vue`, `@warmsea/ui-vue`, `@warmsea/ui-ai`, `@warmsea/reef`, and `@warmsea/octo-core/web` to match `@warmsea/octo-core`'s import map.
+Depends on `@warmsea/reef`, `@warmsea/reef-server`, `@warmsea/reef-web`, `@warmsea/octo-agent-sdk`, and `zod`. Does not import concrete provider adapters or HTTP server implementations. Keep `@warmsea/octo-chat/protocol` and `@warmsea/octo-chat/web` strictly browser-safe (zero `node:*` imports); `dist/web/index.js` externalizes `vue`, `@warmsea/ui-vue`, `@warmsea/ui-ai`, `@warmsea/reef`, and `@warmsea/reef-web` to match `@warmsea/reef-web`'s import map.
 
 ## Commands
 

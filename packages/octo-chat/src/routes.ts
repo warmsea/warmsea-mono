@@ -13,7 +13,7 @@ import {
   type HttpSseResponse,
   type HttpSseWriter,
   type PluginRoute,
-} from '@warmsea/octo-core/server';
+} from '@warmsea/reef-server';
 import type { PluginLogger } from '@warmsea/reef';
 import {
   createConversationRequestDtoSchema,
