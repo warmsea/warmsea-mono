@@ -9,7 +9,7 @@ const SHARED_EXTERNALS = [
   '@warmsea/ui-vue',
   '@warmsea/ui-ai',
   '@warmsea/reef',
-  '@warmsea/octo-core/web',
+  '@warmsea/reef-web',
 ] as const;
 
 export default defineConfig({

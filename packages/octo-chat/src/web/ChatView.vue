@@ -7,7 +7,7 @@ import {
   onMounted,
   ref,
 } from 'vue';
-import type { WebShellService } from '@warmsea/octo-core/web';
+import type { WebShellService } from '@warmsea/reef-web';
 import {
   AgentTurn,
   ApprovalCard,

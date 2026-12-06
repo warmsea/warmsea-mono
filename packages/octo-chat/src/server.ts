@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { agentRegistryService } from '@warmsea/octo-agent-sdk/plugin';
-import { httpRouteSlot, webBundleSlot } from '@warmsea/octo-core/server';
+import { httpRouteSlot, webBundleSlot } from '@warmsea/reef-server';
 import { definePlugin, type ReefPlugin } from '@warmsea/reef';
 import { z } from 'zod';
 import { createChatRoutes } from './routes.js';

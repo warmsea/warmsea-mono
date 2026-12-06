@@ -13,7 +13,8 @@ import {
   agentAdapterPlugin,
   agentProviderSlot,
 } from '@warmsea/octo-agent-sdk/plugin';
-import { createOctoCore } from '@warmsea/octo-core';
+import { createReefServer } from '@warmsea/reef-server';
+import { resolveWebDistDir } from '@warmsea/reef-web/host';
 import { definePlugin } from '@warmsea/reef';
 import { chatServerPlugin } from '../dist/server.js';
 
@@ -125,13 +126,14 @@ function makeMockProviderPlugin() {
   });
 }
 
-test('boots real OctoCore + chatServerPlugin with zero-provider UX, mock streaming, and live unload', async ({
+test('boots real ReefServer + chatServerPlugin with zero-provider UX, mock streaming, and live unload', async ({
   page,
 }) => {
   const dataDir = mkdtempSync(join(tmpdir(), 'octo-chat-e2e-'));
-  const core = await createOctoCore({
+  const core = await createReefServer({
     port: 0,
     dataDir,
+    webDir: resolveWebDistDir(),
     plugins: [agentAdapterPlugin, chatServerPlugin],
   });
 
@@ -143,7 +145,7 @@ test('boots real OctoCore + chatServerPlugin with zero-provider UX, mock streami
     await page.goto(core.url);
     await expect(page.getByTestId('octo-chat-icon')).toBeVisible();
     await expect(page.getByTestId('octo-chat-view')).toBeVisible();
-    await expect(page.locator('link[data-octo-plugin="chat"]')).toHaveCount(1);
+    await expect(page.locator('link[data-reef-plugin="chat"]')).toHaveCount(1);
 
     const noProviderNotice = page.getByTestId('octo-chat-no-provider');
     await expect(noProviderNotice).toBeVisible();
@@ -199,13 +201,13 @@ test('boots real OctoCore + chatServerPlugin with zero-provider UX, mock streami
     ).toContainText('Hello from Octo: ping');
     await expect(textarea).toBeDisabled();
 
-    // 4. Live core.unload('chat') removes icon, view, stylesheet, restores shell empty state, returns 404
+    // 4. Live core.unload('chat') removes icon, view, stylesheet, falls back to Settings view, returns 404
     await core.unload('chat');
 
     await expect(page.getByTestId('octo-chat-icon')).toHaveCount(0);
     await expect(page.getByTestId('octo-chat-view')).toHaveCount(0);
-    await expect(page.locator('link[data-octo-plugin="chat"]')).toHaveCount(0);
-    await expect(page.getByTestId('octo-empty-state')).toBeVisible();
+    await expect(page.locator('link[data-reef-plugin="chat"]')).toHaveCount(0);
+    await expect(page.getByTestId('settings-view')).toBeVisible();
 
     const afterUnloadRes = await fetch(`${core.url}/api/chat/providers`);
     expect(afterUnloadRes.status).toBe(404);

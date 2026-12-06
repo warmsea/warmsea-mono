@@ -19,7 +19,7 @@ import type {
   HttpRequest,
   HttpSseEvent,
   HttpSseResponse,
-} from '@warmsea/octo-core/server';
+} from '@warmsea/reef-server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createChatRoutes } from '../src/routes.js';
 

@@ -37,8 +37,9 @@ async function checkPackage() {
 
     for (const pkg of [
       '@warmsea/reef',
+      '@warmsea/reef-server',
+      '@warmsea/reef-web',
       '@warmsea/octo-agent-sdk',
-      '@warmsea/octo-core',
     ]) {
       const pkgRoot = dirname(require.resolve(`${pkg}/package.json`));
       const pkgDest = join(temp, 'node_modules', ...pkg.split('/'));

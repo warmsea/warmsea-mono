@@ -13,13 +13,13 @@ import {
   agentAdapterPlugin,
   agentProviderSlot,
 } from '@warmsea/octo-agent-sdk/plugin';
-import { createOctoCore, type OctoCore } from '@warmsea/octo-core';
+import { createReefServer, type ReefServer } from '@warmsea/reef-server';
 import { definePlugin } from '@warmsea/reef';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatServerConfigSchema, chatServerPlugin } from '../src/server.js';
 
 const tempDirs: string[] = [];
-const cores: OctoCore[] = [];
+const cores: ReefServer[] = [];
 
 const mockCapabilities: ProviderCapabilities = {
   tools: false,
@@ -83,7 +83,7 @@ function makeMockProviderPlugin(
 }
 
 async function apiFetch(
-  core: OctoCore,
+  core: ReefServer,
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
@@ -143,10 +143,10 @@ describe('chatServerConfigSchema', () => {
   });
 });
 
-describe('chatServerPlugin integration with OctoCore', () => {
+describe('chatServerPlugin integration with ReefServer', () => {
   it('handles zero providers cleanly, unlocks immediately on hot-load, and keeps history readable after provider unload', async () => {
     const dataDir = makeTempDir('octo-chat-server-');
-    const core = await createOctoCore({
+    const core = await createReefServer({
       port: 0,
       dataDir,
       plugins: [agentAdapterPlugin, chatServerPlugin],
@@ -287,7 +287,7 @@ describe('chatServerPlugin integration with OctoCore', () => {
 
   it('returns 413 payload_too_large (not 400 invalid_json) for > 1 MiB streaming payloads', async () => {
     const dataDir = makeTempDir('octo-chat-413-');
-    const core = await createOctoCore({
+    const core = await createReefServer({
       port: 0,
       dataDir,
       plugins: [agentAdapterPlugin, makeMockProviderPlugin(), chatServerPlugin],
@@ -364,7 +364,7 @@ describe('chatServerPlugin integration with OctoCore', () => {
       },
     });
 
-    const core = await createOctoCore({
+    const core = await createReefServer({
       port: 0,
       dataDir,
       plugins: [
