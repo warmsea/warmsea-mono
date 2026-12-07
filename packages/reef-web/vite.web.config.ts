@@ -11,7 +11,6 @@ const SHARED_IMPORT_MAP = {
   imports: {
     vue: '/assets/shared/vue.js',
     '@warmsea/ui-vue': '/assets/shared/ui-vue.js',
-    '@warmsea/ui-ai': '/assets/shared/ui-ai.js',
     '@warmsea/reef': '/assets/shared/reef.js',
     '@warmsea/reef-web': '/assets/shared/reef-web.js',
   },
@@ -37,11 +36,6 @@ const SHARED_SHIMS: readonly SharedShimSpec[] = [
     fileName: 'ui-vue.js',
     source: "export * from '@warmsea/ui-vue';\n",
     external: ['vue'],
-  },
-  {
-    fileName: 'ui-ai.js',
-    source: "export * from '@warmsea/ui-ai';\n",
-    external: ['vue', '@warmsea/ui-vue'],
   },
   {
     fileName: 'reef.js',

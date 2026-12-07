@@ -71,7 +71,7 @@ async function checkPackage() {
     await writeFile(
       join(temp, 'surface.mjs'),
       `import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { registerHooks } from 'node:module';
 
@@ -98,6 +98,9 @@ assert.equal(typeof hostMod.webAssetsPlugin, 'object');
 const webDistDir = hostMod.resolveWebDistDir();
 assert.equal(existsSync(join(webDistDir, 'index.html')), true);
 assert.equal(existsSync(join(webDistDir, 'assets', 'shared', 'reef-web.js')), true);
+assert.equal(existsSync(join(webDistDir, 'assets', 'shared', 'ui-ai.js')), false);
+const indexHtml = readFileSync(join(webDistDir, 'index.html'), 'utf8');
+assert.equal(indexHtml.includes('@warmsea/ui-ai'), false);
 
 await assert.rejects(import('@warmsea/reef-web/dist/web/web-plugin.js'), {
   code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',

@@ -22,7 +22,6 @@ export const inspect = createWorkspaceInspector({
     'dist/web/index.html',
     'dist/web/assets/shared/vue.js',
     'dist/web/assets/shared/ui-vue.js',
-    'dist/web/assets/shared/ui-ai.js',
     'dist/web/assets/shared/reef.js',
     'dist/web/assets/shared/reef-web.js',
   ],
