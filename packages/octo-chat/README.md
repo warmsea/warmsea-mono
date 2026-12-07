@@ -31,6 +31,8 @@ Depends on `@warmsea/reef`, `@warmsea/reef-server`, `@warmsea/reef-web`, `@warms
 
 ## Commands
 
+Run from the repository root (use the root [`README.md`](../../README.md#setup) `npm exec` fallback only if pinned Bun/Node are not on `PATH`):
+
 ```bash
-npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 -- bun run --filter @warmsea/octo-chat check:ci
+bun run --filter @warmsea/octo-chat check:ci
 ```

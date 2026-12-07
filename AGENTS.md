@@ -55,8 +55,9 @@ product requirements.
 5. Report unresolved failures and manual checks not performed honestly.
 
 README's [setup](README.md#setup) is authoritative for pinned Node/Bun commands,
-runtime overrides and lockfile updates. Follow its npm exec prefix in workspace
-guides unless pinned Bun is already on PATH. Do not search npm's cache for
+runtime overrides and lockfile updates. When pinned `bun` is already on `PATH`,
+run `bun` commands directly; use the documented `npm exec` prefix only as a
+fallback when the pinned runtime is not on `PATH`. Do not search npm's cache for
 executables, install dependencies merely to explore, or edit lockfiles by hand.
 
 ## Verification

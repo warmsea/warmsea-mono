@@ -10,7 +10,23 @@ and verification requirements.
 Install Node **24.20.0** with npm first. Node and Bun **1.4.3** are pinned in
 `.node-version`, `.bun-version`, and the root manifest.
 
-After cloning, run these commands from the repository root:
+When pinned `bun` (`1.4.3`) is already on `PATH` (for example, installed
+globally via `npm install -g bun@1.4.3`), run `bun` commands directly instead of
+prefixing with `npm exec`. After cloning, run these commands from the repository
+root:
+
+```sh
+bun install --frozen-lockfile
+bun run build
+```
+
+After intentional manifest changes, run `bun install` and include the generated
+`bun.lock`. Do not edit the lockfile by hand.
+
+### Fallback when pinned runtimes are not on `PATH`
+
+If pinned Bun is not on `PATH`, prefix `bun` commands (including commands run
+from a workspace) with `npm exec --yes --package=bun@1.4.3 --`:
 
 ```sh
 npm exec --yes --package=bun@1.4.3 -- bun install --frozen-lockfile
@@ -20,21 +36,14 @@ npm exec --yes --package=bun@1.4.3 -- bun run build
 `npm exec` downloads the pinned Bun into npm's cache as needed and makes it
 available to the command and its child processes. No global Bun installation,
 manual PATH changes, or terminal restart is required. Initial setup needs network
-access to download tools and dependencies.
+access to download tools and dependencies. Do not invoke cached executable paths
+directly.
 
-The commands below and workspace guides use `bun` as shorthand. Unless the pinned
-Bun is already on PATH, prefix each command with
-`npm exec --yes --package=bun@1.4.3 --`, including commands run from a workspace.
-Do not invoke cached executable paths directly.
-
-After intentional manifest changes, run
-`npm exec --yes --package=bun@1.4.3 -- bun install` and include the generated
-`bun.lock`. Do not edit the lockfile by hand.
-
-If the active Node version differs from the pin, use
-`npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 --` for the commands
-below. The runtime shim provides the executable to child processes; do not
-search the cache or persist executable paths.
+If the active Node version differs from the pin and a gate requires the pinned
+Node runtime, add `--package=node@24.20.0` (for example,
+`npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 --`). The runtime
+shim provides the executable to child processes; do not search the cache or
+persist executable paths.
 Guarded gates bind child npm fork-runtime metadata to their validated Node
 executable and prepend that executable's directory only in the child environment.
 Windows CLI shims otherwise can use system Node despite npm's node.cmd prefix.

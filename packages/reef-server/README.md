@@ -24,7 +24,7 @@ See [`examples/basic.ts`](./examples/basic.ts) for a runnable end-to-end example
 
 ## Verification
 
-Run focused checks from `packages/reef-server` (prefix with `npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 --` if pinned Node/Bun are not on `PATH`):
+Run focused checks from `packages/reef-server` (use the root [`README.md`](../../README.md#setup) `npm exec` fallback only if pinned Bun/Node are not on `PATH`):
 
 ```sh
 bun run check:local tests/router.test.ts
@@ -33,5 +33,5 @@ bun run check:local tests/router.test.ts
 Run full package CI acceptance from the repository root:
 
 ```sh
-npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 -- bun run --filter @warmsea/reef-server check:ci
+bun run --filter @warmsea/reef-server check:ci
 ```
