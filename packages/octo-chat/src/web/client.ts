@@ -72,6 +72,10 @@ export class ApiError extends Error {
 
 export interface ChatApiClient {
   listProviders(): Promise<ProviderDescriptorDto[]>;
+  getProviderConfigOptions(
+    providerId: string,
+    options?: { model?: string; signal?: AbortSignal },
+  ): Promise<SessionConfigOptionDto[]>;
   getSettings(): Promise<ChatSettingsDto>;
   updateSettings(patch: UpdateChatSettingsRequestDto): Promise<ChatSettingsDto>;
   listConversations(): Promise<ConversationDto[]>;
@@ -152,6 +156,22 @@ export function createChatApiClient(
         '/api/chat/providers',
       );
       return data.providers;
+    },
+
+    async getProviderConfigOptions(
+      providerId: string,
+      options?: { model?: string; signal?: AbortSignal },
+    ) {
+      const query = options?.model
+        ? `?model=${encodeURIComponent(options.model)}`
+        : '';
+      const data = await requestJson<{
+        configOptions: SessionConfigOptionDto[];
+      }>(
+        `/api/chat/providers/${encodeURIComponent(providerId)}/config-options${query}`,
+        options?.signal ? { signal: options.signal } : undefined,
+      );
+      return data.configOptions;
     },
 
     async getSettings() {

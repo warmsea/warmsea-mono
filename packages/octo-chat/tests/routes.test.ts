@@ -991,4 +991,176 @@ describe('createChatRoutes routes', () => {
       await plugin.stop();
     }
   });
+
+  it('serves GET /providers/:providerId/config-options with model preview and 404/503 errors', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'octo-chat-provider-config-'));
+    tempDirs.push(dir);
+
+    const configurableProvider: AgentProvider = {
+      async describe() {
+        return caps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        let options: SessionConfigOption[] = [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: 'gpt-5',
+            options: [
+              { value: 'gpt-5', label: 'GPT-5' },
+              { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: 'low',
+            options: [{ value: 'low', label: 'Low' }],
+          },
+        ];
+
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: caps,
+          getConfigOptions() {
+            return options.map((o) => ({
+              ...o,
+              options: o.options.map((c) => ({ ...c })),
+            }));
+          },
+          async setConfigOption({ optionId, value }) {
+            if (optionId === 'model' && value === 'claude-sonnet-4') {
+              options = [
+                { ...options[0]!, currentValue: 'claude-sonnet-4' },
+                {
+                  id: 'effort',
+                  category: 'effort',
+                  label: 'Effort',
+                  currentValue: 'medium',
+                  options: [
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'high', label: 'High' },
+                  ],
+                },
+                {
+                  id: 'context_window',
+                  category: 'context_window',
+                  label: 'Context window',
+                  currentValue: '100k',
+                  options: [
+                    { value: '100k', label: '100k' },
+                    { value: '200k', label: '200k' },
+                  ],
+                },
+              ];
+            }
+            return options.map((o) => ({
+              ...o,
+              options: o.options.map((c) => ({ ...c })),
+            }));
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const registry = new AgentProviderRegistry([
+      { id: 'fake', label: 'Fake', provider: configurableProvider },
+      {
+        id: 'offline',
+        label: 'Offline',
+        unavailableReason: 'Missing credentials',
+      },
+    ]);
+
+    const plugin = createChatRoutes({
+      dataDir: dir,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      providers: registry,
+    });
+    await plugin.start();
+    try {
+      const route = plugin.routes.find(
+        (r) =>
+          r.method === 'GET' &&
+          r.pattern === '/providers/:providerId/config-options',
+      );
+      if (!route) throw new Error('Missing config-options route');
+
+      const defaultRes = (await route.handle(
+        makeReq({
+          method: 'GET',
+          path: '/providers/fake/config-options',
+          params: { providerId: 'fake' },
+        }),
+      )) as HttpJsonResponse;
+      expect(defaultRes.status).toBe(200);
+      expect(
+        (
+          defaultRes.body as { configOptions: SessionConfigOption[] }
+        ).configOptions.map((o) => o.category),
+      ).toEqual(['model', 'effort']);
+
+      const modelPreviewRes = (await route.handle(
+        makeReq({
+          method: 'GET',
+          path: '/providers/fake/config-options',
+          params: { providerId: 'fake' },
+          query: { model: 'claude-sonnet-4' },
+        }),
+      )) as HttpJsonResponse;
+      expect(modelPreviewRes.status).toBe(200);
+      expect(
+        (
+          modelPreviewRes.body as { configOptions: SessionConfigOption[] }
+        ).configOptions.map((o) => o.category),
+      ).toEqual(['model', 'effort', 'context_window']);
+
+      const missingRes = (await route.handle(
+        makeReq({
+          method: 'GET',
+          path: '/providers/unknown/config-options',
+          params: { providerId: 'unknown' },
+        }),
+      )) as HttpJsonResponse;
+      expect(missingRes.status).toBe(404);
+      expect((missingRes.body as { error: string }).error).toBe(
+        'provider_not_found',
+      );
+
+      const unavailableRes = (await route.handle(
+        makeReq({
+          method: 'GET',
+          path: '/providers/offline/config-options',
+          params: { providerId: 'offline' },
+        }),
+      )) as HttpJsonResponse;
+      expect(unavailableRes.status).toBe(503);
+      expect((unavailableRes.body as { error: string }).error).toBe(
+        'provider_unavailable',
+      );
+
+      // Empty registry -> 503 no_provider_loaded
+      registry.replaceAll([]);
+      const emptyRes = (await route.handle(
+        makeReq({
+          method: 'GET',
+          path: '/providers/fake/config-options',
+          params: { providerId: 'fake' },
+        }),
+      )) as HttpJsonResponse;
+      expect(emptyRes.status).toBe(503);
+      expect((emptyRes.body as { error: string }).error).toBe(
+        'no_provider_loaded',
+      );
+    } finally {
+      await plugin.stop();
+    }
+  });
 });

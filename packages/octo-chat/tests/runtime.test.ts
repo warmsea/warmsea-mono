@@ -1192,4 +1192,160 @@ describe('ChatRuntime', () => {
       await runtime.stop();
     }
   });
+
+  it('resolves provider config options via live session reuse, short-lived probe, model preview, and reload/unload cache invalidation', async () => {
+    let openCount = 0;
+    let closeCount = 0;
+    let version = 1;
+
+    function makeConfigurableProvider(tag: string): AgentProvider {
+      return {
+        async describe() {
+          return baseCaps;
+        },
+        async open(req: OpenSessionRequest): Promise<AgentSession> {
+          openCount++;
+          let options: SessionConfigOption[] = [
+            {
+              id: 'model',
+              category: 'model',
+              label: 'Model',
+              currentValue: `gpt-5-${tag}`,
+              options: [
+                { value: `gpt-5-${tag}`, label: `GPT-5 ${tag}` },
+                { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+              ],
+            },
+            {
+              id: 'effort',
+              category: 'effort',
+              label: 'Effort',
+              currentValue: 'low',
+              options: [{ value: 'low', label: 'Low' }],
+            },
+          ];
+
+          return {
+            binding: { branch: req.branch, tip: null, resumeToken: 'tok-p' },
+            capabilities: baseCaps,
+            getConfigOptions() {
+              return options.map((o) => ({
+                ...o,
+                options: o.options.map((c) => ({ ...c })),
+              }));
+            },
+            async setConfigOption({ optionId, value }) {
+              if (optionId === 'model' && value === 'claude-sonnet-4') {
+                options = [
+                  { ...options[0]!, currentValue: 'claude-sonnet-4' },
+                  {
+                    id: 'effort',
+                    category: 'effort',
+                    label: 'Effort',
+                    currentValue: 'medium',
+                    options: [
+                      { value: 'medium', label: 'Medium' },
+                      { value: 'high', label: 'High' },
+                    ],
+                  },
+                  {
+                    id: 'context_window',
+                    category: 'context_window',
+                    label: 'Context window',
+                    currentValue: '100k',
+                    options: [
+                      { value: '100k', label: '100k' },
+                      { value: '200k', label: '200k' },
+                    ],
+                  },
+                ];
+              }
+              return options.map((o) => ({
+                ...o,
+                options: o.options.map((c) => ({ ...c })),
+              }));
+            },
+            async *prompt(): AsyncIterable<TurnEvent> {
+              yield { type: 'completed', resumeToken: 'tok-p' };
+            },
+            async cancel() {},
+            async close() {
+              closeCount++;
+            },
+          };
+        },
+      };
+    }
+
+    const { runtime, registry } = createTestEnv(
+      { fake: makeConfigurableProvider(`v${version}`) },
+      { providerConfigCacheTtlMs: 60_000 },
+    );
+    try {
+      // 1. Probes a short-lived session and closes it cleanly
+      const initial = await runtime.getProviderConfigOptions('fake');
+      expect(openCount).toBe(1);
+      expect(closeCount).toBe(1);
+      expect(initial.map((o) => o.category)).toEqual(['model', 'effort']);
+      expect(initial[0]!.currentValue).toBe('gpt-5-v1');
+
+      // 2. Cached within TTL -> does not open another probe
+      const cached = await runtime.getProviderConfigOptions('fake');
+      expect(openCount).toBe(1);
+      expect(cached).toEqual(initial);
+
+      // 3. Querying with model='claude-sonnet-4' probes, applies model, returns dependent options, and closes probe
+      const preview = await runtime.getProviderConfigOptions('fake', {
+        model: 'claude-sonnet-4',
+      });
+      expect(openCount).toBe(2);
+      expect(closeCount).toBe(2);
+      expect(preview.map((o) => o.category)).toEqual([
+        'model',
+        'effort',
+        'context_window',
+      ]);
+      expect(preview[1]!.options.map((c) => c.value)).toEqual([
+        'medium',
+        'high',
+      ]);
+
+      // 4. Reloading provider (new AgentProvider instance) invalidates cache
+      version = 2;
+      registry.register({
+        id: 'fake',
+        label: 'fake',
+        provider: makeConfigurableProvider(`v${version}`),
+      });
+      const afterReload = await runtime.getProviderConfigOptions('fake');
+      expect(openCount).toBe(3);
+      expect(closeCount).toBe(3);
+      expect(afterReload[0]!.currentValue).toBe('gpt-5-v2');
+
+      // 5. Reuses an existing live session for the current provider without opening a probe
+      const conv = runtime.createConversation({ providerId: 'fake' });
+      await runtime.ensureConversationSession(conv.id);
+      expect(openCount).toBe(4);
+      // Force reload of cache by querying with a fresh runtime? Instead switch model on live session and query that model:
+      await runtime.setSessionConfigOption(conv.id, {
+        optionId: 'model',
+        value: 'claude-sonnet-4',
+      });
+      const fromLive = await runtime.getProviderConfigOptions('fake', {
+        model: 'claude-sonnet-4',
+      });
+      expect(openCount).toBe(4);
+      expect(fromLive.map((o) => o.category)).toEqual([
+        'model',
+        'effort',
+        'context_window',
+      ]);
+
+      // 6. Unloading provider invalidates cache and throws
+      registry.unregister('fake');
+      await expect(runtime.getProviderConfigOptions('fake')).rejects.toThrow();
+    } finally {
+      await runtime.stop();
+    }
+  });
 });

@@ -230,6 +230,16 @@
   color: var(--wui-color-text-muted);
 }
 
+.octo-chat-settings-help-error {
+  color: var(--wui-color-error);
+}
+
+.octo-chat-settings-picker-row {
+  display: flex;
+  align-items: center;
+  gap: var(--wui-space-2);
+}
+
 .octo-chat-settings-actions {
   display: flex;
   align-items: center;

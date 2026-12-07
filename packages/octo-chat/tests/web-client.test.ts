@@ -307,4 +307,71 @@ describe('ChatApiClient', () => {
       code: 'invalid_request',
     });
   });
+
+  it('fetches provider config options with optional model preview and parses errors', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/chat/providers/copilot/config-options')) {
+        return new Response(
+          JSON.stringify({ configOptions: SAMPLE_CONFIG_OPTIONS }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (
+        url.endsWith(
+          '/api/chat/providers/copilot/config-options?model=claude-sonnet-4',
+        )
+      ) {
+        return new Response(
+          JSON.stringify({
+            configOptions: [
+              ...SAMPLE_CONFIG_OPTIONS,
+              {
+                id: 'effort',
+                category: 'effort',
+                label: 'Effort',
+                currentValue: 'high',
+                options: [
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'high', label: 'High' },
+                ],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/chat/providers/missing/config-options')) {
+        return new Response(
+          JSON.stringify({
+            error: 'provider_not_found',
+            message: 'Agent provider "missing" was not found.',
+          }),
+          { status: 404, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const client = createChatApiClient({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    const baseOptions = await client.getProviderConfigOptions('copilot');
+    expect(baseOptions).toEqual(SAMPLE_CONFIG_OPTIONS);
+
+    const modelOptions = await client.getProviderConfigOptions('copilot', {
+      model: 'claude-sonnet-4',
+    });
+    expect(modelOptions).toHaveLength(2);
+    expect(modelOptions[1]!.category).toBe('effort');
+
+    await expect(
+      client.getProviderConfigOptions('missing'),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 404,
+      code: 'provider_not_found',
+    });
+  });
 });

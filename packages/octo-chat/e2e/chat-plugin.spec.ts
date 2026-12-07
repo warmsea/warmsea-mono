@@ -383,11 +383,36 @@ test('Settings -> Chat saves defaults and applies them to new conversations', as
       'absolute path',
     );
 
-    // Save valid defaults
+    // ModelPicker starts disabled with hint when provider is Auto
+    const modelPickerTrigger = page
+      .getByTestId('chat-settings-model-picker')
+      .getByRole('button', { name: /Default model and session options/ });
+    await expect(modelPickerTrigger).toBeDisabled();
+    await expect(page.getByTestId('chat-settings-model-hint')).toContainText(
+      'Select a default provider',
+    );
+
+    // Save valid defaults via provider -> ModelPicker flow
     await page.getByTestId('chat-settings-provider').selectOption('beta');
-    await page.getByTestId('chat-settings-model').fill('claude-sonnet-4');
-    await page.getByTestId('chat-settings-effort').fill('high');
-    await page.getByTestId('chat-settings-context-window').fill('200k');
+    await expect(modelPickerTrigger).toBeEnabled();
+
+    // Select model = Claude Sonnet 4 (unlocks effort [Medium, High] and context_window [100k, 200k])
+    await modelPickerTrigger.click();
+    await page.getByRole('menuitem', { name: /Model/ }).hover();
+    await page.getByRole('menuitemradio', { name: 'Claude Sonnet 4' }).click();
+    await expect(modelPickerTrigger).toContainText('Claude Sonnet 4');
+
+    // Select effort = High
+    await modelPickerTrigger.click();
+    await page.getByRole('menuitem', { name: /Effort/ }).hover();
+    await page.getByRole('menuitemradio', { name: 'High' }).click();
+    await expect(modelPickerTrigger).toContainText('Claude Sonnet 4 · High');
+
+    // Select context window = 200k
+    await modelPickerTrigger.click();
+    await page.getByRole('menuitem', { name: /Context window/ }).hover();
+    await page.getByRole('menuitemradio', { name: '200k' }).click();
+
     await page.getByTestId('chat-settings-cwd').fill('/workspace/demo');
     await page.getByTestId('chat-settings-save').click();
     await expect(page.getByTestId('chat-settings-status')).toContainText(

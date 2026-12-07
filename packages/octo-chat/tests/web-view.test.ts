@@ -8,6 +8,7 @@ import {
   type WebShellService,
 } from '@warmsea/reef-web';
 import { createReef, definePlugin } from '@warmsea/reef';
+import { ModelPicker } from '@warmsea/ui-ai';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   ChatSettingsDto,
@@ -71,6 +72,10 @@ function makeStubShell(): WebShellService {
 
 function makeStubClient(options?: {
   providers?: ProviderDescriptorDto[];
+  providerConfigOptions?: (
+    providerId: string,
+    opts?: { model?: string; signal?: AbortSignal },
+  ) => Promise<SessionConfigOptionDto[]> | SessionConfigOptionDto[];
   settings?: ChatSettingsDto;
   conversations?: ConversationDto[];
   messagesByConversation?: Record<string, MessageDto[]>;
@@ -117,6 +122,17 @@ function makeStubClient(options?: {
 
   const client: ChatApiClient = {
     listProviders: vi.fn(async () => currentProviders),
+    getProviderConfigOptions: vi.fn(
+      async (
+        providerId: string,
+        opts?: { model?: string; signal?: AbortSignal },
+      ) => {
+        if (options?.providerConfigOptions) {
+          return await options.providerConfigOptions(providerId, opts);
+        }
+        return initialConfig;
+      },
+    ),
     getSettings: vi.fn(async () => ({ ...currentSettings })),
     updateSettings: vi.fn(async (patch: UpdateChatSettingsRequestDto) => {
       const next: ChatSettingsDto = { ...currentSettings };
@@ -950,9 +966,82 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     await reef.dispose();
   });
 
-  it('loads, validates, saves, and resets defaults in ChatSettingsSection', async () => {
+  it('loads, validates, saves, and resets defaults in ChatSettingsSection with provider-backed ModelPicker', async () => {
+    const providerConfigByProvider: Record<
+      string,
+      (model?: string) => SessionConfigOptionDto[]
+    > = {
+      copilot: () => [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'gpt-5',
+          options: [
+            { value: 'gpt-5', label: 'GPT-5' },
+            { value: 'o3', label: 'o3' },
+          ],
+        },
+      ],
+      pi: (model?: string) =>
+        model === 'claude-sonnet-4'
+          ? [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: 'claude-sonnet-4',
+                options: [
+                  { value: 'claude-haiku', label: 'Claude Haiku' },
+                  { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+                ],
+              },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: 'Effort',
+                currentValue: 'medium',
+                options: [
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'high', label: 'High' },
+                ],
+              },
+              {
+                id: 'context_window',
+                category: 'context_window',
+                label: 'Context window',
+                currentValue: '100k',
+                options: [
+                  { value: '100k', label: '100k' },
+                  { value: '200k', label: '200k' },
+                ],
+              },
+            ]
+          : [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: 'claude-haiku',
+                options: [
+                  { value: 'claude-haiku', label: 'Claude Haiku' },
+                  { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+                ],
+              },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: 'Effort',
+                currentValue: 'low',
+                options: [{ value: 'low', label: 'Low' }],
+              },
+            ],
+    };
+
     const stub = makeStubClient({
       providers: twoProviders,
+      providerConfigOptions: (providerId, opts) =>
+        providerConfigByProvider[providerId]?.(opts?.model) ?? [],
       settings: { defaultProvider: 'copilot', defaultModel: 'gpt-5' },
     });
     const wrapper = mount(ChatSettingsSection, {
@@ -966,12 +1055,14 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
           .element as HTMLSelectElement
       ).value,
     ).toBe('copilot');
-    expect(
-      (
-        wrapper.get('[data-testid="chat-settings-model"]')
-          .element as HTMLInputElement
-      ).value,
-    ).toBe('gpt-5');
+    expect(stub.client.getProviderConfigOptions).toHaveBeenCalledWith(
+      'copilot',
+      expect.objectContaining({ model: 'gpt-5' }),
+    );
+    const picker = wrapper.findComponent(ModelPicker);
+    expect(picker.exists()).toBe(true);
+    expect(picker.props('disabled')).toBe(false);
+    expect(picker.text()).toContain('GPT-5');
 
     // Relative cwd triggers client validation error without calling API
     await wrapper
@@ -997,15 +1088,27 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
       ).value,
     ).toBe('');
 
-    // Save valid defaults
+    // Switching provider to 'pi' clears incompatible 'gpt-5' and loads pi's options
     await wrapper.get('[data-testid="chat-settings-provider"]').setValue('pi');
-    await wrapper
-      .get('[data-testid="chat-settings-model"]')
-      .setValue('claude-sonnet-4');
-    await wrapper.get('[data-testid="chat-settings-effort"]').setValue('high');
-    await wrapper
-      .get('[data-testid="chat-settings-context-window"]')
-      .setValue('200k');
+    await flushPromises();
+    expect(picker.text()).toContain('Provider default');
+
+    // Selecting 'claude-sonnet-4' re-queries pi for model-dependent effort & context_window
+    picker.vm.$emit('select', {
+      optionId: 'model',
+      value: 'claude-sonnet-4',
+    });
+    await flushPromises();
+    expect(stub.client.getProviderConfigOptions).toHaveBeenLastCalledWith(
+      'pi',
+      expect.objectContaining({ model: 'claude-sonnet-4' }),
+    );
+
+    picker.vm.$emit('select', { optionId: 'effort', value: 'high' });
+    picker.vm.$emit('select', { optionId: 'context_window', value: '200k' });
+    await nextTick();
+    expect(picker.text()).toContain('Claude Sonnet 4 · High');
+
     await wrapper
       .get('[data-testid="chat-settings-cwd"]')
       .setValue('/workspace/app');
@@ -1022,6 +1125,48 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     expect(
       wrapper.get('[data-testid="chat-settings-status"]').text(),
     ).toContain('Chat defaults saved.');
+  });
+
+  it('shows hints and loading state in ChatSettingsSection for Auto provider and empty options', async () => {
+    let resolveOptions: ((opts: SessionConfigOptionDto[]) => void) | undefined;
+    const stub = makeStubClient({
+      providers: twoProviders,
+      providerConfigOptions: () =>
+        new Promise<SessionConfigOptionDto[]>((resolve) => {
+          resolveOptions = resolve;
+        }),
+      settings: {},
+    });
+    const wrapper = mount(ChatSettingsSection, {
+      props: { apiClient: stub.client },
+    });
+    await flushPromises();
+
+    const picker = wrapper.findComponent(ModelPicker);
+    expect(picker.props('disabled')).toBe(true);
+    expect(
+      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
+    ).toContain('Select a default provider');
+    expect(stub.client.getProviderConfigOptions).not.toHaveBeenCalled();
+
+    // Pick 'copilot' -> shows loading state while fetching
+    await wrapper
+      .get('[data-testid="chat-settings-provider"]')
+      .setValue('copilot');
+    await nextTick();
+    expect(picker.props('disabled')).toBe(true);
+    expect(picker.props('placeholder')).toBe('Loading options…');
+    expect(
+      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
+    ).toContain('Loading available model');
+
+    // Resolve with no options -> shows empty-options hint
+    resolveOptions?.([]);
+    await flushPromises();
+    expect(picker.props('placeholder')).toBe('No configurable options');
+    expect(
+      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
+    ).toContain('does not expose configurable');
   });
 
   it('pre-selects defaultProvider in ChatView on mount and refreshes on activation', async () => {

@@ -200,6 +200,97 @@ export function createChatRoutes(
     },
     {
       method: 'GET',
+      pattern: '/providers/:providerId/config-options',
+      async handle(req) {
+        const providerId = req.params.providerId;
+        const providerError = checkProviderAvailable(ctx.providers, providerId);
+        if (providerError) return providerError;
+        const descriptor = await ctx.providers.getDescriptor(providerId);
+        if (!descriptor) {
+          return {
+            status: 404,
+            body: {
+              error: 'provider_not_found',
+              message: `Unknown provider "${providerId}".`,
+            },
+          };
+        }
+        if (!descriptor.available) {
+          return {
+            status: 503,
+            body: {
+              error: 'provider_unavailable',
+              message:
+                descriptor.unavailableReason ??
+                `Provider "${providerId}" is unavailable.`,
+            },
+          };
+        }
+
+        const rawModel = req.query.get('model')?.trim();
+        const model = rawModel && rawModel.length > 0 ? rawModel : undefined;
+
+        try {
+          const configOptions = await runtime.getProviderConfigOptions(
+            providerId,
+            { model },
+          );
+          return { status: 200, body: { configOptions } };
+        } catch (error) {
+          if (error instanceof NoAgentProviderLoadedError) {
+            return {
+              status: 503,
+              body: { error: error.code, message: error.message },
+            };
+          }
+          if (error instanceof AgentProviderNotFoundError) {
+            return {
+              status: 404,
+              body: { error: error.code, message: error.message },
+            };
+          }
+          if (error instanceof AgentProviderUnavailableError) {
+            return {
+              status: 503,
+              body: { error: error.code, message: error.message },
+            };
+          }
+          if (error instanceof ProviderError) {
+            if (
+              error.code === 'invalid_request' ||
+              error.code === 'unsupported'
+            ) {
+              return {
+                status: 400,
+                body: { error: error.code, message: error.message },
+              };
+            }
+            if (error.code === 'conflict') {
+              return {
+                status: 409,
+                body: { error: error.code, message: error.message },
+              };
+            }
+            return {
+              status: 502,
+              body: { error: error.code, message: error.message },
+            };
+          }
+          return {
+            status: 502,
+            body: {
+              error: 'upstream_failure',
+              message:
+                error instanceof Error
+                  ? error.message
+                  : 'Failed to load provider configuration options.',
+            },
+          };
+        }
+      },
+    },
+    {
+      method: 'GET',
       pattern: '/settings',
       handle() {
         return {

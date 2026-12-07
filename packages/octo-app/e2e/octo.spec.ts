@@ -328,3 +328,200 @@ test('manages default plugins in Settings -> Plugins with hot-load, unload, casc
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('picks default provider and model/effort/context via ModelPicker in Settings -> Chat and applies them in a new chat', async ({
+  page,
+}) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'octo-settings-picker-e2e-'));
+  writeFileSync(
+    join(dataDir, 'config.json'),
+    JSON.stringify({
+      plugins: {
+        'agent-copilot': { enabled: false },
+        'agent-pi': { enabled: false },
+      },
+    }),
+    'utf8',
+  );
+
+  const configurableProvider: AgentProvider = {
+    async describe() {
+      return {
+        tools: true,
+        approvals: false,
+        resume: true,
+        fork: 'none',
+      };
+    },
+    async open(req) {
+      let options: SessionConfigOption[] = [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'gpt-5',
+          options: [
+            { value: 'gpt-5', label: 'GPT-5' },
+            { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+          ],
+        },
+        {
+          id: 'effort',
+          category: 'effort',
+          label: 'Effort',
+          currentValue: 'low',
+          options: [{ value: 'low', label: 'Low' }],
+        },
+      ];
+
+      return {
+        binding: { branch: req.branch, tip: null, resumeToken: 'picker-tok' },
+        capabilities: {
+          tools: true,
+          approvals: false,
+          resume: true,
+          fork: 'none',
+        },
+        getConfigOptions() {
+          return options.map((opt) => ({
+            ...opt,
+            options: opt.options.map((choice) => ({ ...choice })),
+          }));
+        },
+        async setConfigOption({ optionId, value }) {
+          if (optionId === 'model' && value === 'claude-sonnet-4') {
+            options = [
+              { ...options[0]!, currentValue: 'claude-sonnet-4' },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: 'Effort',
+                currentValue: 'medium',
+                options: [
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'high', label: 'High' },
+                ],
+              },
+              {
+                id: 'context_window',
+                category: 'context_window',
+                label: 'Context window',
+                currentValue: '100k',
+                options: [
+                  { value: '100k', label: '100k' },
+                  { value: '200k', label: '200k' },
+                ],
+              },
+            ];
+          } else {
+            options = options.map((opt) =>
+              opt.id === optionId ? { ...opt, currentValue: value } : opt,
+            );
+          }
+          return options.map((opt) => ({
+            ...opt,
+            options: opt.options.map((choice) => ({ ...choice })),
+          }));
+        },
+        async *prompt({ input }): AsyncIterable<TurnEvent> {
+          yield { type: 'text.delta', text: `Echo: ${input}` };
+          yield { type: 'completed', resumeToken: 'picker-tok' };
+        },
+        async cancel() {},
+        async close() {},
+      };
+    },
+  };
+
+  const configurablePlugin = definePlugin({
+    id: 'e2e-configurable-provider',
+    contributesTo: [agentProviderSlot],
+    activate(ctx) {
+      ctx.inject(agentProviderSlot, {
+        id: 'e2e-configurable',
+        label: 'Configurable Provider',
+        provider: configurableProvider,
+      });
+    },
+  });
+
+  const app = await createOctoApp({
+    port: 0,
+    dataDir,
+    plugins: [configurablePlugin],
+  });
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  try {
+    await page.goto(app.url);
+    await expect(page.getByTestId('octo-chat-view')).toBeVisible();
+
+    await page.getByTestId('settings-icon').click();
+    await page.getByTestId('settings-nav-chat').click();
+    await expect(page.getByTestId('chat-settings-section')).toBeVisible();
+
+    await page
+      .getByTestId('chat-settings-provider')
+      .selectOption('e2e-configurable');
+
+    const modelPickerTrigger = page
+      .getByTestId('chat-settings-model-picker')
+      .getByRole('button', { name: /Default model and session options/ });
+    await expect(modelPickerTrigger).toBeEnabled();
+
+    await modelPickerTrigger.click();
+    await page.getByRole('menuitem', { name: /Model/ }).hover();
+    await page.getByRole('menuitemradio', { name: 'Claude Sonnet 4' }).click();
+    await expect(modelPickerTrigger).toContainText('Claude Sonnet 4');
+
+    await modelPickerTrigger.click();
+    await page.getByRole('menuitem', { name: /Effort/ }).hover();
+    await page.getByRole('menuitemradio', { name: 'High' }).click();
+    await expect(modelPickerTrigger).toContainText('Claude Sonnet 4 · High');
+
+    await modelPickerTrigger.click();
+    await page.getByRole('menuitem', { name: /Context window/ }).hover();
+    await page.getByRole('menuitemradio', { name: '200k' }).click();
+
+    await page.getByTestId('chat-settings-save').click();
+    await expect(page.getByTestId('chat-settings-status')).toContainText(
+      'Chat defaults saved.',
+    );
+
+    // Return to Chat, start a new conversation, and verify defaults are applied
+    await page.getByTestId('octo-chat-icon').click();
+    await expect(page.getByTestId('octo-chat-view')).toBeVisible();
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+
+    await expect(
+      page.locator('.wui-chat-input .wui-model-picker'),
+    ).toContainText('Claude Sonnet 4 · High');
+
+    const convsRes = await fetch(`${app.url}/api/chat/conversations`);
+    const convsBody = (await convsRes.json()) as {
+      conversations: Array<{ id: string }>;
+    };
+    const newest = convsBody.conversations[0];
+    expect(newest).toBeDefined();
+
+    const snapRes = await fetch(
+      `${app.url}/api/chat/conversations/${newest!.id}`,
+    );
+    const snapBody = (await snapRes.json()) as {
+      configOptions: SessionConfigOption[];
+    };
+    expect(
+      snapBody.configOptions.map((o) => [o.category, o.currentValue]),
+    ).toEqual([
+      ['model', 'claude-sonnet-4'],
+      ['effort', 'high'],
+      ['context_window', '200k'],
+    ]);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
