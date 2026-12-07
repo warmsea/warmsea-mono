@@ -444,3 +444,133 @@ test('fresh open preserves ProviderError instead of swallowing it as upstream_fa
     message: 'Missing provider credentials',
   });
 });
+
+test('uses per-session cwd override, falls back to provider cwd, and rejects relative request cwd', async () => {
+  const base = resolve('.artifacts', 'provider-fixtures');
+  await mkdir(base, { recursive: true });
+  const dir = await mkdtemp(join(base, 'per-session-cwd-'));
+  const defaultCwd = join(dir, 'default-cwd');
+  const customCwd = join(dir, 'custom-cwd');
+  const sessionDir = join(dir, 'sessions');
+  await mkdir(defaultCwd, { recursive: true });
+  await mkdir(customCwd, { recursive: true });
+  try {
+    const { backend, options } = await offline(defaultCwd);
+    backend.setResponses([
+      fauxAssistantMessage('from-custom'),
+      fauxAssistantMessage('resumed-custom'),
+      fauxAssistantMessage('from-default'),
+      fauxAssistantMessage('resumed-default'),
+    ]);
+    const provider = new PiAgentProvider({ ...options, sessionDir });
+
+    // Invalid relative cwd is rejected on both fresh and resume.
+    await expect(
+      provider.open({
+        start: 'fresh',
+        branch: 'bad-fresh',
+        cwd: 'relative/path',
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
+    await expect(
+      provider.open({
+        start: 'resume',
+        branch: 'bad-resume',
+        tip: '1',
+        resumeToken: 'sess:leaf',
+        cwd: './relative/path',
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
+
+    // Custom cwd scopes the created Pi session to customCwd, not defaultCwd.
+    const customSession = await provider.open({
+      start: 'fresh',
+      branch: 'custom',
+      cwd: customCwd,
+    });
+    let customToken: string | undefined;
+    try {
+      const events = await Array.fromAsync(
+        customSession.prompt({ turnId: '1', parentTurnId: null, input: 'hi' }),
+      );
+      const terminal = events.at(-1);
+      if (terminal?.type === 'completed') customToken = terminal.resumeToken;
+      expect(customToken).toBeTruthy();
+    } finally {
+      await customSession.close();
+    }
+
+    // Resuming without cwd (falls back to defaultCwd) fails because session belongs to customCwd.
+    await expect(
+      provider.open({
+        start: 'resume',
+        branch: 'custom',
+        tip: '1',
+        resumeToken: customToken!,
+      }),
+    ).rejects.toMatchObject({ code: 'context_unavailable' });
+
+    // Resuming with matching customCwd succeeds.
+    const resumedCustom = await provider.open({
+      start: 'resume',
+      branch: 'custom',
+      tip: '1',
+      resumeToken: customToken!,
+      cwd: customCwd,
+    });
+    try {
+      const events = await Array.fromAsync(
+        resumedCustom.prompt({
+          turnId: '2',
+          parentTurnId: '1',
+          input: 'again',
+        }),
+      );
+      expect(events.at(-1)).toMatchObject({ type: 'completed' });
+    } finally {
+      await resumedCustom.close();
+    }
+
+    // Omitting cwd falls back to defaultCwd.
+    const defaultSession = await provider.open({
+      start: 'fresh',
+      branch: 'default',
+    });
+    let defaultToken: string | undefined;
+    try {
+      const events = await Array.fromAsync(
+        defaultSession.prompt({
+          turnId: '1',
+          parentTurnId: null,
+          input: 'hello',
+        }),
+      );
+      const terminal = events.at(-1);
+      if (terminal?.type === 'completed') defaultToken = terminal.resumeToken;
+      expect(defaultToken).toBeTruthy();
+    } finally {
+      await defaultSession.close();
+    }
+
+    const resumedDefault = await provider.open({
+      start: 'resume',
+      branch: 'default',
+      tip: '1',
+      resumeToken: defaultToken!,
+    });
+    try {
+      const events = await Array.fromAsync(
+        resumedDefault.prompt({
+          turnId: '2',
+          parentTurnId: '1',
+          input: 'follow-up',
+        }),
+      );
+      expect(events.at(-1)).toMatchObject({ type: 'completed' });
+    } finally {
+      await resumedDefault.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

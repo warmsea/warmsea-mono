@@ -549,3 +549,80 @@ test('coalesces >256 consecutive text.delta events and isolates per-stream overf
     service.close();
   }
 });
+
+test('passes optional cwd intact across the bridge for fresh and resume opens', async () => {
+  const [client, server] = channels();
+  const caps = {
+    tools: false,
+    approvals: false,
+    resume: true,
+    fork: 'none',
+  } as const;
+  const received: OpenSessionRequest[] = [];
+  const service = serveProvider(
+    new (class extends AgentProvider {
+      async describe() {
+        return caps;
+      }
+      async open(r: OpenSessionRequest) {
+        received.push(r);
+        return new (class extends AgentSession {
+          binding = {
+            branch: r.branch,
+            tip: r.start === 'resume' ? r.tip : null,
+            ...(r.start === 'resume' ? { resumeToken: r.resumeToken } : {}),
+          };
+          capabilities = caps;
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          }
+          async cancel() {}
+          async close() {}
+        })();
+      }
+    })(),
+    server,
+  );
+  try {
+    const provider = await connectProvider(client, {
+      forBranch() {
+        throw new Error('Unexpected history read');
+      },
+    });
+    const freshWithCwd = await provider.open({
+      start: 'fresh',
+      branch: 'fresh-cwd',
+      cwd: '/workspace/project-a',
+    });
+    await freshWithCwd.close();
+
+    const freshDefault = await provider.open({
+      start: 'fresh',
+      branch: 'fresh-default',
+    });
+    await freshDefault.close();
+
+    const resumedWithCwd = await provider.open({
+      start: 'resume',
+      branch: 'resume-cwd',
+      tip: 't1',
+      resumeToken: 'tok-1',
+      cwd: '/workspace/project-b',
+    });
+    await resumedWithCwd.close();
+
+    expect(received).toEqual([
+      { start: 'fresh', branch: 'fresh-cwd', cwd: '/workspace/project-a' },
+      { start: 'fresh', branch: 'fresh-default' },
+      {
+        start: 'resume',
+        branch: 'resume-cwd',
+        tip: 't1',
+        resumeToken: 'tok-1',
+        cwd: '/workspace/project-b',
+      },
+    ]);
+  } finally {
+    service.close();
+  }
+});

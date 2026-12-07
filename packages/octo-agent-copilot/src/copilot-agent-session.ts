@@ -249,8 +249,10 @@ export async function openCopilotSession(
           outcome: { outcome: 'cancelled' },
         },
     );
+  const sessionOptions: CopilotOptions =
+    request.cwd !== undefined ? { ...options, cwd: request.cwd } : options;
   const connection = await connect(
-    options,
+    sessionOptions,
     app,
     launch,
     request.start === 'resume' ? request.resumeToken : undefined,

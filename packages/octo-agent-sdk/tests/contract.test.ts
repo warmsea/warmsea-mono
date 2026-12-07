@@ -76,3 +76,43 @@ test('validates session config option schemas and rejects malformed payloads', (
     parse(schemas.setSessionConfig, { optionId: '', value: 'x' }),
   ).toThrow(/optionId/);
 });
+
+test('validates optional cwd on fresh and resume open session requests', () => {
+  expect(
+    parse(schemas.open, { start: 'fresh', branch: 'main', cwd: '/repo/a' }),
+  ).toEqual({ start: 'fresh', branch: 'main', cwd: '/repo/a' });
+
+  expect(
+    parse(schemas.open, {
+      start: 'resume',
+      branch: 'main',
+      tip: 't1',
+      resumeToken: 'tok-1',
+      cwd: '/repo/b',
+    }),
+  ).toEqual({
+    start: 'resume',
+    branch: 'main',
+    tip: 't1',
+    resumeToken: 'tok-1',
+    cwd: '/repo/b',
+  });
+
+  expect(parse(schemas.open, { start: 'fresh', branch: 'main' })).toEqual({
+    start: 'fresh',
+    branch: 'main',
+  });
+
+  expect(() =>
+    parse(schemas.open, { start: 'fresh', branch: 'main', cwd: '' }),
+  ).toThrow(/cwd/);
+  expect(() =>
+    parse(schemas.open, {
+      start: 'resume',
+      branch: 'main',
+      tip: null,
+      resumeToken: 'tok-1',
+      cwd: '',
+    }),
+  ).toThrow(/cwd/);
+});
