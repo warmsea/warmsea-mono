@@ -125,6 +125,7 @@ test.each(['ok', 'load-only'])(
     let token: string | undefined;
     try {
       expect(first.capabilities.resume).toBe(true);
+      expect(first.binding).toEqual({ branch: 'branch', tip: null });
       for await (const e of first.prompt({
         input: 'hello',
         turnId: '1',
@@ -133,6 +134,11 @@ test.each(['ok', 'load-only'])(
         if (e.type === 'completed') token = e.resumeToken;
       }
       expect(token).toBe('local-agent');
+      expect(first.binding).toEqual({
+        branch: 'branch',
+        tip: '1',
+        resumeToken: 'local-agent',
+      });
     } finally {
       await first.close();
     }
