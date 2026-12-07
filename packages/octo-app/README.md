@@ -4,7 +4,7 @@ Thin leaf launcher for Octo. Wires `@warmsea/reef-server` and `@warmsea/reef-web
 
 ## Exports & CLI
 
-- `createOctoApp(options?)` — boots `createReefServer()` (with `webDir: resolveWebDistDir()`) with all `DEFAULT_OCTO_PLUGINS` registered in the runtime plugin catalog (respecting each plugin's `enabled` state from `config.json`) plus any extra `options.plugins`.
+- `createOctoApp(options?)` — boots `createReefServer()` (with `appName: options.appName ?? 'Octo'` and `webDir: resolveWebDistDir()`) with all `DEFAULT_OCTO_PLUGINS` registered in the runtime plugin catalog (respecting each plugin's `enabled` state from `config.json`) plus any extra `options.plugins`.
 - `DEFAULT_OCTO_PLUGINS` — ordered default plugin list (`[agentAdapterPlugin, copilotPlugin, piPlugin, chatServerPlugin]`).
 - `defaultDataDir`, `loadCoreConfig` — re-exported from `@warmsea/reef-server` and `@warmsea/reef-web`.
 - `octo` binary (`./dist/cli.js`) — starts `createOctoApp()` with CLI flag and environment overrides, friendly startup error formatting, and graceful `SIGINT`/`SIGTERM` shutdown.

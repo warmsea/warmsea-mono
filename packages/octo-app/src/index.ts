@@ -42,6 +42,7 @@ export async function createOctoApp(
 
   return createReefServer({
     ...options,
+    appName: options.appName ?? 'Octo',
     dataDir,
     webDir: options.webDir ?? resolveWebDistDir(),
     plugins,

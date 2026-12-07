@@ -492,6 +492,30 @@ describe('@warmsea/reef-server', () => {
     await eventsReader.cancel().catch(() => {});
   });
 
+  it('exposes default and custom appName in GET /api/health', async () => {
+    const defaultCore = await startServer();
+
+    const defaultHealth = HealthResponseDto.parse(
+      await (await fetch(`${defaultCore.url}/api/health`)).json(),
+    );
+    expect(defaultHealth.appName).toBe('Reef');
+
+    const customCore = await startServer({ appName: '  Coral Studio  ' });
+
+    const customHealth = HealthResponseDto.parse(
+      await (await fetch(`${customCore.url}/api/health`)).json(),
+    );
+    expect(customHealth.appName).toBe('Coral Studio');
+
+    await expect(
+      createReefServer({
+        port: 0,
+        dataDir: await makeTempDir(),
+        appName: '   ',
+      }),
+    ).rejects.toThrow();
+  });
+
   it('aggregates reef.health() in /api/health and serves web bundles & SPA fallback', async () => {
     const tempDir = await makeTempDir();
     const webDir = join(tempDir, 'web');
@@ -541,6 +565,7 @@ describe('@warmsea/reef-server', () => {
     const health = HealthResponseDto.parse(await healthRes.json());
     expect(health.ok).toBe(true);
     expect(health.status).toBe('degraded');
+    expect(health.appName).toBe('Reef');
     expect(health.plugins['ui-ext']?.status).toBe('degraded');
 
     // /api/plugins lists descriptors with web bundle URLs & monotonic revision

@@ -33,6 +33,7 @@ export interface ReefServerLoadEntry extends LoadEntry {
 export interface ReefServerOptions {
   readonly host?: '127.0.0.1' | 'localhost' | '::1';
   readonly port?: number;
+  readonly appName?: string;
   readonly dataDir: string;
   readonly allowedOrigins?: readonly string[];
   readonly maxBodyBytes?: number;
@@ -380,6 +381,7 @@ export async function createReefServer(
       config: {
         host,
         port,
+        ...(options.appName !== undefined ? { appName: options.appName } : {}),
         allowedOrigins,
         maxBodyBytes,
         ...(defaultStaticDir !== undefined ? { defaultStaticDir } : {}),

@@ -42,6 +42,10 @@ describe('createOctoApp', () => {
 
     const healthRes = await fetch(`${app.url}/api/health`);
     expect(healthRes.status).toBe(200);
+    expect(await healthRes.json()).toMatchObject({
+      ok: true,
+      appName: 'Octo',
+    });
 
     const pluginsRes = await fetch(`${app.url}/api/plugins`);
     expect(pluginsRes.status).toBe(200);
@@ -252,6 +256,23 @@ describe('createOctoApp', () => {
     >;
     expect(persisted['agent-sdk']?.enabled).toBe(false);
     expect(persisted.chat?.enabled).toBe(false);
+  });
+
+  it('allows overriding appName passed to createReefServer', async () => {
+    const dataDir = makeTempDir('octo-app-custom-name-');
+    const app = await createOctoApp({
+      port: 0,
+      dataDir,
+      appName: 'Octo Custom',
+    });
+    apps.push(app);
+
+    const healthRes = await fetch(`${app.url}/api/health`);
+    expect(healthRes.status).toBe(200);
+    expect(await healthRes.json()).toMatchObject({
+      ok: true,
+      appName: 'Octo Custom',
+    });
   });
 
   it('uses canonical top-level server config and ignores legacy plugins.server overrides', async () => {

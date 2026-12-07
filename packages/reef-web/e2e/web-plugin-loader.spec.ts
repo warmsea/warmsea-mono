@@ -91,6 +91,7 @@ test('import-map web plugin loader dynamically loads & unloads a fixture plugin 
     webDir: resolveWebDistDir(),
     port: 0,
     dataDir,
+    appName: 'Coral Studio',
   });
 
   const fixturePlugin = definePlugin({
@@ -123,8 +124,9 @@ test('import-map web plugin loader dynamically loads & unloads a fixture plugin 
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   try {
-    // 1. Open shell with zero plugins -> verify single importmap before module script + default Settings view
+    // 1. Open shell with zero plugins -> verify single importmap before module script + custom appName title + default Settings view
     await page.goto(core.url);
+    await expect(page).toHaveTitle('Coral Studio');
     await expect(page.getByTestId('settings-view')).toBeVisible();
     await expect(page.getByTestId('plugins-settings')).toBeVisible();
 
@@ -276,6 +278,7 @@ test('Settings UI supports hot load, dependent cascade unload dialog, reload, co
 
   try {
     await page.goto(core.url);
+    await expect(page).toHaveTitle('Reef');
     await expect(page.getByTestId('settings-view')).toBeVisible();
     await expect(page.getByTestId('plugin-item-provider')).toBeVisible();
     await expect(page.getByTestId('plugin-dependents-provider')).toContainText(
