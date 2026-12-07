@@ -144,6 +144,67 @@ export type DecideApprovalRequestDto = z.infer<
 export const updateConfigRequestDtoSchema = agentSchemas.setSessionConfig;
 export type UpdateConfigRequestDto = SetSessionConfigRequest;
 
+export function isAbsolutePath(value: string): boolean {
+  if (value.includes('\0')) return false;
+  return (
+    value.startsWith('/') ||
+    /^[A-Za-z]:[\\/]/.test(value) ||
+    /^\\\\[^\\]+\\[^\\]+/.test(value)
+  );
+}
+
+const optionalClearableStringSchema = z
+  .union([z.string(), z.null()])
+  .transform((val) => {
+    if (val === null) return null;
+    const trimmed = val.trim();
+    return trimmed.length === 0 ? null : trimmed;
+  })
+  .optional();
+
+const optionalClearableAbsolutePathSchema = z
+  .union([z.string(), z.null()])
+  .transform((val) => {
+    if (val === null) return null;
+    const trimmed = val.trim();
+    return trimmed.length === 0 ? null : trimmed;
+  })
+  .refine(
+    (val) => val === null || isAbsolutePath(val),
+    'Default working directory must be an absolute path.',
+  )
+  .optional();
+
+export const chatSettingsDtoSchema = z.object({
+  defaultProvider: z.string().min(1).optional(),
+  defaultModel: z.string().min(1).optional(),
+  defaultEffort: z.string().min(1).optional(),
+  defaultContextWindow: z.string().min(1).optional(),
+  defaultCwd: z
+    .string()
+    .min(1)
+    .refine(
+      isAbsolutePath,
+      'Default working directory must be an absolute path.',
+    )
+    .optional(),
+});
+export type ChatSettingsDto = z.infer<typeof chatSettingsDtoSchema>;
+
+export const updateChatSettingsRequestDtoSchema = z.object({
+  defaultProvider: optionalClearableStringSchema,
+  defaultModel: optionalClearableStringSchema,
+  defaultEffort: optionalClearableStringSchema,
+  defaultContextWindow: optionalClearableStringSchema,
+  defaultCwd: optionalClearableAbsolutePathSchema,
+});
+export type UpdateChatSettingsRequestDto = z.input<
+  typeof updateChatSettingsRequestDtoSchema
+>;
+export type NormalizedChatSettingsPatch = z.output<
+  typeof updateChatSettingsRequestDtoSchema
+>;
+
 export const CHAT_SSE_EVENT_TYPES = [
   'message.created',
   'turn.started',

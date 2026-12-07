@@ -236,4 +236,75 @@ describe('ChatApiClient', () => {
     expect(listeners.get('plugin.loaded')?.size).toBe(0);
     expect(listeners.get('plugin.unloaded')?.size).toBe(0);
   });
+
+  it('fetches and updates chat settings via GET/PATCH /api/chat/settings', async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/chat/settings') && !init?.method) {
+          return new Response(
+            JSON.stringify({
+              settings: { defaultProvider: 'copilot', defaultModel: 'gpt-5' },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.endsWith('/api/chat/settings') && init?.method === 'PATCH') {
+          const parsed = JSON.parse(String(init.body)) as Record<
+            string,
+            unknown
+          >;
+          if (parsed.defaultCwd === 'relative/path') {
+            return new Response(
+              JSON.stringify({
+                error: 'invalid_request',
+                message: 'Default working directory must be an absolute path.',
+              }),
+              { status: 400, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              settings: {
+                defaultProvider: 'pi',
+                defaultModel: 'claude-sonnet-4',
+                defaultCwd: '/workspace',
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      },
+    );
+
+    const client = createChatApiClient({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(await client.getSettings()).toEqual({
+      defaultProvider: 'copilot',
+      defaultModel: 'gpt-5',
+    });
+
+    expect(
+      await client.updateSettings({
+        defaultProvider: 'pi',
+        defaultModel: 'claude-sonnet-4',
+        defaultCwd: '/workspace',
+      }),
+    ).toEqual({
+      defaultProvider: 'pi',
+      defaultModel: 'claude-sonnet-4',
+      defaultCwd: '/workspace',
+    });
+
+    await expect(
+      client.updateSettings({ defaultCwd: 'relative/path' }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 400,
+      code: 'invalid_request',
+    });
+  });
 });

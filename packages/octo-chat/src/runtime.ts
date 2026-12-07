@@ -3,10 +3,15 @@ import {
   type AgentProviderRegistry,
   type AgentSession,
   type OpenSessionRequest,
+  type SessionConfigCategory,
   type SessionConfigOption,
   type SetSessionConfigRequest,
 } from '@warmsea/octo-agent-sdk';
 import type { PluginLogger } from '@warmsea/reef';
+import type {
+  ChatSettingsDto,
+  NormalizedChatSettingsPatch,
+} from './protocol.js';
 import type {
   AdmitTurnResult,
   ApprovalRecord,
@@ -25,6 +30,7 @@ export interface ChatRuntimeOptions {
   maxIdleSessions?: number;
   idleSessionTtlMs?: number;
   idleEvictionIntervalMs?: number;
+  defaultSettings?: ChatSettingsDto;
 }
 
 export interface ConversationSnapshot {
@@ -76,6 +82,7 @@ export class ChatRuntime {
   private readonly maxIdleSessions: number;
   private readonly idleSessionTtlMs: number;
   private readonly idleEvictionIntervalMs: number;
+  private readonly defaultSettings?: ChatSettingsDto;
   private idleEvictionTimer?: ReturnType<typeof setInterval>;
   private stopped = false;
 
@@ -95,6 +102,15 @@ export class ChatRuntime {
     this.idleEvictionIntervalMs =
       options?.idleEvictionIntervalMs ??
       Math.min(60_000, Math.max(10, Math.floor(this.idleSessionTtlMs / 2)));
+    this.defaultSettings = options?.defaultSettings;
+  }
+
+  getSettings(): ChatSettingsDto {
+    return this.storage.getSettings(this.defaultSettings);
+  }
+
+  updateSettings(patch: NormalizedChatSettingsPatch): ChatSettingsDto {
+    return this.storage.updateSettings(patch, this.defaultSettings);
   }
 
   start(): void {
@@ -457,6 +473,7 @@ export class ChatRuntime {
       );
     }
 
+    const settings = this.getSettings();
     const request: OpenSessionRequest = current.resumeToken
       ? {
           start: 'resume',
@@ -467,6 +484,7 @@ export class ChatRuntime {
       : {
           start: 'fresh',
           branch: current.id,
+          ...(settings.defaultCwd ? { cwd: settings.defaultCwd } : {}),
         };
 
     try {
@@ -477,6 +495,17 @@ export class ChatRuntime {
           'context_unavailable',
           'Conversation was closed while opening session.',
         );
+      }
+
+      if (request.start === 'fresh') {
+        await this.applyDefaultConfigOptions(current.id, session, settings);
+        if (this.stopped || !this.storage.getConversation(current.id)) {
+          await session.close().catch(() => {});
+          throw new ProviderError(
+            'context_unavailable',
+            'Conversation was closed while opening session.',
+          );
+        }
       }
 
       this.sessions.set(current.id, session);
@@ -531,6 +560,55 @@ export class ChatRuntime {
         });
       }
       throw error;
+    }
+  }
+
+  private async applyDefaultConfigOptions(
+    conversationId: string,
+    session: AgentSession,
+    settings: ChatSettingsDto,
+  ): Promise<void> {
+    if (!session.setConfigOption || !session.getConfigOptions) {
+      return;
+    }
+
+    const defaultsToApply: Array<{
+      category: SessionConfigCategory;
+      value: string | undefined;
+    }> = [
+      { category: 'model', value: settings.defaultModel },
+      { category: 'effort', value: settings.defaultEffort },
+      { category: 'context_window', value: settings.defaultContextWindow },
+    ];
+
+    let currentOptions = session.getConfigOptions();
+
+    for (const { category, value } of defaultsToApply) {
+      if (!value) continue;
+      if (this.stopped || !this.storage.getConversation(conversationId)) {
+        return;
+      }
+
+      const option = currentOptions.find((opt) => opt.category === category);
+      if (!option) continue;
+      if (!option.options.some((choice) => choice.value === value)) continue;
+      if (option.currentValue === value) continue;
+
+      try {
+        currentOptions = await session.setConfigOption({
+          optionId: option.id,
+          value,
+        });
+      } catch (error) {
+        this.logger.warn('Failed to apply default session config option', {
+          conversationId,
+          category,
+          optionId: option.id,
+          value,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        currentOptions = session.getConfigOptions();
+      }
     }
   }
 

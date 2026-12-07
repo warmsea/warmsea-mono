@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { appBarSlot, viewSlot, type WebShellService } from '@warmsea/reef-web';
+import {
+  appBarSlot,
+  settingsSectionSlot,
+  viewSlot,
+  type WebShellService,
+} from '@warmsea/reef-web';
 import { createReef, definePlugin } from '@warmsea/reef';
 import { describe, expect, it, vi } from 'vitest';
 import type {
+  ChatSettingsDto,
   ChatSseEvent,
   ConversationDto,
   ConversationSnapshotDto,
@@ -12,10 +18,12 @@ import type {
   ProviderDescriptorDto,
   SessionConfigOptionDto,
   TurnDto,
+  UpdateChatSettingsRequestDto,
 } from '../src/protocol.js';
 import {
   ApiError,
   ChatIcon,
+  ChatSettingsSection,
   ChatView,
   chatWebPlugin,
   type ChatApiClient,
@@ -63,6 +71,7 @@ function makeStubShell(): WebShellService {
 
 function makeStubClient(options?: {
   providers?: ProviderDescriptorDto[];
+  settings?: ChatSettingsDto;
   conversations?: ConversationDto[];
   messagesByConversation?: Record<string, MessageDto[]>;
   configOptions?: SessionConfigOptionDto[];
@@ -73,6 +82,7 @@ function makeStubClient(options?: {
   let resolveSubmit: ((val: SubmitTurnResponse) => void) | undefined;
   let rejectSubmit: ((err: unknown) => void) | undefined;
 
+  let currentSettings: ChatSettingsDto = { ...(options?.settings ?? {}) };
   let currentProviders: ProviderDescriptorDto[] = options?.providers ?? [
     {
       id: 'copilot',
@@ -107,6 +117,28 @@ function makeStubClient(options?: {
 
   const client: ChatApiClient = {
     listProviders: vi.fn(async () => currentProviders),
+    getSettings: vi.fn(async () => ({ ...currentSettings })),
+    updateSettings: vi.fn(async (patch: UpdateChatSettingsRequestDto) => {
+      const next: ChatSettingsDto = { ...currentSettings };
+      const keys = [
+        'defaultProvider',
+        'defaultModel',
+        'defaultEffort',
+        'defaultContextWindow',
+        'defaultCwd',
+      ] as const;
+      for (const key of keys) {
+        const val = patch[key];
+        if (val === undefined) continue;
+        if (val === null || val.trim() === '') {
+          delete next[key];
+        } else {
+          next[key] = val.trim();
+        }
+      }
+      currentSettings = next;
+      return { ...currentSettings };
+    }),
     listConversations: vi.fn(async () => initialConversations),
     createConversation: vi.fn(async (providerId: string) => ({
       conversation: {
@@ -202,6 +234,9 @@ function makeStubClient(options?: {
     client,
     setProviders(next: ProviderDescriptorDto[]) {
       currentProviders = next;
+    },
+    setSettings(next: ChatSettingsDto) {
+      currentSettings = { ...next };
     },
     emit(ev: ChatSseEvent) {
       onEvent?.(ev);
@@ -862,5 +897,173 @@ describe('ChatView live provider sync and Plugin Settings action', () => {
     );
     await openSettingsBtn.trigger('click');
     expect(shell.setActiveView).toHaveBeenCalledWith('settings', 'plugins');
+  });
+});
+
+describe('ChatSettingsSection and ChatView defaultProvider', () => {
+  const twoProviders: ProviderDescriptorDto[] = [
+    {
+      id: 'copilot',
+      label: 'GitHub Copilot',
+      capabilities: {
+        tools: true,
+        approvals: true,
+        resume: true,
+        fork: 'none',
+      },
+      available: true,
+    },
+    {
+      id: 'pi',
+      label: 'Pi',
+      capabilities: {
+        tools: true,
+        approvals: true,
+        resume: true,
+        fork: 'none',
+      },
+      available: true,
+    },
+  ];
+
+  it('registers Chat settings section via settingsSectionSlot', async () => {
+    const collected: unknown[] = [];
+    const hostPlugin = definePlugin({
+      id: 'host',
+      collects: [appBarSlot, viewSlot, settingsSectionSlot],
+      activate(ctx) {
+        ctx.slot(settingsSectionSlot).subscribe((entries) => {
+          collected.splice(0, collected.length, ...entries.map((e) => e.value));
+        });
+      },
+    });
+    const reef = createReef();
+    await reef.load(hostPlugin);
+    await reef.load(chatWebPlugin);
+    expect(collected).toEqual([
+      expect.objectContaining({
+        id: 'chat',
+        label: 'Chat',
+        component: ChatSettingsSection,
+      }),
+    ]);
+    await reef.dispose();
+  });
+
+  it('loads, validates, saves, and resets defaults in ChatSettingsSection', async () => {
+    const stub = makeStubClient({
+      providers: twoProviders,
+      settings: { defaultProvider: 'copilot', defaultModel: 'gpt-5' },
+    });
+    const wrapper = mount(ChatSettingsSection, {
+      props: { apiClient: stub.client },
+    });
+    await flushPromises();
+
+    expect(
+      (
+        wrapper.get('[data-testid="chat-settings-provider"]')
+          .element as HTMLSelectElement
+      ).value,
+    ).toBe('copilot');
+    expect(
+      (
+        wrapper.get('[data-testid="chat-settings-model"]')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('gpt-5');
+
+    // Relative cwd triggers client validation error without calling API
+    await wrapper
+      .get('[data-testid="chat-settings-cwd"]')
+      .setValue('relative/dir');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="chat-settings-error"]').text()).toContain(
+      'absolute path',
+    );
+    expect(stub.client.updateSettings).not.toHaveBeenCalled();
+
+    // Reset restores last saved values and clears error
+    await wrapper.get('[data-testid="chat-settings-reset"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="chat-settings-error"]').exists()).toBe(
+      false,
+    );
+    expect(
+      (
+        wrapper.get('[data-testid="chat-settings-cwd"]')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('');
+
+    // Save valid defaults
+    await wrapper.get('[data-testid="chat-settings-provider"]').setValue('pi');
+    await wrapper
+      .get('[data-testid="chat-settings-model"]')
+      .setValue('claude-sonnet-4');
+    await wrapper.get('[data-testid="chat-settings-effort"]').setValue('high');
+    await wrapper
+      .get('[data-testid="chat-settings-context-window"]')
+      .setValue('200k');
+    await wrapper
+      .get('[data-testid="chat-settings-cwd"]')
+      .setValue('/workspace/app');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(stub.client.updateSettings).toHaveBeenCalledWith({
+      defaultProvider: 'pi',
+      defaultModel: 'claude-sonnet-4',
+      defaultEffort: 'high',
+      defaultContextWindow: '200k',
+      defaultCwd: '/workspace/app',
+    });
+    expect(
+      wrapper.get('[data-testid="chat-settings-status"]').text(),
+    ).toContain('Chat defaults saved.');
+  });
+
+  it('pre-selects defaultProvider in ChatView on mount and refreshes on activation', async () => {
+    const stub = makeStubClient({
+      providers: twoProviders,
+      settings: { defaultProvider: 'pi' },
+      conversations: [],
+    });
+
+    const activeTab = ref<'chat' | 'settings'>('chat');
+    const Host = defineComponent({
+      setup() {
+        return () =>
+          h(KeepAlive, null, {
+            default: () =>
+              activeTab.value === 'chat'
+                ? h(ChatView, { apiClient: stub.client })
+                : h('div', { 'data-testid': 'other' }, 'Settings'),
+          });
+      },
+    });
+
+    const wrapper = mount(Host);
+    await flushPromises();
+
+    // Auto-created initial conversation uses defaultProvider ('pi')
+    expect(stub.client.createConversation).toHaveBeenCalledWith('pi');
+
+    // Switch to Settings, change defaultProvider to 'copilot', switch back
+    activeTab.value = 'settings';
+    await nextTick();
+    stub.setSettings({ defaultProvider: 'copilot' });
+
+    activeTab.value = 'chat';
+    await nextTick();
+    await flushPromises();
+
+    const newChatBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'New chat');
+    await newChatBtn!.trigger('click');
+    await flushPromises();
+    expect(stub.client.createConversation).toHaveBeenLastCalledWith('copilot');
   });
 });

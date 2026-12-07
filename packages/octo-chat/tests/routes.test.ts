@@ -874,4 +874,106 @@ describe('createChatRoutes routes', () => {
       await plugin.stop?.();
     }
   });
+
+  it('reads, validates, updates, clears, and persists chat settings via GET/PATCH /settings', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'octo-chat-settings-routes-'));
+    tempDirs.push(dir);
+    const provider = makeFakeProvider();
+    const plugin = createChatRoutes(
+      {
+        dataDir: dir,
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+        providers: new AgentProviderRegistry([
+          { id: 'fake', label: 'Fake', provider },
+        ]),
+      },
+      {
+        defaultSettings: {
+          defaultProvider: 'fake',
+          defaultModel: 'gpt-5',
+        },
+      },
+    );
+    await plugin.start();
+    try {
+      const findRoute = (method: string, pattern: string) => {
+        const route = plugin.routes.find(
+          (r) => r.method === method && r.pattern === pattern,
+        );
+        if (!route) throw new Error(`Missing route ${method} ${pattern}`);
+        return route;
+      };
+
+      const initialRes = (await findRoute('GET', '/settings').handle(
+        makeReq({ method: 'GET', path: '/settings' }),
+      )) as HttpJsonResponse;
+      expect(initialRes.status).toBe(200);
+      expect(initialRes.body).toEqual({
+        settings: {
+          defaultProvider: 'fake',
+          defaultModel: 'gpt-5',
+        },
+      });
+
+      // Invalid relative defaultCwd returns 400
+      const invalidCwdRes = (await findRoute('PATCH', '/settings').handle(
+        makeReq({
+          method: 'PATCH',
+          path: '/settings',
+          body: { defaultCwd: 'relative/workspace' },
+        }),
+      )) as HttpJsonResponse;
+      expect(invalidCwdRes.status).toBe(400);
+      expect((invalidCwdRes.body as { error: string }).error).toBe(
+        'invalid_request',
+      );
+
+      // Valid PATCH persists all fields
+      const patchRes = (await findRoute('PATCH', '/settings').handle(
+        makeReq({
+          method: 'PATCH',
+          path: '/settings',
+          body: {
+            defaultProvider: 'copilot',
+            defaultModel: 'claude-sonnet-4',
+            defaultEffort: 'high',
+            defaultContextWindow: '200k',
+            defaultCwd: '/workspace/project',
+          },
+        }),
+      )) as HttpJsonResponse;
+      expect(patchRes.status).toBe(200);
+      expect(patchRes.body).toEqual({
+        settings: {
+          defaultProvider: 'copilot',
+          defaultModel: 'claude-sonnet-4',
+          defaultEffort: 'high',
+          defaultContextWindow: '200k',
+          defaultCwd: '/workspace/project',
+        },
+      });
+
+      // Clearing via null and empty string removes those keys
+      const clearRes = (await findRoute('PATCH', '/settings').handle(
+        makeReq({
+          method: 'PATCH',
+          path: '/settings',
+          body: {
+            defaultProvider: null,
+            defaultEffort: '',
+            defaultCwd: '   ',
+          },
+        }),
+      )) as HttpJsonResponse;
+      expect(clearRes.status).toBe(200);
+      expect(clearRes.body).toEqual({
+        settings: {
+          defaultModel: 'claude-sonnet-4',
+          defaultContextWindow: '200k',
+        },
+      });
+    } finally {
+      await plugin.stop();
+    }
+  });
 });

@@ -2,9 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { ApprovalStatus, SessionState, TurnStatus } from './protocol.js';
+import type {
+  ApprovalStatus,
+  ChatSettingsDto,
+  NormalizedChatSettingsPatch,
+  SessionState,
+  TurnStatus,
+} from './protocol.js';
 
 export type { ApprovalStatus, SessionState, TurnStatus };
+
+type ChatSettingsKey = keyof ChatSettingsDto;
+
+const CHAT_SETTINGS_KEYS: readonly ChatSettingsKey[] = [
+  'defaultProvider',
+  'defaultModel',
+  'defaultEffort',
+  'defaultContextWindow',
+  'defaultCwd',
+];
 
 export interface ConversationRecord {
   id: string;
@@ -311,6 +327,12 @@ export class ChatStorage {
         created_at TEXT NOT NULL,
         PRIMARY KEY (conversation_id, seq)
       );
+
+      CREATE TABLE IF NOT EXISTS chat_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT,
+        updated_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -383,6 +405,53 @@ export class ChatStorage {
       journal_mode: string;
     };
     return row.journal_mode;
+  }
+
+  getSettings(defaults?: ChatSettingsDto): ChatSettingsDto {
+    const rows = this.db
+      .prepare(`SELECT key, value FROM chat_settings`)
+      .all() as Array<{ key: string; value: string | null }>;
+    const stored = new Map<string, string | null>(
+      rows.map((row) => [row.key, row.value]),
+    );
+    const result: ChatSettingsDto = {};
+    for (const key of CHAT_SETTINGS_KEYS) {
+      if (stored.has(key)) {
+        const value = stored.get(key);
+        if (typeof value === 'string' && value.length > 0) {
+          result[key] = value;
+        }
+      } else {
+        const fallback = defaults?.[key];
+        if (typeof fallback === 'string' && fallback.length > 0) {
+          result[key] = fallback;
+        }
+      }
+    }
+    return result;
+  }
+
+  updateSettings(
+    patch: NormalizedChatSettingsPatch,
+    defaults?: ChatSettingsDto,
+  ): ChatSettingsDto {
+    const now = new Date().toISOString();
+    this.runInTransaction(() => {
+      const stmt = this.db.prepare(
+        `INSERT INTO chat_settings (key, value, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_at = excluded.updated_at`,
+      );
+      for (const key of CHAT_SETTINGS_KEYS) {
+        const value = patch[key];
+        if (value !== undefined) {
+          stmt.run(key, value, now);
+        }
+      }
+    });
+    return this.getSettings(defaults);
   }
 
   createConversation(input: {
