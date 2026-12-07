@@ -2,6 +2,7 @@ import {
   CHAT_SSE_EVENT_TYPES,
   type ApprovalDto,
   type ApprovalStatus,
+  type ChatSettingsDto,
   type ChatSseEvent,
   type ConversationDto,
   type ConversationSnapshotDto,
@@ -18,12 +19,14 @@ import {
   type ToolStatusDto,
   type TurnDto,
   type TurnStatus,
+  type UpdateChatSettingsRequestDto,
   type UpdateConfigRequestDto,
 } from '../protocol.js';
 
 export type {
   ApprovalDto,
   ApprovalStatus,
+  ChatSettingsDto,
   ChatSseEvent,
   ConversationDto,
   ConversationSnapshotDto,
@@ -40,6 +43,7 @@ export type {
   ToolStatusDto,
   TurnDto,
   TurnStatus,
+  UpdateChatSettingsRequestDto,
   UpdateConfigRequestDto,
 };
 
@@ -68,6 +72,8 @@ export class ApiError extends Error {
 
 export interface ChatApiClient {
   listProviders(): Promise<ProviderDescriptorDto[]>;
+  getSettings(): Promise<ChatSettingsDto>;
+  updateSettings(patch: UpdateChatSettingsRequestDto): Promise<ChatSettingsDto>;
   listConversations(): Promise<ConversationDto[]>;
   createConversation(
     providerId: string,
@@ -146,6 +152,24 @@ export function createChatApiClient(
         '/api/chat/providers',
       );
       return data.providers;
+    },
+
+    async getSettings() {
+      const data = await requestJson<{ settings: ChatSettingsDto }>(
+        '/api/chat/settings',
+      );
+      return data.settings;
+    },
+
+    async updateSettings(patch: UpdateChatSettingsRequestDto) {
+      const data = await requestJson<{ settings: ChatSettingsDto }>(
+        '/api/chat/settings',
+        {
+          method: 'PATCH',
+          body: JSON.stringify(patch),
+        },
+      );
+      return data.settings;
     },
 
     async listConversations() {

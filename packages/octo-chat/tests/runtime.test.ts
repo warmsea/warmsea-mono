@@ -909,4 +909,210 @@ describe('ChatRuntime', () => {
       await runtime.stop();
     }
   });
+
+  it('passes defaultCwd on fresh open and applies model, effort, and context_window defaults sequentially', async () => {
+    const openedRequests: OpenSessionRequest[] = [];
+    const setConfigCalls: SetSessionConfigRequest[] = [];
+
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openedRequests.push(req);
+        // Initially model='fast' only allows effort=['low']; switching model='deep' unlocks effort=['medium','high'] and context_window=['200k']
+        let options: SessionConfigOption[] = [
+          {
+            id: 'model-opt',
+            category: 'model',
+            label: 'Model',
+            currentValue: 'fast',
+            options: [
+              { value: 'fast', label: 'Fast' },
+              { value: 'deep', label: 'Deep' },
+            ],
+          },
+          {
+            id: 'effort-opt',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: 'low',
+            options: [{ value: 'low', label: 'Low' }],
+          },
+        ];
+
+        return {
+          binding: { branch: req.branch, tip: null, resumeToken: 'tok-def' },
+          capabilities: baseCaps,
+          getConfigOptions() {
+            return options.map((o) => ({
+              ...o,
+              options: o.options.map((c) => ({ ...c })),
+            }));
+          },
+          async setConfigOption(change) {
+            setConfigCalls.push(change);
+            if (change.optionId === 'model-opt' && change.value === 'deep') {
+              options = [
+                { ...options[0], currentValue: 'deep' },
+                {
+                  id: 'effort-opt',
+                  category: 'effort',
+                  label: 'Effort',
+                  currentValue: 'medium',
+                  options: [
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'high', label: 'High' },
+                  ],
+                },
+                {
+                  id: 'ctx-opt',
+                  category: 'context_window',
+                  label: 'Context window',
+                  currentValue: '100k',
+                  options: [
+                    { value: '100k', label: '100k' },
+                    { value: '200k', label: '200k' },
+                  ],
+                },
+              ];
+            } else {
+              options = options.map((o) =>
+                o.id === change.optionId
+                  ? { ...o, currentValue: change.value }
+                  : o,
+              );
+            }
+            return options.map((o) => ({ ...o, options: [...o.options] }));
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed', resumeToken: 'tok-def' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime } = createTestEnv({ fake: provider });
+    try {
+      // Without defaults, cwd is omitted
+      const c0 = runtime.createConversation({ providerId: 'fake' });
+      await runtime.ensureConversationSession(c0.id);
+      expect(openedRequests[0]).toEqual({ start: 'fresh', branch: c0.id });
+      expect('cwd' in openedRequests[0]).toBe(false);
+      expect(setConfigCalls).toEqual([]);
+
+      // Configure defaults -> fresh session receives cwd and applies model -> effort -> context_window
+      runtime.updateSettings({
+        defaultModel: 'deep',
+        defaultEffort: 'high',
+        defaultContextWindow: '200k',
+        defaultCwd: '/workspace/octo',
+      });
+
+      const c1 = runtime.createConversation({ providerId: 'fake' });
+      const snapshot = await runtime.ensureConversationSession(c1.id);
+      expect(openedRequests[1]).toEqual({
+        start: 'fresh',
+        branch: c1.id,
+        cwd: '/workspace/octo',
+      });
+      expect(setConfigCalls).toEqual([
+        { optionId: 'model-opt', value: 'deep' },
+        { optionId: 'effort-opt', value: 'high' },
+        { optionId: 'ctx-opt', value: '200k' },
+      ]);
+      expect(snapshot?.configOptions.map((o) => o.currentValue)).toEqual([
+        'deep',
+        'high',
+        '200k',
+      ]);
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('gracefully skips non-matching defaults and setConfigOption errors without failing session creation', async () => {
+    const setConfigCalls: SetSessionConfigRequest[] = [];
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        let options: SessionConfigOption[] = [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: 'gpt-5',
+            options: [
+              { value: 'gpt-5', label: 'GPT-5' },
+              { value: 'broken-model', label: 'Broken Model' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: 'medium',
+            options: [
+              { value: 'low', label: 'Low' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'high', label: 'High' },
+            ],
+          },
+        ];
+        return {
+          binding: { branch: req.branch, tip: null, resumeToken: 'tok-skip' },
+          capabilities: baseCaps,
+          getConfigOptions() {
+            return options;
+          },
+          async setConfigOption(change) {
+            setConfigCalls.push(change);
+            if (change.optionId === 'model') {
+              throw new ProviderError(
+                'upstream_failure',
+                'Model switch failed',
+              );
+            }
+            options = options.map((o) =>
+              o.id === change.optionId
+                ? { ...o, currentValue: change.value }
+                : o,
+            );
+            return options;
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed', resumeToken: 'tok-skip' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime } = createTestEnv({ fake: provider });
+    try {
+      runtime.updateSettings({
+        defaultModel: 'broken-model',
+        defaultEffort: 'high',
+        defaultContextWindow: '999k', // not advertised by provider -> skipped
+      });
+
+      const conv = runtime.createConversation({ providerId: 'fake' });
+      const snapshot = await runtime.ensureConversationSession(conv.id);
+      expect(snapshot?.conversation.sessionState).toBe('ready');
+      expect(setConfigCalls).toEqual([
+        { optionId: 'model', value: 'broken-model' },
+        { optionId: 'effort', value: 'high' },
+      ]);
+      expect(
+        snapshot?.configOptions.find((o) => o.id === 'effort')?.currentValue,
+      ).toBe('high');
+    } finally {
+      await runtime.stop();
+    }
+  });
 });

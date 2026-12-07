@@ -239,3 +239,207 @@ test('boots real ReefServer + chatServerPlugin with zero-provider UX, mock strea
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('Settings -> Chat saves defaults and applies them to new conversations', async ({
+  page,
+}) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'octo-chat-e2e-defaults-'));
+  const openedCwds: Array<{ providerId: string; cwd?: string }> = [];
+
+  function makeConfigurableProvider(providerId: string): AgentProvider {
+    const capabilities: ProviderCapabilities = {
+      tools: false,
+      approvals: false,
+      resume: true,
+      fork: 'none',
+    };
+    return {
+      async describe() {
+        return capabilities;
+      },
+      async open(req) {
+        openedCwds.push({
+          providerId,
+          cwd: req.start === 'fresh' ? req.cwd : undefined,
+        });
+        let options: SessionConfigOption[] = [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: 'gpt-5',
+            options: [
+              { value: 'gpt-5', label: 'GPT-5' },
+              { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: 'low',
+            options: [{ value: 'low', label: 'Low' }],
+          },
+        ];
+
+        const session: AgentSession = {
+          binding: {
+            branch: req.branch,
+            tip: null,
+            resumeToken: `tok-${providerId}`,
+          },
+          capabilities,
+          getConfigOptions() {
+            return options.map((o) => ({
+              ...o,
+              options: o.options.map((c) => ({ ...c })),
+            }));
+          },
+          async setConfigOption({ optionId, value }) {
+            if (optionId === 'model' && value === 'claude-sonnet-4') {
+              options = [
+                { ...options[0]!, currentValue: 'claude-sonnet-4' },
+                {
+                  id: 'effort',
+                  category: 'effort',
+                  label: 'Effort',
+                  currentValue: 'medium',
+                  options: [
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'high', label: 'High' },
+                  ],
+                },
+                {
+                  id: 'context_window',
+                  category: 'context_window',
+                  label: 'Context window',
+                  currentValue: '100k',
+                  options: [
+                    { value: '100k', label: '100k' },
+                    { value: '200k', label: '200k' },
+                  ],
+                },
+              ];
+            } else {
+              options = options.map((o) =>
+                o.id === optionId ? { ...o, currentValue: value } : o,
+              );
+            }
+            return this.getConfigOptions!();
+          },
+          async *prompt({ input }): AsyncIterable<TurnEvent> {
+            yield { type: 'text.delta', text: `${providerId}: ${input}` };
+            yield { type: 'completed', resumeToken: `tok-${providerId}` };
+          },
+          async cancel() {},
+          async close() {},
+        };
+        return session;
+      },
+    };
+  }
+
+  const dualProviderPlugin = definePlugin({
+    id: 'dual-providers',
+    contributesTo: [agentProviderSlot],
+    activate(ctx) {
+      ctx.inject(agentProviderSlot, {
+        id: 'alpha',
+        label: 'Alpha Provider',
+        provider: makeConfigurableProvider('alpha'),
+      });
+      ctx.inject(agentProviderSlot, {
+        id: 'beta',
+        label: 'Beta Provider',
+        provider: makeConfigurableProvider('beta'),
+      });
+    },
+  });
+
+  const core = await createReefServer({
+    port: 0,
+    dataDir,
+    webDir: resolveWebDistDir(),
+    plugins: [agentAdapterPlugin, dualProviderPlugin, chatServerPlugin],
+  });
+
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  try {
+    await page.goto(core.url);
+    await expect(page.getByTestId('octo-chat-view')).toBeVisible();
+
+    // Open Settings -> Chat
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await page.getByTestId('settings-nav-chat').click();
+    await expect(page.getByTestId('chat-settings-section')).toBeVisible();
+
+    // Reject relative working directory
+    await page.getByTestId('chat-settings-cwd').fill('relative/path');
+    await page.getByTestId('chat-settings-save').click();
+    await expect(page.getByTestId('chat-settings-error')).toContainText(
+      'absolute path',
+    );
+
+    // Save valid defaults
+    await page.getByTestId('chat-settings-provider').selectOption('beta');
+    await page.getByTestId('chat-settings-model').fill('claude-sonnet-4');
+    await page.getByTestId('chat-settings-effort').fill('high');
+    await page.getByTestId('chat-settings-context-window').fill('200k');
+    await page.getByTestId('chat-settings-cwd').fill('/workspace/demo');
+    await page.getByTestId('chat-settings-save').click();
+    await expect(page.getByTestId('chat-settings-status')).toContainText(
+      'Chat defaults saved.',
+    );
+
+    // Return to Chat -> Beta Provider is pre-selected; start a new conversation
+    await page.getByTestId('octo-chat-icon').click();
+    await expect(page.getByTestId('octo-chat-view')).toBeVisible();
+    await expect(page.locator('#octo-chat-provider-select')).toHaveValue(
+      'beta',
+    );
+
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+
+    // Verify beta was opened with defaultCwd and all config defaults were applied
+    await expect
+      .poll(() =>
+        openedCwds.some(
+          (entry) =>
+            entry.providerId === 'beta' && entry.cwd === '/workspace/demo',
+        ),
+      )
+      .toBe(true);
+
+    // Inspect the newest conversation via API to confirm configOptions applied
+    const convsRes = await fetch(`${core.url}/api/chat/conversations`);
+    const convsBody = (await convsRes.json()) as {
+      conversations: Array<{ id: string; providerId: string }>;
+    };
+    const betaConv = convsBody.conversations.find(
+      (c) => c.providerId === 'beta',
+    );
+    expect(betaConv).toBeDefined();
+
+    const snapRes = await fetch(
+      `${core.url}/api/chat/conversations/${betaConv!.id}`,
+    );
+    const snapBody = (await snapRes.json()) as {
+      configOptions: SessionConfigOption[];
+    };
+    expect(
+      snapBody.configOptions.map((o) => [o.category, o.currentValue]),
+    ).toEqual([
+      ['model', 'claude-sonnet-4'],
+      ['effort', 'high'],
+      ['context_window', '200k'],
+    ]);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await core.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

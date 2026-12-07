@@ -65,7 +65,7 @@ const importMapBrowserStubs = new Map([
   ],
   [
     '@warmsea/ui-vue',
-    'export const Button = {}; export const IconButton = {}; export const Menu = {}; export const Select = {}; export const Textarea = {};',
+    'export const Button = {}; export const Heading = {}; export const IconButton = {}; export const Input = {}; export const Menu = {}; export const Select = {}; export const Text = {}; export const Textarea = {};',
   ],
 ]);
 

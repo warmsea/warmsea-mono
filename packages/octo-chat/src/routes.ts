@@ -19,6 +19,7 @@ import {
   createConversationRequestDtoSchema,
   decideApprovalRequestDtoSchema,
   submitTurnRequestDtoSchema,
+  updateChatSettingsRequestDtoSchema,
   updateConfigRequestDtoSchema,
   type ConversationDto,
   type ConversationSnapshotDto,
@@ -195,6 +196,39 @@ export function createChatRoutes(
       async handle() {
         const providers = await ctx.providers.list();
         return { status: 200, body: { providers } };
+      },
+    },
+    {
+      method: 'GET',
+      pattern: '/settings',
+      handle() {
+        return {
+          status: 200,
+          body: { settings: runtime.getSettings() },
+        };
+      },
+    },
+    {
+      method: 'PATCH',
+      pattern: '/settings',
+      async handle(req) {
+        const body = await readJsonBody(req);
+        if (!body.ok) return body.response;
+        const parsed = updateChatSettingsRequestDtoSchema.safeParse(body.value);
+        if (!parsed.success) {
+          return {
+            status: 400,
+            body: {
+              error: 'invalid_request',
+              message: parsed.error.issues[0]?.message ?? 'Invalid request.',
+            },
+          };
+        }
+        const settings = runtime.updateSettings(parsed.data);
+        return {
+          status: 200,
+          body: { settings },
+        };
       },
     },
     {

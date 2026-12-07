@@ -22,6 +22,7 @@ import {
 import { Button, IconButton, Select, type SelectOption } from '@warmsea/ui-vue';
 import type {
   ApprovalDto,
+  ChatSettingsDto,
   ChatSseEvent,
   ConversationDto,
   ConversationSnapshotDto,
@@ -51,6 +52,7 @@ const client: ChatApiClient =
 const providers = ref<ProviderDescriptorDto[]>([]);
 const providersLoaded = ref<boolean>(false);
 const noProviderLoaded = ref<boolean>(false);
+const defaultProviderId = ref<string | null>(null);
 const selectedProviderId = ref<string | null>(null);
 const conversations = ref<ConversationDto[]>([]);
 const activeConversationId = ref<string | null>(null);
@@ -176,17 +178,38 @@ function markZeroProviderState() {
   errorText.value = '';
 }
 
-function applyProviders(providerList: ProviderDescriptorDto[]) {
+function applyProviders(
+  providerList: ProviderDescriptorDto[],
+  nextDefaultProvider?: string | null,
+) {
   providers.value = providerList;
   providersLoaded.value = true;
   noProviderLoaded.value = providerList.length === 0;
+
+  if (nextDefaultProvider !== undefined) {
+    const prevDefault = defaultProviderId.value;
+    defaultProviderId.value = nextDefaultProvider;
+    if (
+      nextDefaultProvider !== prevDefault &&
+      nextDefaultProvider !== null &&
+      providerList.some((p) => p.id === nextDefaultProvider && p.available)
+    ) {
+      selectedProviderId.value = nextDefaultProvider;
+      return;
+    }
+  }
 
   const currentStillAvailable =
     selectedProviderId.value !== null &&
     providerList.some((p) => p.id === selectedProviderId.value && p.available);
   if (!currentStillAvailable) {
+    const preferred = defaultProviderId.value
+      ? providerList.find(
+          (p) => p.id === defaultProviderId.value && p.available,
+        )
+      : undefined;
     const firstAvailable = providerList.find((p) => p.available);
-    selectedProviderId.value = firstAvailable?.id ?? null;
+    selectedProviderId.value = preferred?.id ?? firstAvailable?.id ?? null;
   }
 }
 
@@ -208,9 +231,15 @@ async function refreshProviders() {
   const requestId = ++providerRefreshId;
   const wasZeroProvider = isZeroProvider.value;
   try {
-    const providerList = await client.listProviders();
+    const [providerList, settings] = await Promise.all([
+      client.listProviders(),
+      client.getSettings().catch(() => undefined),
+    ]);
     if (isUnmounted || requestId !== providerRefreshId) return;
-    applyProviders(providerList);
+    applyProviders(
+      providerList,
+      settings !== undefined ? (settings.defaultProvider ?? null) : undefined,
+    );
     if (
       wasZeroProvider &&
       conversations.value.length === 0 &&
@@ -648,13 +677,14 @@ onMounted(async () => {
   startPluginEventsSubscription();
   const initRefreshId = ++providerRefreshId;
   try {
-    const [providerList, convList] = await Promise.all([
+    const [providerList, convList, settings] = await Promise.all([
       client.listProviders(),
       client.listConversations(),
+      client.getSettings().catch((): ChatSettingsDto => ({})),
     ]);
     if (isUnmounted) return;
     if (initRefreshId === providerRefreshId) {
-      applyProviders(providerList);
+      applyProviders(providerList, settings.defaultProvider ?? null);
     }
     conversations.value = convList;
 

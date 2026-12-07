@@ -249,4 +249,61 @@ describe('ChatStorage', () => {
       storage.close();
     }
   });
+
+  it('persists chat settings, honors fallback defaults, and keeps explicitly cleared fields cleared across reopens', () => {
+    const { storage, dbPath } = createTempStorage();
+    const fallbacks = {
+      defaultProvider: 'copilot',
+      defaultModel: 'gpt-5',
+      defaultCwd: '/fallback/workspace',
+    };
+    try {
+      // Initial read returns fallback defaults
+      expect(storage.getSettings(fallbacks)).toEqual(fallbacks);
+
+      // Partial update overrides selected fields and adds new ones
+      const updated = storage.updateSettings(
+        {
+          defaultModel: 'claude-sonnet-4',
+          defaultEffort: 'high',
+          defaultContextWindow: '200k',
+        },
+        fallbacks,
+      );
+      expect(updated).toEqual({
+        defaultProvider: 'copilot',
+        defaultModel: 'claude-sonnet-4',
+        defaultEffort: 'high',
+        defaultContextWindow: '200k',
+        defaultCwd: '/fallback/workspace',
+      });
+
+      // Explicitly clearing a field overrides its fallback default
+      const cleared = storage.updateSettings(
+        {
+          defaultProvider: null,
+          defaultCwd: null,
+        },
+        fallbacks,
+      );
+      expect(cleared).toEqual({
+        defaultModel: 'claude-sonnet-4',
+        defaultEffort: 'high',
+        defaultContextWindow: '200k',
+      });
+    } finally {
+      storage.close();
+    }
+
+    const reopened = new ChatStorage(dbPath);
+    try {
+      expect(reopened.getSettings(fallbacks)).toEqual({
+        defaultModel: 'claude-sonnet-4',
+        defaultEffort: 'high',
+        defaultContextWindow: '200k',
+      });
+    } finally {
+      reopened.close();
+    }
+  });
 });

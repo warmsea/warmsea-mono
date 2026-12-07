@@ -5,6 +5,8 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 ## Routes
 
 - `GET /api/chat/providers` — list available agent providers.
+- `GET /api/chat/settings` — fetch persisted chat defaults (`defaultProvider`, `defaultModel`, `defaultEffort`, `defaultContextWindow`, `defaultCwd`).
+- `PATCH /api/chat/settings` — update or clear chat defaults (validates `defaultCwd` as an absolute path when non-empty; clears fields on `null` or empty string).
 - `GET /api/chat/conversations` — list stored conversations.
 - `POST /api/chat/conversations` — create a conversation, eagerly open its provider session, and return `{ conversation, configOptions }`.
 - `GET /api/chat/conversations/:id` — eagerly ensure the provider session (when not `session_lost`) and return the conversation snapshot including `configOptions`.
@@ -19,7 +21,7 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 
 - `@warmsea/octo-chat` — root convenience export (`chatServerPlugin`, `chatServerConfigSchema`, `ChatRuntime`, `ChatStorage`, `toConversationDto`, and session config types).
 - `@warmsea/octo-chat/server` — Reef server plugin export (`chatServerPlugin`, `chatServerConfigSchema`, `ChatServerConfig`) requiring `agentRegistryService` and injecting `/api/chat/*` into `httpRouteSlot` plus `dist/web/index.js` & `dist/web/style.css` into `webBundleSlot`.
-- `@warmsea/octo-chat/web` — runtime browser Reef plugin export (`chatWebPlugin`, default export `chatWebPlugin`, `ChatView`, `ChatIcon`, `createChatApiClient`, `ApiError`) injecting the Chat icon into `appBarSlot` and `ChatView` into `viewSlot`.
+- `@warmsea/octo-chat/web` — runtime browser Reef plugin export (`chatWebPlugin`, default export `chatWebPlugin`, `ChatView`, `ChatIcon`, `ChatSettingsSection`, `createChatApiClient`, `ApiError`) injecting the Chat icon into `appBarSlot`, `ChatView` into `viewSlot`, and `ChatSettingsSection` into `settingsSectionSlot`.
 - `@warmsea/octo-chat/web/style.css` — compiled stylesheet for `chatWebPlugin` (bundles `@warmsea/ui-ai/style.css` followed by `octo-chat`'s own styles).
 - `@warmsea/octo-chat/protocol` — browser-safe Zod schemas, wire DTO types (`ConversationDto`, `MessageDto`, `TurnDto`, `ApprovalDto`, `ConversationSnapshotDto`, request DTOs), and SSE event contracts (`CHAT_SSE_EVENT_TYPES`, `ChatSseEvent`).
 
