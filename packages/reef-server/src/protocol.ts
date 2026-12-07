@@ -17,6 +17,7 @@ export type PluginHealthDto = z.infer<typeof PluginHealthDtoSchema>;
 export const HealthResponseDto = z.object({
   ok: z.boolean(),
   status: PluginHealthStatusSchema,
+  appName: z.string().min(1),
   plugins: z.record(z.string(), PluginHealthDtoSchema),
 });
 export type HealthResponseDto = z.infer<typeof HealthResponseDto>;

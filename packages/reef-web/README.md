@@ -13,7 +13,7 @@ Generic Reef Vue + `@warmsea/ui-vue` browser shell (`webPlugin`, `bootstrapReefW
 
 `vite.web.config.ts` builds `dist/web/` containing the protected `webPlugin` (`id: 'web'`) shell and shared ESM shims (`/assets/shared/{vue,ui-vue,reef,reef-web}.js`) mapped in a single `<script type="importmap">` before any module script.
 
-`webPlugin` provides a bottom `AppBar` Settings item, a two-pane Settings view synced to `/settings/<sectionId>` extensible via `settingsSectionSlot`, and a built-in **Plugins** management section. Dynamic plugin stylesheets are tracked via `<link data-reef-plugin="<pluginId>">`.
+`webPlugin` provides a bottom `AppBar` Settings item, a two-pane Settings view synced to `/settings/<sectionId>` extensible via `settingsSectionSlot`, and a built-in **Plugins** management section. On bootstrap, `bootstrapReefWeb` reads `appName` from `GET /api/health` and updates `document.title` (defaulting to `'Reef'`). Dynamic plugin stylesheets are tracked via `<link data-reef-plugin="<pluginId>">`.
 
 ## Verification
 

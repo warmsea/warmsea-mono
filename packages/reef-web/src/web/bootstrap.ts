@@ -30,6 +30,8 @@ type RemotePluginLifecycleEvent =
       readonly pluginId: string;
     };
 
+const DEFAULT_APP_NAME = 'Reef';
+
 export interface BootstrapReefWebOptions {
   readonly mountTarget?: string | Element;
   readonly apiBaseUrl?: string;
@@ -169,6 +171,27 @@ export async function bootstrapReefWeb(
     }
   }
 
+  async function syncAppNameFromServer(): Promise<void> {
+    let appName = DEFAULT_APP_NAME;
+    try {
+      const res = await fetch(`${apiBaseUrl}/api/health`);
+      if (res.ok) {
+        const payload = (await res.json()) as { appName?: unknown };
+        if (
+          typeof payload?.appName === 'string' &&
+          payload.appName.trim().length > 0
+        ) {
+          appName = payload.appName.trim();
+        }
+      }
+    } catch {
+      // Fall back to default app name when /api/health is unreachable.
+    }
+    if (!disposed) {
+      document.title = appName;
+    }
+  }
+
   async function syncPluginsFromServer(): Promise<void> {
     const res = await fetch(`${apiBaseUrl}/api/plugins`);
     if (!res.ok) {
@@ -246,7 +269,9 @@ export async function bootstrapReefWeb(
     });
   }
 
-  enqueue(() => syncPluginsFromServer());
+  enqueue(async () => {
+    await Promise.all([syncAppNameFromServer(), syncPluginsFromServer()]);
+  });
 
   await queue;
 

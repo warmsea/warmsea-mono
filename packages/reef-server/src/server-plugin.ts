@@ -131,6 +131,7 @@ export interface ServerRuntimeBridge {
 export const ServerConfigSchema = z.object({
   host: z.enum(['127.0.0.1', 'localhost', '::1']).default('127.0.0.1'),
   port: z.number().int().min(0).max(65535).default(3789),
+  appName: z.string().trim().min(1).default('Reef'),
   allowedOrigins: z.array(z.string().url()).default([]),
   maxBodyBytes: z
     .number()
@@ -836,6 +837,7 @@ export const serverPlugin: ReefPlugin<ServerConfig> = definePlugin({
             const payload: HealthResponseDto = {
               ok: overall !== 'unhealthy',
               status: overall,
+              appName: ctx.config.appName,
               plugins: pluginsHealth,
             };
             sendJson(res, 200, payload, undefined, rawMethod);

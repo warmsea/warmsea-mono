@@ -12,7 +12,7 @@ Generic Node Reef HTTP/SSE host runtime, protected `serverPlugin`, HTTP/SSE rout
 
 ## Runtime Behavior
 
-`createReefServer({ dataDir, ... })` requires an explicit `dataDir`, loads `<dataDir>/config.json`, starts the protected `serverPlugin` (`id: 'server'`), and manages a runtime plugin catalog with `load`, `loadById`, `unload`, `reload`, and atomic `plugins.<id>.enabled` persistence (stripping the reserved `enabled` key before passing plugin config to `reef.load()`).
+`createReefServer({ dataDir, ... })` requires an explicit `dataDir`, accepts optional `appName` (defaulting to `'Reef'`, exposed in `GET /api/health`), loads `<dataDir>/config.json`, starts the protected `serverPlugin` (`id: 'server'`), and manages a runtime plugin catalog with `load`, `loadById`, `unload`, `reload`, and atomic `plugins.<id>.enabled` persistence (stripping the reserved `enabled` key before passing plugin config to `reef.load()`).
 
 Static web assets are not served by default unless a caller passes `webDir: '<path>'` or a plugin injects into `staticAssetSlot`.
 

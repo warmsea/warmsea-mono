@@ -131,6 +131,7 @@ test('boots default @warmsea/octo-app with built-in web shell, default plugins, 
 
   try {
     await page.goto(app.url);
+    await expect(page).toHaveTitle('Octo');
     await expect(page.getByTestId('octo-chat-icon')).toBeVisible();
     await expect(page.getByTestId('octo-chat-view')).toBeVisible();
     await expect(page.locator('link[data-reef-plugin="chat"]')).toHaveCount(1);

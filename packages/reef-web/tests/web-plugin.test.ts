@@ -396,6 +396,106 @@ describe('webPlugin', () => {
     expect(window.location.pathname).toBe('/settings/plugins');
   });
 
+  it('bootstrapReefWeb updates document.title from GET /api/health and defaults to Reef when omitted or unreachable', async () => {
+    class FakeEventSource {
+      constructor(public url: string) {}
+      addEventListener() {}
+      close() {}
+    }
+    vi.stubGlobal('EventSource', FakeEventSource);
+
+    // 1. Custom appName from /api/health
+    document.title = 'Initial';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/health')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              status: 'healthy',
+              appName: 'Coral Studio',
+              plugins: {},
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ revision: 0, plugins: [] }),
+        };
+      }),
+    );
+
+    const customRuntime = await bootstrapReefWeb({
+      mountTarget: mountEl,
+      apiBaseUrl: 'http://127.0.0.1:3789',
+    });
+    expect(document.title).toBe('Coral Studio');
+    await customRuntime.dispose();
+
+    // 2. Omitted appName defaults to Reef
+    document.title = 'Stale Title';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/health')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              status: 'healthy',
+              plugins: {},
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ revision: 0, plugins: [] }),
+        };
+      }),
+    );
+
+    const omittedRuntime = await bootstrapReefWeb({
+      mountTarget: mountEl,
+      apiBaseUrl: 'http://127.0.0.1:3789',
+    });
+    expect(document.title).toBe('Reef');
+    await omittedRuntime.dispose();
+
+    // 3. Unreachable /api/health defaults to Reef without failing bootstrap
+    document.title = 'Stale Title';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/health')) {
+          throw new Error('network error');
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ revision: 0, plugins: [] }),
+        };
+      }),
+    );
+
+    const unreachableRuntime = await bootstrapReefWeb({
+      mountTarget: mountEl,
+      apiBaseUrl: 'http://127.0.0.1:3789',
+    });
+    cleanups.push(async () => {
+      await unreachableRuntime.dispose();
+    });
+    expect(document.title).toBe('Reef');
+  });
+
   it('bootstrapReefWeb protects webPlugin and syncs plugin.loaded / plugin.unloaded SSE', async () => {
     const sseListeners = new Map<string, ((ev: Event) => void)[]>();
     class FakeEventSource {
