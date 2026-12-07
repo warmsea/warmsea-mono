@@ -169,6 +169,7 @@ async function main() {
     assert.ok(css?.includes('.wui-chat-input'));
     assert.ok(css?.includes('.wui-chat-transcript'));
     assert.ok(css?.includes('.wui-markdown-content'));
+    assert.ok(css?.includes('.wui-model-picker'));
     assert.ok(css?.includes('.wui-reasoning-block'));
     assert.ok(css?.includes('.wui-tool-activity'));
     assert.ok(css?.includes('.wui-user-message'));
@@ -197,12 +198,13 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'MarkdownContent', 'ReasoningBlock', 'ToolActivity', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'MarkdownContent', 'ModelPicker', 'ReasoningBlock', 'ToolActivity', 'UserMessage']);
 assert.equal(typeof library.AgentTurn, 'object');
 assert.equal(typeof library.ApprovalCard, 'object');
 assert.equal(typeof library.ChatInput, 'object');
 assert.equal(typeof library.ChatTranscript, 'object');
 assert.equal(typeof library.MarkdownContent, 'object');
+assert.equal(typeof library.ModelPicker, 'object');
 assert.equal(typeof library.ReasoningBlock, 'object');
 assert.equal(typeof library.ToolActivity, 'object');
 assert.equal(typeof library.UserMessage, 'object');
@@ -227,6 +229,7 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   ChatInput,
   ChatTranscript,
   MarkdownContent,
+  ModelPicker,
   ReasoningBlock,
   ToolActivity,
   UserMessage,
@@ -241,6 +244,11 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   type ChatInputSlotState,
   type ChatTranscriptProps,
   type MarkdownContentProps,
+  type ModelPickerChange,
+  type ModelPickerOption,
+  type ModelPickerOptionCategory,
+  type ModelPickerOptionChoice,
+  type ModelPickerProps,
   type ReasoningBlockProps,
   type ToolActivityItem,
   type ToolActivityProps,
@@ -306,6 +314,35 @@ const markdownContentProps: MarkdownContentProps = {
 };
 // @ts-expect-error content is required and must be string
 const invalidMarkdownContentProps: MarkdownContentProps = { content: 123 };
+const modelPickerComponent: import('vue').Component = ModelPicker;
+const modelPickerCategory: ModelPickerOptionCategory = 'model';
+const modelPickerChoice: ModelPickerOptionChoice = {
+  value: 'm1',
+  label: 'Model 1',
+  description: 'Fast',
+};
+const modelPickerOption: ModelPickerOption = {
+  id: 'model',
+  category: modelPickerCategory,
+  label: 'Model',
+  currentValue: 'm1',
+  options: [modelPickerChoice],
+};
+const modelPickerChange: ModelPickerChange = { optionId: 'model', value: 'm1' };
+const modelPickerProps: ModelPickerProps = {
+  options: [modelPickerOption],
+  disabled: false,
+  label: 'Model options',
+  placeholder: 'Select model',
+  variant: 'outlined',
+  size: 'medium',
+};
+declare const modelPickerInstance: InstanceType<typeof ModelPicker>;
+modelPickerInstance.$emit('select', modelPickerChange);
+// @ts-expect-error options is required
+const missingModelPickerOptions: ModelPickerProps = { label: 'Model' };
+// @ts-expect-error select emits ModelPickerChange
+modelPickerInstance.$emit('select', 'm1');
 const reasoningBlockComponent: import('vue').Component = ReasoningBlock;
 const reasoningBlockProps: ReasoningBlockProps = {
   summary: 'Thought for 9s',
@@ -429,6 +466,9 @@ void [
   markdownContentComponent,
   markdownContentProps,
   invalidMarkdownContentProps,
+  modelPickerComponent,
+  modelPickerProps,
+  missingModelPickerOptions,
   reasoningBlockComponent,
   reasoningBlockProps,
   reasoningBlockDefaults,

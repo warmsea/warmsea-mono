@@ -8,6 +8,7 @@ application execution and persistence. Exported components:
 - `ChatInput` — controlled prompt input surface ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx)).
 - `ChatTranscript` — scrollable conversation container with smart auto-scroll and empty state ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-transcript/ChatTranscript.mdx)).
 - `MarkdownContent` — controlled, XSS-safe Markdown renderer for agent prose ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/markdown-content/MarkdownContent.mdx)).
+- `ModelPicker` — controlled cascading model and session-option picker built on `Menu` ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/model-picker/ModelPicker.mdx)).
 - `ReasoningBlock` — muted, collapsible thinking/reasoning summary for `AgentTurn` ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/reasoning-block/ReasoningBlock.mdx)).
 - `ToolActivity` — compact collapsible disclosure row for tool calls and grouped tool activities ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/tool-activity/ToolActivity.mdx)).
 - `UserMessage` — controlled user message bubble ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/user-message/UserMessage.mdx)).
@@ -113,6 +114,8 @@ Open `http://127.0.0.1:4175/` for the `ChatInput` demo,
 `&disabled`, `&status=approved|rejected`, `&decided=...`, and `&rtl`),
 `http://127.0.0.1:4175/?markdown-content` for the `MarkdownContent` demo
 (supports `&streaming` and `&rtl`),
+`http://127.0.0.1:4175/?model-picker` for the `ModelPicker` demo
+(supports `&single`, `&disabled`, `&outlined`, `&medium`, and `&rtl`),
 `http://127.0.0.1:4175/?reasoning-block` for the `ReasoningBlock` demo
 (supports `&thinking`, `&static`, `&open`, and `&rtl`),
 `http://127.0.0.1:4175/?tool-activity` for the `ToolActivity` demo (supports

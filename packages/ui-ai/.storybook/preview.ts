@@ -22,6 +22,8 @@ const preview: Preview = {
             ['Docs', 'Demos', 'Playground'],
             'MarkdownContent',
             ['Docs', 'Demos', 'Playground'],
+            'ModelPicker',
+            ['Docs', 'Demos', 'Playground'],
             'ReasoningBlock',
             ['Docs', 'Demos', 'Playground'],
             'ToolActivity',

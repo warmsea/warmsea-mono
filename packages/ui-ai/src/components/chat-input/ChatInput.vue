@@ -8,32 +8,19 @@ import {
   useId,
   watch,
 } from 'vue';
-import { ChevronDown, SendHorizontal } from '@lucide/vue';
-import {
-  Button,
-  IconButton,
-  Menu,
-  Textarea,
-  type MenuItem,
-} from '@warmsea/ui-vue';
+import { SendHorizontal } from '@lucide/vue';
+import { IconButton, Textarea } from '@warmsea/ui-vue';
+import ModelPicker, {
+  type ModelPickerChange,
+  type ModelPickerOption,
+  type ModelPickerOptionCategory,
+  type ModelPickerOptionChoice,
+} from '../model-picker/ModelPicker.vue';
 
-export type ChatInputOptionCategory = 'model' | 'effort' | 'context_window';
-export interface ChatInputOptionChoice {
-  value: string;
-  label: string;
-  description?: string;
-}
-export interface ChatInputConfigOption {
-  id: string;
-  category: ChatInputOptionCategory;
-  label: string;
-  currentValue: string;
-  options: readonly ChatInputOptionChoice[];
-}
-export interface ChatInputConfigChange {
-  optionId: string;
-  value: string;
-}
+export type ChatInputOptionCategory = ModelPickerOptionCategory;
+export type ChatInputOptionChoice = ModelPickerOptionChoice;
+export type ChatInputConfigOption = ModelPickerOption;
+export type ChatInputConfigChange = ModelPickerChange;
 export interface ChatInputProps {
   modelValue: string;
   label: string;
@@ -94,76 +81,6 @@ const hasConfigOptions = computed(
 const configTriggerDisabled = computed(() =>
   Boolean(props.configDisabled || unavailable.value),
 );
-
-function currentChoiceLabel(option: ChatInputConfigOption): string {
-  const match = option.options.find(
-    (choice) => choice.value === option.currentValue,
-  );
-  return match?.label ?? option.currentValue;
-}
-const configTriggerText = computed(() => {
-  const options = availableConfigOptions.value;
-  if (!options.length) return '';
-  const model = options.find((option) => option.category === 'model');
-  const effort = options.find((option) => option.category === 'effort');
-  if (model) {
-    const modelLabel = currentChoiceLabel(model);
-    return effort
-      ? `${modelLabel} · ${currentChoiceLabel(effort)}`
-      : modelLabel;
-  }
-  return currentChoiceLabel(options[0]!);
-});
-const configMenuLabel = computed(
-  () => props.configLabel?.trim() || 'Model and session options',
-);
-const configAccessibleLabel = computed(() =>
-  configTriggerText.value
-    ? `${configMenuLabel.value}: ${configTriggerText.value}`
-    : configMenuLabel.value,
-);
-function configChoiceItemId(optionId: string, value: string): string {
-  return `${encodeURIComponent(optionId)}:${encodeURIComponent(value)}`;
-}
-const configMenuData = computed(() => {
-  const options = availableConfigOptions.value;
-  const lookup = new Map<string, ChatInputConfigChange>();
-  if (options.length === 1) {
-    const option = options[0]!;
-    const items: MenuItem[] = option.options.map((choice) => {
-      const itemId = configChoiceItemId(option.id, choice.value);
-      lookup.set(itemId, { optionId: option.id, value: choice.value });
-      return {
-        id: itemId,
-        label: choice.label,
-        description: choice.description,
-        checked: choice.value === option.currentValue,
-      };
-    });
-    return { items, lookup };
-  }
-  const items: MenuItem[] = options.map((option) => ({
-    id: option.id,
-    label: option.label,
-    value: currentChoiceLabel(option),
-    children: option.options.map((choice) => {
-      const itemId = configChoiceItemId(option.id, choice.value);
-      lookup.set(itemId, { optionId: option.id, value: choice.value });
-      return {
-        id: itemId,
-        label: choice.label,
-        description: choice.description,
-        checked: choice.value === option.currentValue,
-      };
-    }),
-  }));
-  return { items, lookup };
-});
-function onConfigSelect(item: MenuItem) {
-  if (configTriggerDisabled.value) return;
-  const change = configMenuData.value.lookup.get(item.id);
-  if (change) emit('select-config', change);
-}
 const managed = new Set(['class', 'style', 'aria-describedby', 'aria-label']);
 function nativeAttrs() {
   return Object.fromEntries(
@@ -290,31 +207,14 @@ defineExpose({ focus: () => field.value?.focus() });
       @keydown="keydown"
     />
     <div class="wui-chat-input__actions">
-      <Menu
+      <ModelPicker
         v-if="hasConfigOptions"
         class="wui-chat-input__config"
-        :label="configAccessibleLabel"
-        :items="configMenuData.items"
+        :options="availableConfigOptions"
         :disabled="configTriggerDisabled"
-        @select="onConfigSelect"
-      >
-        <template #trigger="{ triggerProps }">
-          <Button
-            variant="subtle"
-            size="small"
-            :aria-label="configAccessibleLabel"
-            v-bind="triggerProps"
-          >
-            <span class="wui-chat-input__config-trigger-label">{{
-              configTriggerText
-            }}</span>
-            <ChevronDown
-              class="wui-chat-input__config-chevron"
-              aria-hidden="true"
-            />
-          </Button>
-        </template>
-      </Menu>
+        :label="configLabel"
+        @select="emit('select-config', $event)"
+      />
       <slot name="actions-start" v-bind="slotState" />
       <div class="wui-chat-input__extra-actions">
         <slot name="actions-end" v-bind="slotState" />
@@ -371,16 +271,6 @@ defineExpose({ focus: () => field.value?.focus() });
 }
 .wui-chat-input__config {
   min-inline-size: 0;
-}
-.wui-chat-input__config-trigger-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wui-chat-input__config-chevron {
-  flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
 }
 .wui-chat-input__sr-only {
   position: absolute;

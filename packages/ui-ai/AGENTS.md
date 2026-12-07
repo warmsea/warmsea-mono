@@ -6,13 +6,14 @@
   [ChatInput](src/components/chat-input/ChatInput.mdx),
   [ChatTranscript](src/components/chat-transcript/ChatTranscript.mdx),
   [MarkdownContent](src/components/markdown-content/MarkdownContent.mdx),
+  [ModelPicker](src/components/model-picker/ModelPicker.mdx),
   [ReasoningBlock](src/components/reasoning-block/ReasoningBlock.mdx),
   [ToolActivity](src/components/tool-activity/ToolActivity.mdx),
   [UserMessage](src/components/user-message/UserMessage.mdx)) before editing.
   This guide is source-only; README's source-hosted links also serve extracted packages.
 - Own reusable AI conversation and prompt UI components (`AgentTurn`,
   `ApprovalCard`, `ChatInput`, `ChatTranscript`, `MarkdownContent`,
-  `ReasoningBlock`, `ToolActivity`, `UserMessage`), not chat sessions, models,
+  `ModelPicker`, `ReasoningBlock`, `ToolActivity`, `UserMessage`), not chat sessions, models,
   attachments, request admission, retry, or draft persistence. `AgentTurn`
   provides a full-width, unboxed vertical stack (`<article>`, optional
   `header`/`footer` slots, controlled `streaming` / `label` props) for
@@ -30,6 +31,10 @@
   zero-dependency AST-to-Vue (`h()`) renderer without `v-html`, keeping raw HTML
   escaped, allowing only `http:`, `https:`, and `mailto:` links with
   `rel="noopener noreferrer"`, and handling partial streaming Markdown safely.
+  `ModelPicker` renders a controlled model and session-option selector built on
+  `@warmsea/ui-vue` `Menu` and `Button` (flat menu for one option, cascading
+  submenus for multiple options, with optional `variant`, `size`, `disabled`,
+  `label`, and `placeholder`) without provider selection or session state.
   `ReasoningBlock` renders a muted, low-emphasis collapsible thinking/reasoning
   summary (`summary`, `thinking`, `content`, controlled `open` / `update:open`
   or uncontrolled `defaultOpen`, default slot) that falls back to a static
