@@ -74,12 +74,10 @@ describe('createOctoApp', () => {
     writeFileSync(
       join(dataDir, 'config.json'),
       JSON.stringify({
+        host: '127.0.0.1',
+        port: 0,
+        maxBodyBytes: 2_097_152,
         plugins: {
-          server: {
-            host: '127.0.0.1',
-            port: 0,
-            maxBodyBytes: 2_097_152,
-          },
           'agent-copilot': {
             enabled: false,
             instances: [{ id: 'copilot-custom', label: 'Custom Copilot' }],
@@ -254,5 +252,39 @@ describe('createOctoApp', () => {
     >;
     expect(persisted['agent-sdk']?.enabled).toBe(false);
     expect(persisted.chat?.enabled).toBe(false);
+  });
+
+  it('uses canonical top-level server config and ignores legacy plugins.server overrides', async () => {
+    const dataDir = makeTempDir('octo-app-top-level-server-');
+    writeFileSync(
+      join(dataDir, 'config.json'),
+      JSON.stringify({
+        host: '127.0.0.1',
+        port: 0,
+        plugins: {
+          server: {
+            host: 'invalid-legacy-host',
+            port: 99999,
+          },
+        },
+      }),
+      'utf8',
+    );
+
+    const app = await createOctoApp({ dataDir });
+    apps.push(app);
+
+    expect(app.host).toBe('127.0.0.1');
+    expect(app.port).toBeGreaterThan(0);
+
+    const overriddenApp = await createOctoApp({
+      dataDir,
+      host: 'localhost',
+      port: 0,
+    });
+    apps.push(overriddenApp);
+
+    expect(overriddenApp.host).toBe('localhost');
+    expect(overriddenApp.port).toBeGreaterThan(0);
   });
 });

@@ -2,14 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { loadServerConfig, type ServerHostConfig } from '@warmsea/reef-server';
-import { z } from 'zod';
+import type { StandardSchemaV1Issue } from '@warmsea/reef';
 import {
-  defaultDataDir,
-  isPluginEnabled,
-  isRecord,
-  serverPluginConfigSchema,
-} from './config.js';
+  extractPluginConfig,
+  loadServerConfig,
+  type ServerHostConfig,
+} from '@warmsea/reef-server';
+import { z } from 'zod';
+import { defaultDataDir, isPluginEnabled, isRecord } from './config.js';
 import { DEFAULT_OCTO_PLUGINS } from './index.js';
 
 export type DoctorCheckStatus = 'ok' | 'warn' | 'fail' | 'skip';
@@ -318,6 +318,43 @@ function checkPiProvider(
   };
 }
 
+function formatStandardIssuePath(
+  pluginId: string,
+  issue: StandardSchemaV1Issue,
+): string {
+  const segments = ['plugins', pluginId];
+  if (issue.path) {
+    for (const segment of issue.path) {
+      const key =
+        typeof segment === 'object' && segment !== null && 'key' in segment
+          ? segment.key
+          : segment;
+      segments.push(String(key));
+    }
+  }
+  return segments.join('.');
+}
+
+function validateDefaultPluginConfigs(
+  plugins: Readonly<Record<string, unknown>>,
+): string[] {
+  const details: string[] = [];
+  for (const plugin of DEFAULT_OCTO_PLUGINS) {
+    if (!plugin.configSchema) continue;
+    const { config: pluginConfig } = extractPluginConfig(plugins[plugin.id]);
+    const result = plugin.configSchema['~standard'].validate(pluginConfig);
+    if (result instanceof Promise) continue;
+    if (result.issues && result.issues.length > 0) {
+      for (const issue of result.issues) {
+        details.push(
+          `${formatStandardIssuePath(plugin.id, issue)}: ${issue.message}`,
+        );
+      }
+    }
+  }
+  return details;
+}
+
 export function runDoctor(options: DoctorOptions = {}): DoctorReport {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
@@ -352,14 +389,24 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
   } else {
     try {
       const loaded = loadServerConfig(dataDir);
-      serverPluginConfigSchema.parse(loaded.plugins.server);
-      config = loaded;
-      checks.push({
-        id: 'config',
-        label: 'Configuration',
-        status: 'ok',
-        summary: `Valid (${configPath})`,
-      });
+      const pluginIssues = validateDefaultPluginConfigs(loaded.plugins);
+      if (pluginIssues.length > 0) {
+        checks.push({
+          id: 'config',
+          label: 'Configuration',
+          status: 'fail',
+          summary: `Invalid configuration in ${configPath}`,
+          details: pluginIssues,
+        });
+      } else {
+        config = loaded;
+        checks.push({
+          id: 'config',
+          label: 'Configuration',
+          status: 'ok',
+          summary: `Valid (${configPath})`,
+        });
+      }
     } catch (error) {
       const details: string[] = [];
       let summary = `Invalid configuration in ${configPath}`;
