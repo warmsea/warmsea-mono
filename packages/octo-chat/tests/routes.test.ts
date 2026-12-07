@@ -555,6 +555,21 @@ describe('createChatRoutes routes', () => {
         )) as HttpJsonResponse;
       const lostConvId = (lostCreate.body as { conversation: { id: string } })
         .conversation.id;
+      const lostTurnRes = (await lostPlugin1.routes
+        .find(
+          (r) =>
+            r.method === 'POST' && r.pattern === '/conversations/:id/turns',
+        )!
+        .handle(
+          makeReq({
+            method: 'POST',
+            path: `/conversations/${lostConvId}/turns`,
+            params: { id: lostConvId },
+            body: { text: 'Establish history', clientRequestId: 'req-lost-1' },
+          }),
+        )) as HttpJsonResponse;
+      expect(lostTurnRes.status).toBe(202);
+      await new Promise((r) => setTimeout(r, 30));
       await lostPlugin1.stop?.();
 
       failResume = true;

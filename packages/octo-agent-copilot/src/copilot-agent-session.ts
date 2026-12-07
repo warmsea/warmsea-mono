@@ -260,6 +260,7 @@ export async function openCopilotSession(
   active.session = new CopilotSession(
     request.branch,
     request.start === 'resume' ? request.tip : null,
+    request.start === 'resume',
     connection,
     onClose,
   );
@@ -277,15 +278,17 @@ class CopilotSession implements AgentSession {
   constructor(
     branch: string,
     tip: string | null,
+    resumed: boolean,
     private connection: Connection,
     private readonly onClose?: () => void,
   ) {
     this.capabilities = connection.resumable
       ? capabilities
       : nonResumableCapabilities;
-    this.binding = connection.resumable
-      ? { branch, tip, resumeToken: connection.id }
-      : { branch, tip };
+    this.binding =
+      connection.resumable && resumed
+        ? { branch, tip, resumeToken: connection.id }
+        : { branch, tip };
     this.configOptions = mapConfigOptions(connection.configOptions);
   }
   private applyConfigOptions(

@@ -1020,6 +1020,36 @@ export class ChatStorage {
         }
       }
 
+      const staleEmptyRows = this.db
+        .prepare(
+          `SELECT id, session_state FROM conversations
+           WHERE tip_turn_id IS NULL
+             AND (session_state = 'session_lost' OR resume_token IS NOT NULL)
+             AND NOT EXISTS (SELECT 1 FROM turns WHERE turns.conversation_id = conversations.id)`,
+        )
+        .all() as unknown as Array<{ id: string; session_state: SessionState }>;
+      for (const conv of staleEmptyRows) {
+        const nextState: SessionState =
+          conv.session_state === 'session_lost'
+            ? 'unbound'
+            : conv.session_state;
+        this.db
+          .prepare(
+            `UPDATE conversations
+             SET session_state = ?, resume_token = NULL, provider_binding_json = NULL, updated_at = ?
+             WHERE id = ?`,
+          )
+          .run(nextState, now, conv.id);
+        if (conv.session_state === 'session_lost') {
+          this.appendEventInternal(
+            conv.id,
+            'session.state',
+            { sessionState: nextState },
+            now,
+          );
+        }
+      }
+
       return { interruptedTurns, expiredApprovals };
     });
   }

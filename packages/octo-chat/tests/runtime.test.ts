@@ -795,7 +795,16 @@ describe('ChatRuntime', () => {
       const c3 = runtime.createConversation({ providerId: 'fake' });
 
       await runtime.ensureConversationSession(c1.id);
-      await runtime.ensureConversationSession(c2.id);
+      // Complete a turn on c2 so it has persisted history and a resumeToken
+      const c2Turn = runtime.submitTurn({
+        conversationId: c2.id,
+        clientRequestId: 'c-c2-turn',
+        text: 'persist me',
+      });
+      if (c2Turn.kind !== 'created') throw new Error('expected created');
+      await waitFor(
+        () => storage.getTurn(c2Turn.turn.id)?.status === 'completed',
+      );
       // Touch c1 so c2 becomes LRU
       await runtime.ensureConversationSession(c1.id);
       // Opening c3 exceeds maxIdleSessions=2 -> c2 should be evicted
@@ -1111,6 +1120,74 @@ describe('ChatRuntime', () => {
       expect(
         snapshot?.configOptions.find((o) => o.id === 'effort')?.currentValue,
       ).toBe('high');
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it('re-opens empty conversations fresh instead of resuming a 0-turn token or marking session_lost', async () => {
+    const openCalls: OpenSessionRequest[] = [];
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCalls.push(req);
+        if (req.start === 'resume') {
+          throw new ProviderError(
+            'context_unavailable',
+            'Empty session has no persisted history',
+          );
+        }
+        return {
+          binding: {
+            branch: req.branch,
+            tip: null,
+            resumeToken: 'tok-unpersisted',
+          },
+          capabilities: baseCaps,
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'text.delta', text: 'hello' };
+            yield { type: 'completed', resumeToken: 'tok-persisted' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime, storage } = createTestEnv(
+      { fake: provider },
+      {
+        maxIdleSessions: 1,
+        idleSessionTtlMs: 60_000,
+      },
+    );
+    try {
+      const c1 = runtime.createConversation({ providerId: 'fake' });
+      const c2 = runtime.createConversation({ providerId: 'fake' });
+
+      // Eager open on empty conversation should not persist a 0-turn resumeToken
+      const snap1 = await runtime.ensureConversationSession(c1.id);
+      expect(snap1?.conversation.sessionState).toBe('ready');
+      expect(snap1?.conversation.resumeToken).toBeNull();
+
+      // Simulate a legacy DB row that already stored a stale 0-turn resumeToken
+      storage.updateSessionBinding(c1.id, {
+        resumeToken: 'tok-legacy-empty',
+      });
+
+      // Evict c1 via LRU by opening c2
+      await runtime.ensureConversationSession(c2.id);
+
+      // Re-opening empty c1 must open fresh, clear the stale token, and stay ready
+      const reopened = await runtime.ensureConversationSession(c1.id);
+      expect(reopened?.conversation.sessionState).toBe('ready');
+      expect(reopened?.conversation.resumeToken).toBeNull();
+      expect(openCalls.filter((o) => o.branch === c1.id)).toEqual([
+        { start: 'fresh', branch: c1.id },
+        { start: 'fresh', branch: c1.id },
+      ]);
     } finally {
       await runtime.stop();
     }

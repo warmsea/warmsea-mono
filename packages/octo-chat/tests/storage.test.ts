@@ -306,4 +306,52 @@ describe('ChatStorage', () => {
       reopened.close();
     }
   });
+
+  it('heals empty 0-turn conversations stuck in session_lost on startup while preserving interrupted-turn session_lost', () => {
+    const { storage, dbPath } = createTempStorage();
+    const emptyLost = storage.createConversation({ providerId: 'copilot' });
+    storage.updateSessionBinding(emptyLost.id, {
+      sessionState: 'session_lost',
+      resumeToken: 'a87ed910-b3fe-49fc-9045-e2fe32938b2c',
+      providerBindingJson: JSON.stringify({
+        branch: emptyLost.id,
+        tip: null,
+        resumeToken: 'a87ed910-b3fe-49fc-9045-e2fe32938b2c',
+      }),
+    });
+
+    const interruptedLost = storage.createConversation({
+      providerId: 'copilot',
+    });
+    const admitted = storage.admitTurn({
+      conversationId: interruptedLost.id,
+      clientRequestId: 'req-interrupted',
+      text: 'Interrupted before completion',
+    });
+    if (admitted.kind !== 'created') throw new Error('expected created');
+    storage.completeTurn(admitted.turn.id, {
+      status: 'interrupted',
+      failureCode: 'outcome_unknown',
+      failureMessage: 'Interrupted',
+    });
+    storage.updateSessionBinding(interruptedLost.id, {
+      sessionState: 'session_lost',
+    });
+    storage.close();
+
+    const reopened = new ChatStorage(dbPath);
+    try {
+      reopened.recoverOnStartup();
+
+      const healed = reopened.getConversation(emptyLost.id);
+      expect(healed?.sessionState).toBe('unbound');
+      expect(healed?.resumeToken).toBeNull();
+      expect(healed?.providerBindingJson).toBeNull();
+
+      const stillLost = reopened.getConversation(interruptedLost.id);
+      expect(stillLost?.sessionState).toBe('session_lost');
+    } finally {
+      reopened.close();
+    }
+  });
 });

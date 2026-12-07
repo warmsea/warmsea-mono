@@ -474,12 +474,15 @@ export class ChatRuntime {
     }
 
     const settings = this.getSettings();
-    const request: OpenSessionRequest = current.resumeToken
+    const shouldResume = Boolean(
+      current.resumeToken && current.tipTurnId !== null,
+    );
+    const request: OpenSessionRequest = shouldResume
       ? {
           start: 'resume',
           branch: current.id,
           tip: current.tipTurnId,
-          resumeToken: current.resumeToken,
+          resumeToken: current.resumeToken!,
         }
       : {
           start: 'fresh',
@@ -536,7 +539,10 @@ export class ChatRuntime {
 
       this.storage.updateSessionBinding(current.id, {
         sessionState: 'ready',
-        resumeToken: session.binding.resumeToken ?? current.resumeToken,
+        resumeToken:
+          current.tipTurnId !== null
+            ? (session.binding.resumeToken ?? current.resumeToken)
+            : null,
         providerBindingJson: JSON.stringify(session.binding),
       });
       this.emitAndPersist(current.id, 'session.state', {
