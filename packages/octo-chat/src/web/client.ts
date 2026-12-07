@@ -97,6 +97,7 @@ export interface ChatApiClient {
     onError?: () => void,
     onOpen?: () => void,
   ): () => void;
+  subscribePluginEvents?(onChange: () => void): () => void;
 }
 
 export interface ChatApiClientOptions {
@@ -266,6 +267,23 @@ export function createChatApiClient(
         }
         es.onerror = null;
         es.onopen = null;
+        es.close();
+      };
+    },
+
+    subscribePluginEvents(onChange) {
+      if (!options.eventSourceFactory && typeof EventSource === 'undefined') {
+        return () => {};
+      }
+      const es = makeEventSource(`${baseUrl}/api/plugins/events`);
+      const handleLifecycle = () => {
+        onChange();
+      };
+      es.addEventListener('plugin.loaded', handleLifecycle);
+      es.addEventListener('plugin.unloaded', handleLifecycle);
+      return () => {
+        es.removeEventListener('plugin.loaded', handleLifecycle);
+        es.removeEventListener('plugin.unloaded', handleLifecycle);
         es.close();
       };
     },
