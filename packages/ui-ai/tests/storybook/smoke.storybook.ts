@@ -120,6 +120,7 @@ const expectedComponents = [
   'ChatInput',
   'ChatTranscript',
   'MarkdownContent',
+  'ModelPicker',
   'ReasoningBlock',
   'ToolActivity',
   'UserMessage',

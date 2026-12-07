@@ -1,0 +1,71 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ModelPicker.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# ModelPicker
+
+A controlled, reusable model and session-option selector built on
+`@warmsea/ui-vue`'s `Menu` and `Button`. Designed for both compact prompt bars
+(such as `ChatInput`) and standalone settings forms.
+
+## Public contract
+
+Props (`ModelPickerProps`):
+
+- `options: readonly ModelPickerOption[]` (required) — controlled option
+  categories (`model`, `effort`, `context_window`, or any future option
+  category). Categories with empty `options` arrays are ignored.
+- `disabled?: boolean` (default `false`) — disables the trigger button and
+  suppresses `select` emissions. Also automatically disabled when no populated
+  options exist.
+- `label?: string` (default `'Model and session options'`) — accessible base
+  label for the trigger button and menu popover.
+- `placeholder?: string` (default `'Select model'`) — fallback trigger text when
+  no options are populated or the primary option has an empty `currentValue`.
+- `variant?: ButtonProps['variant']` (default `'subtle'`) — `@warmsea/ui-vue`
+  `Button` visual variant (for example `'subtle'` in `ChatInput` or `'outlined'`
+  in settings forms).
+- `size?: ButtonProps['size']` (default `'small'`) — `@warmsea/ui-vue` `Button`
+  size.
+
+Exported types:
+
+- `ModelPickerOptionCategory`: `'model' | 'effort' | 'context_window' | (string & {})`
+- `ModelPickerOptionChoice`: `{ value: string; label: string; description?: string }`
+- `ModelPickerOption`: `{ id: string; category: ModelPickerOptionCategory; label: string; currentValue: string; options: readonly ModelPickerOptionChoice[] }`
+- `ModelPickerChange`: `{ optionId: string; value: string }`
+- `ModelPickerProps`
+
+Events:
+
+- `select(change: ModelPickerChange)` — emitted with `{ optionId, value }` when
+  a choice is selected while enabled.
+
+When only one option category has choices, its choices render directly as
+`menuitemradio` items in the root menu. When multiple categories are populated,
+each category renders as a submenu parent displaying its current value with
+`menuitemradio` choices inside its submenu.
+
+The trigger displays the current `model` choice label (appending ` · <effort>`
+when an `effort` option is also available, or falling back to the first
+available option's current choice label, or `placeholder` when unset/empty).
+
+## Accessibility and styles
+
+`ModelPicker` delegates popover positioning, `role="menu"` / `role="menuitem"` /
+`role="menuitemradio"`, keyboard navigation (`ArrowDown`, `ArrowUp`,
+`ArrowRight`, `ArrowLeft`, `Escape`), outside-click dismissal, and focus
+restoration directly to `@warmsea/ui-vue`'s `Menu` and `Button`.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Application integration
+
+`ModelPicker` is strictly controlled, SSR-safe, and free of provider selection,
+session, or transport state. Consumers handle `@select` and update `options`
+with the acknowledged selection.
+
+</main>

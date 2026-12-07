@@ -18,6 +18,14 @@ export { default as ChatTranscript } from './components/chat-transcript/ChatTran
 export type { ChatTranscriptProps } from './components/chat-transcript/ChatTranscript.vue';
 export { default as MarkdownContent } from './components/markdown-content/MarkdownContent.vue';
 export type { MarkdownContentProps } from './components/markdown-content/MarkdownContent.vue';
+export { default as ModelPicker } from './components/model-picker/ModelPicker.vue';
+export type {
+  ModelPickerChange,
+  ModelPickerOption,
+  ModelPickerOptionCategory,
+  ModelPickerOptionChoice,
+  ModelPickerProps,
+} from './components/model-picker/ModelPicker.vue';
 export { default as ReasoningBlock } from './components/reasoning-block/ReasoningBlock.vue';
 export type { ReasoningBlockProps } from './components/reasoning-block/ReasoningBlock.vue';
 export { default as ToolActivity } from './components/tool-activity/ToolActivity.vue';
