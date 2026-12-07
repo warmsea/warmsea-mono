@@ -9,10 +9,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
-
-const require = createRequire(import.meta.url);
+import { join, resolve } from 'node:path';
 
 async function checkPackage() {
   assert.equal(globalThis.Bun?.version, '1.4.3');
@@ -41,7 +38,7 @@ async function checkPackage() {
       await readFile(join(dest, 'package.json'), 'utf8'),
     );
     const depNames = Object.keys(packedManifest.dependencies ?? {}).sort();
-    assert.deepEqual(depNames, ['@warmsea/reef', '@warmsea/reef-server']);
+    assert.deepEqual(depNames, ['@warmsea/reef']);
 
     const reefDest = join(temp, 'node_modules', '@warmsea', 'reef');
     await mkdir(reefDest, { recursive: true });
@@ -50,22 +47,6 @@ async function checkPackage() {
     await cp(join(reefRoot, 'dist'), join(reefDest, 'dist'), {
       recursive: true,
     });
-
-    const serverDest = join(temp, 'node_modules', '@warmsea', 'reef-server');
-    await mkdir(serverDest, { recursive: true });
-    const serverRoot = resolve('..', 'reef-server');
-    await cp(
-      join(serverRoot, 'package.json'),
-      join(serverDest, 'package.json'),
-    );
-    await cp(join(serverRoot, 'dist'), join(serverDest, 'dist'), {
-      recursive: true,
-    });
-
-    const serverRequire = createRequire(join(serverRoot, 'package.json'));
-    const zodPkgPath = serverRequire.resolve('zod/package.json');
-    const zodDest = join(temp, 'node_modules', 'zod');
-    await cp(dirname(zodPkgPath), zodDest, { recursive: true });
 
     await writeFile(join(temp, 'package.json'), '{"type":"module"}');
     await writeFile(
@@ -94,7 +75,7 @@ assert.equal(webMod.webShellService.id, 'reef:web:shell');
 
 const hostMod = await import('@warmsea/reef-web/host');
 assert.equal(typeof hostMod.resolveWebDistDir, 'function');
-assert.equal(typeof hostMod.webAssetsPlugin, 'object');
+assert.equal('webAssetsPlugin' in hostMod, false);
 const webDistDir = hostMod.resolveWebDistDir();
 assert.equal(existsSync(join(webDistDir, 'index.html')), true);
 assert.equal(existsSync(join(webDistDir, 'assets', 'shared', 'reef-web.js')), true);

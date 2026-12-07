@@ -151,13 +151,13 @@
       "version": "0.1.0",
       "dependencies": {
         "@warmsea/reef": "workspace:^",
-        "@warmsea/reef-server": "workspace:^",
       },
       "devDependencies": {
         "@playwright/test": "1.64.0",
         "@types/node": "24.10.1",
         "@vitejs/plugin-vue": "6.0.10",
         "@vue/test-utils": "2.5.1",
+        "@warmsea/reef-server": "workspace:^",
         "@warmsea/ui-tokens": "workspace:^",
         "@warmsea/ui-vue": "workspace:^",
         "eslint": "10.12.0",
