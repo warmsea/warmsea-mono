@@ -1,3 +1,4 @@
+import '@warmsea/ui-ai/style.css';
 import './style.css';
 import { appBarSlot, viewSlot } from '@warmsea/reef-web';
 import { definePlugin, type ReefPlugin } from '@warmsea/reef';

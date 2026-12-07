@@ -12,7 +12,7 @@ Generic Reef Vue + `@warmsea/ui-vue` browser shell (`webPlugin`, `bootstrapReefW
 
 ## Built-in Web Shell & Import Map
 
-`vite.web.config.ts` builds `dist/web/` containing the protected `webPlugin` (`id: 'web'`) shell and shared ESM shims (`/assets/shared/{vue,ui-vue,ui-ai,reef,reef-web}.js`) mapped in a single `<script type="importmap">` before any module script.
+`vite.web.config.ts` builds `dist/web/` containing the protected `webPlugin` (`id: 'web'`) shell and shared ESM shims (`/assets/shared/{vue,ui-vue,reef,reef-web}.js`) mapped in a single `<script type="importmap">` before any module script.
 
 `webPlugin` provides a bottom `AppBar` Settings item, a two-pane Settings view synced to `/settings/<sectionId>` extensible via `settingsSectionSlot`, and a built-in **Plugins** management section. Dynamic plugin stylesheets are tracked via `<link data-reef-plugin="<pluginId>">`.
 

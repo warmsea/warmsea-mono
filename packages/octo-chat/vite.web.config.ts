@@ -7,7 +7,6 @@ const packageDir = import.meta.dirname;
 const SHARED_EXTERNALS = [
   'vue',
   '@warmsea/ui-vue',
-  '@warmsea/ui-ai',
   '@warmsea/reef',
   '@warmsea/reef-web',
 ] as const;
