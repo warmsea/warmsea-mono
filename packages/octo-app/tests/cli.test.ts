@@ -246,7 +246,7 @@ describe('runDoctor', () => {
     const invalidSchemaDir = makeTempDir('octo-doctor-bad-schema-');
     writeFileSync(
       join(invalidSchemaDir, 'config.json'),
-      JSON.stringify({ plugins: { server: { port: 99999 } } }),
+      JSON.stringify({ host: '0.0.0.0', port: 99999 }),
       'utf8',
     );
     const badSchemaReport = runDoctor({
@@ -257,9 +257,98 @@ describe('runDoctor', () => {
       findExecutable: () => undefined,
     });
     expect(badSchemaReport.ok).toBe(false);
-    expect(badSchemaReport.checks.find((c) => c.id === 'config')?.status).toBe(
-      'fail',
+    const badSchemaCheck = badSchemaReport.checks.find(
+      (c) => c.id === 'config',
     );
+    expect(badSchemaCheck?.status).toBe('fail');
+    expect(badSchemaCheck?.details).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^host:/),
+        expect.stringMatching(/^port:/),
+      ]),
+    );
+  });
+
+  it('fails configuration check with prefixed paths when default plugin configs are invalid', () => {
+    const dataDir = makeTempDir('octo-doctor-bad-plugin-config-');
+    writeFileSync(
+      join(dataDir, 'config.json'),
+      JSON.stringify({
+        host: '127.0.0.1',
+        port: 3789,
+        plugins: {
+          'agent-copilot': {
+            enabled: false,
+            instances: [{ id: '-invalid-' }],
+          },
+          'agent-pi': {
+            instances: [{ id: '' }],
+          },
+          chat: {
+            cancelGraceMs: -5,
+          },
+        },
+      }),
+      'utf8',
+    );
+
+    const report = runDoctor({
+      dataDir,
+      env: {},
+      nodeVersion: 'v24.20.0',
+      bunVersion: '1.4.3',
+      findExecutable: () => undefined,
+    });
+
+    expect(report.ok).toBe(false);
+    const configCheck = report.checks.find((c) => c.id === 'config');
+    expect(configCheck?.status).toBe('fail');
+    expect(configCheck?.details).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^plugins\.agent-copilot\.instances\.0\.id:/),
+        expect.stringMatching(/^plugins\.agent-pi\.instances\.0\.id:/),
+        expect.stringMatching(/^plugins\.chat\.cancelGraceMs:/),
+      ]),
+    );
+    expect(report.checks.find((c) => c.id === 'plugins')?.status).toBe('skip');
+  });
+
+  it('passes configuration check for valid top-level server config and plugin configs with enabled: false', () => {
+    const dataDir = makeTempDir('octo-doctor-valid-plugin-config-');
+    writeFileSync(
+      join(dataDir, 'config.json'),
+      JSON.stringify({
+        host: 'localhost',
+        port: 4123,
+        maxBodyBytes: 2_097_152,
+        plugins: {
+          'agent-copilot': {
+            enabled: false,
+            instances: [{ id: 'copilot-custom', label: 'Custom Copilot' }],
+          },
+          'agent-pi': {
+            enabled: false,
+            instances: [{ id: 'pi-custom', label: 'Custom Pi' }],
+          },
+          chat: {
+            enabled: false,
+            cancelGraceMs: 5000,
+          },
+        },
+      }),
+      'utf8',
+    );
+
+    const report = runDoctor({
+      dataDir,
+      env: {},
+      nodeVersion: 'v24.20.0',
+      bunVersion: '1.4.3',
+      findExecutable: () => undefined,
+    });
+
+    expect(report.ok).toBe(true);
+    expect(report.checks.find((c) => c.id === 'config')?.status).toBe('ok');
   });
 
   it('discovers executables on PATH with findExecutableOnPath', () => {

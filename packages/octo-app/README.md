@@ -53,11 +53,9 @@ bun run dev -- doctor
 
 ```json
 {
+  "host": "127.0.0.1",
+  "port": 3789,
   "plugins": {
-    "server": {
-      "host": "127.0.0.1",
-      "port": 3789
-    },
     "agent-copilot": {
       "enabled": true
     },
@@ -71,7 +69,7 @@ bun run dev -- doctor
 }
 ```
 
-Any default plugin entry with `"enabled": false` is registered in the runtime plugin catalog as `'unloaded'` on startup and can be hot-loaded later via Settings → Plugins or `POST /api/plugins/:id/load` (which persists `enabled: true` back to `config.json`). Active default plugins can also be hot-unloaded or reloaded at runtime. Explicit options passed to `createOctoApp(options)` override `plugins.server` and top-level `config.json` values.
+Any default plugin entry with `"enabled": false` is registered in the runtime plugin catalog as `'unloaded'` on startup and can be hot-loaded later via Settings → Plugins or `POST /api/plugins/:id/load` (which persists `enabled: true` back to `config.json`). Active default plugins can also be hot-unloaded or reloaded at runtime. Explicit options passed to `createOctoApp(options)` override top-level `config.json` values (`host`, `port`, `allowedOrigins`, `maxBodyBytes`).
 
 ## Verification
 

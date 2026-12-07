@@ -11,11 +11,7 @@ import {
   type ReefServerOptions,
 } from '@warmsea/reef-server';
 import { resolveWebDistDir } from '@warmsea/reef-web/host';
-import {
-  defaultDataDir,
-  resolveDefaultPluginEntry,
-  serverPluginConfigSchema,
-} from './config.js';
+import { defaultDataDir, resolveDefaultPluginEntry } from './config.js';
 
 export { defaultDataDir, loadServerConfig };
 export type OctoApp = ReefServer;
@@ -35,9 +31,6 @@ export async function createOctoApp(
 ): Promise<OctoApp> {
   const dataDir = options.dataDir ?? defaultDataDir();
   const fileConfig = loadServerConfig(dataDir);
-  const serverPluginConfig = serverPluginConfigSchema.parse(
-    fileConfig.plugins.server,
-  );
 
   const plugins: (ReefPluginLike | ReefServerLoadEntry)[] =
     DEFAULT_OCTO_PLUGINS.map((plugin) =>
@@ -51,11 +44,6 @@ export async function createOctoApp(
     ...options,
     dataDir,
     webDir: options.webDir ?? resolveWebDistDir(),
-    host: options.host ?? serverPluginConfig?.host,
-    port: options.port ?? serverPluginConfig?.port,
-    allowedOrigins:
-      options.allowedOrigins ?? serverPluginConfig?.allowedOrigins,
-    maxBodyBytes: options.maxBodyBytes ?? serverPluginConfig?.maxBodyBytes,
     plugins,
   });
 }
