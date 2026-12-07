@@ -10,4 +10,4 @@
   - Render approval `choices` verbatim from the server; never invent or rename options.
   - Use `onDeactivated`/`onActivated` to pause idle SSE streams on tab switch and reconnect via `afterSeq` on reactivation.
   - Never override `.wui-*` styles from `@warmsea/ui-vue` or `@warmsea/ui-ai`.
-- Run `npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 -- bun run --filter @warmsea/octo-chat check:ci` after changes.
+- Run `bun run --filter @warmsea/octo-chat check:ci` after changes (use the root `README.md` `npm exec` fallback only if pinned Bun/Node are not on `PATH`).

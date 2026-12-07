@@ -39,7 +39,7 @@ Exits `0` when all checks pass (including warnings) and `1` when a blocking erro
 
 ## Local development
 
-From `packages/octo-app` (prefix with `npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 --` if pinned Node/Bun are not on `PATH`):
+From `packages/octo-app` (use the root [`README.md`](../../README.md#setup) `npm exec` fallback only if pinned Bun/Node are not on `PATH`):
 
 ```sh
 bun run dev
@@ -73,7 +73,7 @@ Any default plugin entry with `"enabled": false` is registered in the runtime pl
 
 ## Verification
 
-Run focused checks from `packages/octo-app` (prefix with `npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 --` if pinned Node/Bun are not on `PATH`):
+Run focused checks from `packages/octo-app` (use the root [`README.md`](../../README.md#setup) `npm exec` fallback only if pinned Bun/Node are not on `PATH`):
 
 ```sh
 bun run check:local tests/app.test.ts
@@ -88,5 +88,5 @@ bun run test:e2e
 Run full package CI acceptance from the repository root:
 
 ```sh
-npm exec --yes --package=node@24.20.0 --package=bun@1.4.3 -- bun run --filter @warmsea/octo-app check:ci
+bun run --filter @warmsea/octo-app check:ci
 ```
