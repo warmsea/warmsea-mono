@@ -1,6 +1,6 @@
 # `@warmsea/reef-web`
 
-Generic Reef Vue + `@warmsea/ui-vue` browser shell (`webPlugin`, `bootstrapReefWeb`), 100% browser-safe web slot contracts, Vite shared import-map build (`dist/web/`), and Node host asset helpers (`@warmsea/reef-web/host`).
+Generic Reef Vue + `@warmsea/ui-vue` browser shell (`webPlugin`, `bootstrapReefWeb`), 100% browser-safe web slot contracts, Vite shared import-map build (`dist/web/`), and Node host asset helper (`@warmsea/reef-web/host`).
 
 ## Entrypoints
 
@@ -8,7 +8,6 @@ Generic Reef Vue + `@warmsea/ui-vue` browser shell (`webPlugin`, `bootstrapReefW
   - `appBarSlot` (`reef:web:app-bar`), `viewSlot` (`reef:web:views`), `settingsSectionSlot` (`reef:web:settings-sections`), `webShellService` (`reef:web:shell`), `AppBarSlotItem`, `ViewSlotItem`, `SettingsSectionSlotItem`, `WebShellService`, `ReefWebPluginProps`.
 - `@warmsea/reef-web/host` (Node-only host helper):
   - `resolveWebDistDir(): string` — resolves the built `dist/web` directory for `createReefServer({ webDir: resolveWebDistDir(), ... })`.
-  - `webAssetsPlugin` — a Reef plugin that injects `{ dir: resolveWebDistDir(), spaFallback: true }` into `staticAssetSlot` from `@warmsea/reef-server`.
 
 ## Built-in Web Shell & Import Map
 
