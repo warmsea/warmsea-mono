@@ -152,9 +152,21 @@ test('boots real ReefServer + chatServerPlugin with zero-provider UX, mock strea
     await expect(noProviderNotice).toContainText('No agent providers loaded');
     await expect(page.getByRole('button', { name: 'New chat' })).toBeDisabled();
 
-    // 2. Hot-load mock provider plugin -> full streaming, config, approval, and cancel work
+    // Open Plugin Settings directly from the zero-provider empty state
+    const openPluginSettingsBtn = page.getByTestId(
+      'octo-chat-open-plugin-settings',
+    );
+    await expect(openPluginSettingsBtn).toBeVisible();
+    await openPluginSettingsBtn.click();
+    await expect(page.getByTestId('plugins-settings')).toBeVisible();
+
+    // Return to Chat view
+    await page.getByTestId('octo-chat-icon').click();
+    await expect(page.getByTestId('octo-chat-view')).toBeVisible();
+    await expect(noProviderNotice).toBeVisible();
+
+    // 2. Hot-load mock provider plugin -> updates live without page reload
     await core.load(makeMockProviderPlugin());
-    await page.reload();
 
     await expect(page.getByTestId('octo-chat-view')).toBeVisible();
     await expect(page.getByTestId('octo-chat-no-provider')).toHaveCount(0);
@@ -191,15 +203,24 @@ test('boots real ReefServer + chatServerPlugin with zero-provider UX, mock strea
     await page.getByRole('button', { name: 'Stop' }).click();
     await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
 
-    // 3. Unload mock provider -> existing conversation history remains browsable with guidance banner
+    // 3. Hot-unload mock provider -> updates live without page reload, history remains browsable
     await core.unload('mock-provider');
-    await page.reload();
 
     await expect(page.getByTestId('octo-chat-no-provider')).toBeVisible();
     await expect(
       page.locator('.wui-agent-turn .wui-markdown-content').first(),
     ).toContainText('Hello from Octo: ping');
     await expect(textarea).toBeDisabled();
+
+    // Navigate to Settings -> Plugins from the zero-provider banner, re-load provider, and switch back
+    await page.getByTestId('octo-chat-open-plugin-settings').click();
+    await expect(page.getByTestId('plugins-settings')).toBeVisible();
+
+    await core.load(makeMockProviderPlugin());
+    await page.getByTestId('octo-chat-icon').click();
+    await expect(page.getByTestId('octo-chat-view')).toBeVisible();
+    await expect(page.getByTestId('octo-chat-no-provider')).toHaveCount(0);
+    await expect(textarea).toBeEnabled();
 
     // 4. Live core.unload('chat') removes icon, view, stylesheet, falls back to Settings view, returns 404
     await core.unload('chat');

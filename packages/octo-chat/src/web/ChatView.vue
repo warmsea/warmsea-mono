@@ -69,9 +69,14 @@ const connectionStatus = ref<'connected' | 'reconnecting'>('connected');
 const lastSeq = ref<number>(0);
 
 let unsubscribeEvents: (() => void) | null = null;
+let unsubscribePluginEvents: (() => void) | null = null;
 let selectionRequestId = 0;
 let selectionAbortController: AbortController | null = null;
+let providerRefreshId = 0;
+let isUnmounted = false;
 let isDeactivated = false;
+let needsProviderRefreshOnActivate = false;
+let isCreatingConversation = false;
 let ssePaused = false;
 const settledTurnIds = new Set<string>();
 
@@ -169,6 +174,61 @@ function markZeroProviderState() {
   providers.value = [];
   selectedProviderId.value = null;
   errorText.value = '';
+}
+
+function applyProviders(providerList: ProviderDescriptorDto[]) {
+  providers.value = providerList;
+  providersLoaded.value = true;
+  noProviderLoaded.value = providerList.length === 0;
+
+  const currentStillAvailable =
+    selectedProviderId.value !== null &&
+    providerList.some((p) => p.id === selectedProviderId.value && p.available);
+  if (!currentStillAvailable) {
+    const firstAvailable = providerList.find((p) => p.available);
+    selectedProviderId.value = firstAvailable?.id ?? null;
+  }
+}
+
+function stopPluginEventsSubscription() {
+  if (unsubscribePluginEvents) {
+    unsubscribePluginEvents();
+    unsubscribePluginEvents = null;
+  }
+}
+
+function startPluginEventsSubscription() {
+  if (unsubscribePluginEvents || !client.subscribePluginEvents) return;
+  unsubscribePluginEvents = client.subscribePluginEvents(() => {
+    void refreshProviders();
+  });
+}
+
+async function refreshProviders() {
+  const requestId = ++providerRefreshId;
+  const wasZeroProvider = isZeroProvider.value;
+  try {
+    const providerList = await client.listProviders();
+    if (isUnmounted || requestId !== providerRefreshId) return;
+    applyProviders(providerList);
+    if (
+      wasZeroProvider &&
+      conversations.value.length === 0 &&
+      !activeConversationId.value &&
+      hasAvailableProvider.value
+    ) {
+      await handleCreateConversation();
+    }
+  } catch (err) {
+    if (isUnmounted || requestId !== providerRefreshId) return;
+    if (isNoProviderLoadedError(err)) {
+      markZeroProviderState();
+    }
+  }
+}
+
+function handleOpenPluginSettings() {
+  props.shell?.setActiveView('settings', 'plugins');
 }
 
 function stopSubscription() {
@@ -425,11 +485,13 @@ async function selectConversation(id: string) {
 }
 
 async function handleCreateConversation() {
+  if (isCreatingConversation) return;
   const provider =
     providers.value.find(
       (p) => p.id === selectedProviderId.value && p.available,
     ) ?? providers.value.find((p) => p.available);
   if (!provider) return;
+  isCreatingConversation = true;
   errorText.value = '';
   try {
     const created = await client.createConversation(provider.id);
@@ -446,6 +508,8 @@ async function handleCreateConversation() {
     }
     errorText.value =
       err instanceof Error ? err.message : 'Failed to create conversation';
+  } finally {
+    isCreatingConversation = false;
   }
 }
 
@@ -581,24 +645,26 @@ async function handleApprovalDecision(approvalId: string, choice: string) {
 }
 
 onMounted(async () => {
+  startPluginEventsSubscription();
+  const initRefreshId = ++providerRefreshId;
   try {
     const [providerList, convList] = await Promise.all([
       client.listProviders(),
       client.listConversations(),
     ]);
-    providers.value = providerList;
-    providersLoaded.value = true;
-    noProviderLoaded.value = providerList.length === 0;
-    const firstAvailable = providerList.find((p) => p.available);
-    selectedProviderId.value = firstAvailable?.id ?? null;
+    if (isUnmounted) return;
+    if (initRefreshId === providerRefreshId) {
+      applyProviders(providerList);
+    }
     conversations.value = convList;
 
     if (convList.length > 0) {
       await selectConversation(convList[0]!.id);
-    } else if (firstAvailable) {
+    } else if (hasAvailableProvider.value) {
       await handleCreateConversation();
     }
   } catch (err) {
+    if (isUnmounted) return;
     if (isNoProviderLoadedError(err)) {
       markZeroProviderState();
       return;
@@ -610,6 +676,8 @@ onMounted(async () => {
 
 onDeactivated(() => {
   isDeactivated = true;
+  needsProviderRefreshOnActivate = true;
+  stopPluginEventsSubscription();
   if (!isTurnActive.value && unsubscribeEvents) {
     stopSubscription();
     ssePaused = true;
@@ -618,14 +686,21 @@ onDeactivated(() => {
 
 onActivated(() => {
   isDeactivated = false;
+  if (needsProviderRefreshOnActivate) {
+    needsProviderRefreshOnActivate = false;
+    startPluginEventsSubscription();
+    void refreshProviders();
+  }
   if (ssePaused && activeConversationId.value && !unsubscribeEvents) {
     subscribeToConversation(activeConversationId.value, lastSeq.value);
   }
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   cancelPendingSelection();
   stopSubscription();
+  stopPluginEventsSubscription();
   ssePaused = false;
 });
 </script>
@@ -713,7 +788,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        v-if="isZeroProvider && activeConversation"
+        v-if="isZeroProvider && activeConversation && !isTranscriptEmpty"
         class="octo-chat-banner octo-chat-banner-warning"
         data-testid="octo-chat-no-provider"
         role="status"
@@ -723,6 +798,15 @@ onBeforeUnmount(() => {
           to start new chats or send messages. Existing conversation history
           remains browsable.
         </span>
+        <Button
+          v-if="props.shell"
+          size="small"
+          variant="outlined"
+          data-testid="octo-chat-open-plugin-settings"
+          @click="handleOpenPluginSettings"
+        >
+          Open Plugin Settings
+        </Button>
       </div>
 
       <div
@@ -759,6 +843,16 @@ onBeforeUnmount(() => {
             <p class="octo-chat-empty-subtitle">
               Load or enable an agent provider plugin to start a conversation.
             </p>
+            <div v-if="props.shell" class="octo-chat-empty-actions">
+              <Button
+                size="small"
+                variant="outlined"
+                data-testid="octo-chat-open-plugin-settings"
+                @click="handleOpenPluginSettings"
+              >
+                Open Plugin Settings
+              </Button>
+            </div>
           </div>
           <div v-else class="octo-chat-empty-state">
             <p class="octo-chat-empty-title">Start a conversation</p>

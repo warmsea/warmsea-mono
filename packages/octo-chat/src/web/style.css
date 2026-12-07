@@ -127,7 +127,12 @@
   padding: var(--wui-space-4);
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--wui-space-1);
+}
+
+.octo-chat-empty-actions {
+  margin-top: var(--wui-space-2);
 }
 
 .octo-chat-empty-title {

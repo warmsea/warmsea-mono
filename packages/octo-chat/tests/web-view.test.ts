@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { appBarSlot, viewSlot } from '@warmsea/reef-web';
+import { appBarSlot, viewSlot, type WebShellService } from '@warmsea/reef-web';
 import { createReef, definePlugin } from '@warmsea/reef';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -52,6 +52,15 @@ const DEFAULT_CONFIG_OPTIONS: SessionConfigOptionDto[] = [
   },
 ];
 
+function makeStubShell(): WebShellService {
+  return {
+    apiBaseUrl: '',
+    activeViewId: 'chat',
+    setActiveView: vi.fn(),
+    onActiveViewChange: vi.fn(() => () => {}),
+  };
+}
+
 function makeStubClient(options?: {
   providers?: ProviderDescriptorDto[];
   conversations?: ConversationDto[];
@@ -60,10 +69,11 @@ function makeStubClient(options?: {
   latestSeqByConversation?: Record<string, number>;
 }) {
   let onEvent: ((ev: ChatSseEvent) => void) | undefined;
+  let onPluginChange: (() => void) | undefined;
   let resolveSubmit: ((val: SubmitTurnResponse) => void) | undefined;
   let rejectSubmit: ((err: unknown) => void) | undefined;
 
-  const initialProviders: ProviderDescriptorDto[] = options?.providers ?? [
+  let currentProviders: ProviderDescriptorDto[] = options?.providers ?? [
     {
       id: 'copilot',
       label: 'GitHub Copilot',
@@ -91,11 +101,12 @@ function makeStubClient(options?: {
   ];
   const initialConfig = options?.configOptions ?? [];
   const unsubscribeSpies: Array<ReturnType<typeof vi.fn>> = [];
+  const pluginUnsubscribeSpies: Array<ReturnType<typeof vi.fn>> = [];
   const subscribeCalls: Array<{ conversationId: string; afterSeq: number }> =
     [];
 
   const client: ChatApiClient = {
-    listProviders: vi.fn(async () => initialProviders),
+    listProviders: vi.fn(async () => currentProviders),
     listConversations: vi.fn(async () => initialConversations),
     createConversation: vi.fn(async (providerId: string) => ({
       conversation: {
@@ -175,12 +186,28 @@ function makeStubClient(options?: {
         return unsub;
       },
     ),
+    subscribePluginEvents: vi.fn((cb: () => void) => {
+      onPluginChange = cb;
+      const unsub = vi.fn(() => {
+        if (onPluginChange === cb) {
+          onPluginChange = undefined;
+        }
+      });
+      pluginUnsubscribeSpies.push(unsub);
+      return unsub;
+    }),
   };
 
   return {
     client,
+    setProviders(next: ProviderDescriptorDto[]) {
+      currentProviders = next;
+    },
     emit(ev: ChatSseEvent) {
       onEvent?.(ev);
+    },
+    emitPluginChange() {
+      onPluginChange?.();
     },
     resolveSubmit(val: SubmitTurnResponse) {
       resolveSubmit?.(val);
@@ -189,6 +216,7 @@ function makeStubClient(options?: {
       rejectSubmit?.(err);
     },
     unsubscribeSpies,
+    pluginUnsubscribeSpies,
     subscribeCalls,
   };
 }
@@ -656,5 +684,183 @@ describe('ChatView <KeepAlive> SSE hygiene', () => {
       { conversationId: 'c-1', afterSeq: 3 },
     ]);
     expect(wrapper.text()).toContain('Done in background');
+  });
+
+  it('refreshes providers on <KeepAlive> activation and updates selectedProviderId when providers change', async () => {
+    const piProvider: ProviderDescriptorDto = {
+      id: 'pi',
+      label: 'Pi',
+      capabilities: {
+        tools: true,
+        approvals: true,
+        resume: true,
+        fork: 'none',
+      },
+      available: true,
+    };
+    const stub = makeStubClient();
+    const { wrapper, activeTab } = mountKeepAliveHost(stub.client);
+    await flushPromises();
+
+    expect(stub.client.listProviders).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-testid="octo-chat-no-provider"]').exists()).toBe(
+      false,
+    );
+
+    // Switch away -> plugin SSE pauses; unload all providers while deactivated
+    activeTab.value = 'other';
+    await nextTick();
+    await flushPromises();
+    expect(stub.pluginUnsubscribeSpies[0]).toHaveBeenCalledTimes(1);
+    stub.setProviders([]);
+
+    // Switch back -> onActivated refreshes providers and shows zero-provider state
+    activeTab.value = 'chat';
+    await nextTick();
+    await flushPromises();
+    expect(stub.client.listProviders).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-testid="octo-chat-no-provider"]').exists()).toBe(
+      true,
+    );
+    const newChatBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'New chat');
+    expect(newChatBtn?.attributes('disabled')).toBeDefined();
+
+    // Switch away again, load a different provider (pi), then switch back
+    activeTab.value = 'other';
+    await nextTick();
+    await flushPromises();
+    stub.setProviders([piProvider]);
+
+    activeTab.value = 'chat';
+    await nextTick();
+    await flushPromises();
+    expect(stub.client.listProviders).toHaveBeenCalledTimes(3);
+    expect(wrapper.find('[data-testid="octo-chat-no-provider"]').exists()).toBe(
+      false,
+    );
+    expect(newChatBtn?.attributes('disabled')).toBeUndefined();
+
+    // Clicking "New chat" uses the newly selected 'pi' provider
+    await newChatBtn!.trigger('click');
+    await flushPromises();
+    expect(stub.client.createConversation).toHaveBeenCalledWith('pi');
+  });
+});
+
+describe('ChatView live provider sync and Plugin Settings action', () => {
+  it('syncs providers dynamically on plugin lifecycle events and updates selectedProviderId', async () => {
+    const copilotProvider: ProviderDescriptorDto = {
+      id: 'copilot',
+      label: 'GitHub Copilot',
+      capabilities: {
+        tools: true,
+        approvals: true,
+        resume: true,
+        fork: 'none',
+      },
+      available: true,
+    };
+    const piProvider: ProviderDescriptorDto = {
+      id: 'pi',
+      label: 'Pi',
+      capabilities: {
+        tools: true,
+        approvals: true,
+        resume: true,
+        fork: 'none',
+      },
+      available: true,
+    };
+
+    const stub = makeStubClient({ providers: [], conversations: [] });
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="octo-chat-no-provider"]').exists()).toBe(
+      true,
+    );
+    expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
+
+    // Hot-load copilot -> empty state clears and conversation auto-creates
+    stub.setProviders([copilotProvider]);
+    stub.emitPluginChange();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="octo-chat-no-provider"]').exists()).toBe(
+      false,
+    );
+    expect(stub.client.createConversation).toHaveBeenCalledWith('copilot');
+    expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined();
+
+    // Unload copilot and load pi -> selectedProviderId switches to pi
+    stub.setProviders([piProvider]);
+    stub.emitPluginChange();
+    await flushPromises();
+
+    const newChatBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'New chat');
+    await newChatBtn!.trigger('click');
+    await flushPromises();
+    expect(stub.client.createConversation).toHaveBeenLastCalledWith('pi');
+
+    // Unload all providers -> zero-provider guidance returns and composer disables
+    stub.setProviders([]);
+    stub.emitPluginChange();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="octo-chat-no-provider"]').exists()).toBe(
+      true,
+    );
+    expect(newChatBtn?.attributes('disabled')).toBeDefined();
+    expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
+  });
+
+  it('navigates to Settings -> Plugins when clicking Open Plugin Settings in zero-provider empty state', async () => {
+    const shell = makeStubShell();
+    const stub = makeStubClient({ providers: [], conversations: [] });
+    const wrapper = mount(ChatView, {
+      props: { apiClient: stub.client, shell },
+    });
+    await flushPromises();
+
+    const openSettingsBtn = wrapper.get(
+      '[data-testid="octo-chat-open-plugin-settings"]',
+    );
+    expect(openSettingsBtn.text()).toContain('Open Plugin Settings');
+
+    await openSettingsBtn.trigger('click');
+    expect(shell.setActiveView).toHaveBeenCalledWith('settings', 'plugins');
+  });
+
+  it('navigates to Settings -> Plugins when clicking Open Plugin Settings in zero-provider history banner', async () => {
+    const shell = makeStubShell();
+    const stub = makeStubClient({
+      providers: [],
+      messagesByConversation: {
+        'c-1': [
+          {
+            id: 'm-1',
+            conversationId: 'c-1',
+            turnId: 't-1',
+            role: 'user',
+            text: 'Saved prompt',
+            createdAt: '2026-01-01T00:00:01Z',
+          },
+        ],
+      },
+    });
+    const wrapper = mount(ChatView, {
+      props: { apiClient: stub.client, shell },
+    });
+    await flushPromises();
+
+    const openSettingsBtn = wrapper.get(
+      '[data-testid="octo-chat-open-plugin-settings"]',
+    );
+    await openSettingsBtn.trigger('click');
+    expect(shell.setActiveView).toHaveBeenCalledWith('settings', 'plugins');
   });
 });

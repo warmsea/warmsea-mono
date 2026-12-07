@@ -191,4 +191,49 @@ describe('ChatApiClient', () => {
     unsubscribe();
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  it('subscribes to /api/plugins/events for plugin.loaded and plugin.unloaded', () => {
+    const listeners = new Map<string, Set<EventListener>>();
+    const close = vi.fn();
+    let requestedUrl = '';
+    const fakeEventSource = {
+      addEventListener: vi.fn((type: string, listener: EventListener) => {
+        let set = listeners.get(type);
+        if (!set) {
+          set = new Set();
+          listeners.set(type, set);
+        }
+        set.add(listener);
+      }),
+      removeEventListener: vi.fn((type: string, listener: EventListener) => {
+        listeners.get(type)?.delete(listener);
+      }),
+      close,
+    };
+
+    const client = createChatApiClient({
+      baseUrl: 'http://localhost:3000/',
+      eventSourceFactory: (url) => {
+        requestedUrl = url;
+        return fakeEventSource as unknown as EventSource;
+      },
+    });
+
+    const onChange = vi.fn();
+    const unsubscribe = client.subscribePluginEvents!(onChange);
+
+    expect(requestedUrl).toBe('http://localhost:3000/api/plugins/events');
+    for (const listener of listeners.get('plugin.loaded') ?? []) {
+      listener(new MessageEvent('plugin.loaded', { data: '{}' }));
+    }
+    for (const listener of listeners.get('plugin.unloaded') ?? []) {
+      listener(new MessageEvent('plugin.unloaded', { data: '{}' }));
+    }
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(listeners.get('plugin.loaded')?.size).toBe(0);
+    expect(listeners.get('plugin.unloaded')?.size).toBe(0);
+  });
 });
