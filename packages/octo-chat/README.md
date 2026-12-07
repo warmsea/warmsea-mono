@@ -5,6 +5,7 @@ Official `chat` capability plugin for Octo. Owns conversation storage (`node:sql
 ## Routes
 
 - `GET /api/chat/providers` — list available agent providers.
+- `GET /api/chat/providers/:providerId/config-options` — list available session config options for a provider (with optional `model` query parameter to preview model-dependent effort/context choices), reusing a matching live session or probing a short-lived session with in-memory caching.
 - `GET /api/chat/settings` — fetch persisted chat defaults (`defaultProvider`, `defaultModel`, `defaultEffort`, `defaultContextWindow`, `defaultCwd`).
 - `PATCH /api/chat/settings` — update or clear chat defaults (validates `defaultCwd` as an absolute path when non-empty; clears fields on `null` or empty string).
 - `GET /api/chat/conversations` — list stored conversations.
