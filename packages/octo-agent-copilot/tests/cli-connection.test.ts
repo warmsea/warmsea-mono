@@ -1,12 +1,15 @@
 import { expect, test, vi } from 'vitest';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { openCopilotSession } from '../src/copilot-agent-session.js';
 import { sanitizeStderr, StderrRingBuffer } from '../src/cli-connection.js';
-import { CopilotAgentProvider } from '../src/index.js';
+import {
+  CopilotAgentProvider,
+  createCopilotProviderWithLaunch,
+} from '../src/provider.js';
 
 test('discovers a native executable on an absolute PATH with spaces and inherits the host environment', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'octo path '));
@@ -95,4 +98,70 @@ test('captures bounded 4 KiB stderr ring buffer and includes sanitized diagnosti
   expect(message).not.toContain('supersecret');
   expect(message).not.toContain('jwt-abc123');
   expect(message).not.toContain('ghp_0123456789abcdef');
+});
+
+test('uses per-session cwd override, falls back to provider cwd, and rejects relative request cwd', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'octo-copilot-cwd-'));
+  const defaultCwd = join(root, 'default');
+  const customCwd = join(root, 'custom');
+  await mkdir(defaultCwd, { recursive: true });
+  await mkdir(customCwd, { recursive: true });
+  const script = fileURLToPath(new URL('./fixtures/peer.mjs', import.meta.url));
+  const launchedCwds: Array<string | URL | undefined> = [];
+  const provider = createCopilotProviderWithLaunch(
+    { cwd: defaultCwd, executable: process.execPath },
+    (file, args, options) => {
+      launchedCwds.push(options.cwd);
+      return spawn(file, [script, 'ok', ...args], options);
+    },
+  );
+
+  try {
+    const customFresh = await provider.open({
+      start: 'fresh',
+      branch: 'custom-fresh',
+      cwd: customCwd,
+    });
+    await customFresh.close();
+
+    const customResumed = await provider.open({
+      start: 'resume',
+      branch: 'custom-resume',
+      tip: '1',
+      resumeToken: 'local-agent',
+      cwd: customCwd,
+    });
+    await customResumed.close();
+
+    const fallbackFresh = await provider.open({
+      start: 'fresh',
+      branch: 'fallback-fresh',
+    });
+    await fallbackFresh.close();
+
+    expect(launchedCwds).toEqual([customCwd, customCwd, defaultCwd]);
+
+    await expect(
+      provider.open({
+        start: 'fresh',
+        branch: 'relative-fresh',
+        cwd: 'relative/dir',
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
+
+    await expect(
+      provider.open({
+        start: 'resume',
+        branch: 'relative-resume',
+        tip: '1',
+        resumeToken: 'local-agent',
+        cwd: './relative/dir',
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
+
+    expect(launchedCwds).toEqual([customCwd, customCwd, defaultCwd]);
+  } finally {
+    await provider.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
 });

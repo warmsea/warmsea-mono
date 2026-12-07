@@ -55,9 +55,21 @@ export class PiAgentProvider implements AgentProvider {
   }
   async open(request: OpenSessionRequest): Promise<AgentSession> {
     const parsed = parse(schemas.open, request);
+    const cwd = parsed.cwd ?? this.options.cwd;
+    if (!isAbsolute(cwd)) {
+      throw new ProviderError(
+        'invalid_request',
+        'Expected an absolute working directory',
+      );
+    }
+    const sessionOptions: PiOptions =
+      parsed.cwd !== undefined ? { ...this.options, cwd } : this.options;
     if (parsed.start === 'resume') {
       try {
-        const native = await resumePiSession(this.options, parsed.resumeToken);
+        const native = await resumePiSession(
+          sessionOptions,
+          parsed.resumeToken,
+        );
         const availableModels = await loadAvailableModels(
           this.options.modelRuntime,
         );
@@ -76,7 +88,7 @@ export class PiAgentProvider implements AgentProvider {
       }
     }
     try {
-      const native = await createPiSession(this.options);
+      const native = await createPiSession(sessionOptions);
       const availableModels = await loadAvailableModels(
         this.options.modelRuntime,
       );

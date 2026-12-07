@@ -1,6 +1,6 @@
 # @warmsea/octo-agent-copilot
 
-Use the installed GitHub Copilot CLI as an `octo.agent` provider. `new CopilotAgentProvider({ cwd, executable? })` requires an authorized absolute working directory; `executable` is an optional trusted absolute native executable path. Construction and `describe()` do not invoke the CLI. Each fresh `open` starts one `copilot --acp --stdio` process. No network listener, CLI installation, hosted model API, or application-owned credentials.
+Use the installed GitHub Copilot CLI as an `octo.agent` provider. `new CopilotAgentProvider({ cwd, executable? })` requires an authorized absolute default working directory; `executable` is an optional trusted absolute native executable path. `open()` may optionally override `cwd` with another authorized absolute working directory for that session, falling back to `options.cwd` when omitted. Construction and `describe()` do not invoke the CLI. Each fresh `open` starts one `copilot --acp --stdio` process. No network listener, CLI installation, hosted model API, or application-owned credentials.
 
 ```ts
 import { CopilotAgentProvider } from '@warmsea/octo-agent-copilot';

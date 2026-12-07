@@ -31,12 +31,13 @@ const prompt = z.object({
   input: z.string(),
 });
 const open = z.discriminatedUnion('start', [
-  z.object({ start: z.literal('fresh'), branch: id }),
+  z.object({ start: z.literal('fresh'), branch: id, cwd: id.optional() }),
   z.object({
     start: z.literal('resume'),
     branch: id,
     tip: position,
     resumeToken: id,
+    cwd: id.optional(),
   }),
 ]);
 const fork = z.object({
