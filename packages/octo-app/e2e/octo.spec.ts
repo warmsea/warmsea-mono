@@ -473,7 +473,8 @@ test('picks default provider and model/effort/context via ModelPicker in Setting
     await modelPickerTrigger.click();
     await page.getByRole('menuitem', { name: /Model/ }).hover();
     await page.getByRole('menuitemradio', { name: 'Claude Sonnet 4' }).click();
-    await expect(modelPickerTrigger).toContainText('Claude Sonnet 4');
+    // Picking a model when effort/context_window are unset auto-populates the model's defaults
+    await expect(modelPickerTrigger).toContainText('Claude Sonnet 4 · Medium');
 
     await modelPickerTrigger.click();
     await page.getByRole('menuitem', { name: /Effort/ }).hover();

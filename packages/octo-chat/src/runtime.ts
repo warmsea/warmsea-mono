@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ProviderError,
   type AgentProvider,
@@ -71,18 +70,6 @@ function deriveTitle(text: string): string {
 
 const DEFAULT_MAX_IDLE_SESSIONS = 8;
 const DEFAULT_IDLE_SESSION_TTL_MS = 10 * 60_000;
-const DEFAULT_PROVIDER_CONFIG_CACHE_TTL_MS = 60_000;
-
-interface CachedProviderConfig {
-  provider: AgentProvider;
-  options: SessionConfigOption[];
-  expiresAt: number;
-}
-
-interface InFlightProviderConfig {
-  provider: AgentProvider;
-  promise: Promise<SessionConfigOption[]>;
-}
 
 function cloneConfigOptions(
   options: readonly SessionConfigOption[],
@@ -100,14 +87,6 @@ export class ChatRuntime {
   private readonly openingSessions = new Map<string, Promise<AgentSession>>();
   private readonly configUnsubscribers = new Map<string, () => void>();
   private readonly lastEmittedConfig = new Map<string, string>();
-  private readonly providerConfigCache = new Map<
-    string,
-    CachedProviderConfig
-  >();
-  private readonly inFlightProviderConfig = new Map<
-    string,
-    InFlightProviderConfig
-  >();
   private readonly activeRuns = new Map<string, ActiveRun>();
   private readonly inFlightApprovals = new Set<string>();
   private readonly listeners = new Map<string, Set<ChatEventListener>>();
@@ -115,7 +94,6 @@ export class ChatRuntime {
   private readonly maxIdleSessions: number;
   private readonly idleSessionTtlMs: number;
   private readonly idleEvictionIntervalMs: number;
-  private readonly providerConfigCacheTtlMs: number;
   private readonly defaultSettings?: ChatSettingsDto;
   private idleEvictionTimer?: ReturnType<typeof setInterval>;
   private stopped = false;
@@ -136,10 +114,6 @@ export class ChatRuntime {
     this.idleEvictionIntervalMs =
       options?.idleEvictionIntervalMs ??
       Math.min(60_000, Math.max(10, Math.floor(this.idleSessionTtlMs / 2)));
-    this.providerConfigCacheTtlMs = Math.max(
-      0,
-      options?.providerConfigCacheTtlMs ?? DEFAULT_PROVIDER_CONFIG_CACHE_TTL_MS,
-    );
     this.defaultSettings = options?.defaultSettings;
   }
 
@@ -155,25 +129,14 @@ export class ChatRuntime {
     providerId: string,
     options?: { model?: string },
   ): Promise<SessionConfigOption[]> {
-    let provider: AgentProvider;
-    try {
-      provider = this.providers.requireProvider(providerId);
-    } catch (error) {
-      this.invalidateProviderConfigCache(providerId);
-      throw error;
-    }
-
-    this.pruneStaleProviderConfigCache(providerId, provider);
-
+    const provider = this.providers.requireProvider(providerId);
     const requestedModel = options?.model?.trim() || undefined;
-    const cacheKey = `${providerId}\0${requestedModel ?? ''}`;
-    const now = Date.now();
-    const cached = this.providerConfigCache.get(cacheKey);
-    if (cached && cached.provider === provider && cached.expiresAt > now) {
-      return cloneConfigOptions(cached.options);
-    }
+
+    const cached = this.providers.getCachedProviderConfigOptions(providerId, {
+      model: requestedModel,
+    });
     if (cached) {
-      this.providerConfigCache.delete(cacheKey);
+      return cached;
     }
 
     const liveOptions = this.tryGetLiveProviderConfigOptions(
@@ -182,66 +145,17 @@ export class ChatRuntime {
       requestedModel,
     );
     if (liveOptions) {
-      this.cacheProviderConfigOptions(cacheKey, provider, liveOptions);
-      return cloneConfigOptions(liveOptions);
+      this.providers.setCachedProviderConfigOptions(
+        providerId,
+        provider,
+        liveOptions,
+        requestedModel,
+      );
+      return liveOptions;
     }
 
-    const inflight = this.inFlightProviderConfig.get(cacheKey);
-    if (inflight && inflight.provider === provider) {
-      return cloneConfigOptions(await inflight.promise);
-    }
-
-    const promise = this.probeProviderConfigOptions(
-      providerId,
-      provider,
-      requestedModel,
-    );
-    const entry: InFlightProviderConfig = { provider, promise };
-    this.inFlightProviderConfig.set(cacheKey, entry);
-    try {
-      const resolved = await promise;
-      if (!this.stopped && this.providers.get(providerId) === provider) {
-        this.cacheProviderConfigOptions(cacheKey, provider, resolved);
-      }
-      return cloneConfigOptions(resolved);
-    } finally {
-      if (this.inFlightProviderConfig.get(cacheKey) === entry) {
-        this.inFlightProviderConfig.delete(cacheKey);
-      }
-    }
-  }
-
-  private invalidateProviderConfigCache(providerId: string): void {
-    const prefix = `${providerId}\0`;
-    for (const key of this.providerConfigCache.keys()) {
-      if (key.startsWith(prefix)) {
-        this.providerConfigCache.delete(key);
-      }
-    }
-  }
-
-  private pruneStaleProviderConfigCache(
-    providerId: string,
-    provider: AgentProvider,
-  ): void {
-    const prefix = `${providerId}\0`;
-    for (const [key, entry] of this.providerConfigCache.entries()) {
-      if (key.startsWith(prefix) && entry.provider !== provider) {
-        this.providerConfigCache.delete(key);
-      }
-    }
-  }
-
-  private cacheProviderConfigOptions(
-    cacheKey: string,
-    provider: AgentProvider,
-    options: readonly SessionConfigOption[],
-  ): void {
-    if (this.providerConfigCacheTtlMs <= 0) return;
-    this.providerConfigCache.set(cacheKey, {
-      provider,
-      options: cloneConfigOptions(options),
-      expiresAt: Date.now() + this.providerConfigCacheTtlMs,
+    return this.providers.getProviderConfigOptions(providerId, {
+      model: requestedModel,
     });
   }
 
@@ -269,38 +183,6 @@ export class ChatRuntime {
       }
     }
     return undefined;
-  }
-
-  private async probeProviderConfigOptions(
-    providerId: string,
-    provider: AgentProvider,
-    requestedModel: string | undefined,
-  ): Promise<SessionConfigOption[]> {
-    const session = await provider.open({
-      start: 'fresh',
-      branch: `probe:${providerId}:${randomUUID()}`,
-    });
-    try {
-      let configOptions = session.getConfigOptions?.() ?? [];
-      if (requestedModel && session.setConfigOption) {
-        const modelOption = configOptions.find(
-          (opt) => opt.category === 'model',
-        );
-        if (
-          modelOption &&
-          modelOption.currentValue !== requestedModel &&
-          modelOption.options.some((choice) => choice.value === requestedModel)
-        ) {
-          configOptions = await session.setConfigOption({
-            optionId: modelOption.id,
-            value: requestedModel,
-          });
-        }
-      }
-      return cloneConfigOptions(configOptions);
-    } finally {
-      await session.close().catch(() => {});
-    }
   }
 
   start(): void {
@@ -1152,8 +1034,6 @@ export class ChatRuntime {
     this.lastEmittedConfig.clear();
     this.sessionLastUsedAt.clear();
     this.sessionProviders.clear();
-    this.providerConfigCache.clear();
-    this.inFlightProviderConfig.clear();
     this.openingSessions.clear();
     const closeAll = Array.from(this.sessions.values()).map((session) =>
       session.close().catch(() => {}),

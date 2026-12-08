@@ -1094,6 +1094,7 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     expect(picker.text()).toContain('Provider default');
 
     // Selecting 'claude-sonnet-4' re-queries pi for model-dependent effort & context_window
+    // and auto-populates unset effort ('medium') & context_window ('100k') with model defaults
     picker.vm.$emit('select', {
       optionId: 'model',
       value: 'claude-sonnet-4',
@@ -1103,6 +1104,7 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
       'pi',
       expect.objectContaining({ model: 'claude-sonnet-4' }),
     );
+    expect(picker.text()).toContain('Claude Sonnet 4 · Medium');
 
     picker.vm.$emit('select', { optionId: 'effort', value: 'high' });
     picker.vm.$emit('select', { optionId: 'context_window', value: '200k' });
@@ -1167,6 +1169,155 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     expect(
       wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
     ).toContain('does not expose configurable');
+  });
+
+  it('applies model defaults for unset or incompatible effort/context_window while preserving valid explicit selections', async () => {
+    const modelOptions: Record<string, SessionConfigOptionDto[]> = {
+      'model-a': [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'model-a',
+          options: [
+            { value: 'model-a', label: 'Model A' },
+            { value: 'model-b', label: 'Model B' },
+            { value: 'model-c', label: 'Model C' },
+          ],
+        },
+        {
+          id: 'effort',
+          category: 'effort',
+          label: 'Effort',
+          currentValue: 'medium',
+          options: [
+            { value: 'medium', label: 'Medium' },
+            { value: 'high', label: 'High' },
+          ],
+        },
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: '100k',
+          options: [
+            { value: '100k', label: '100k' },
+            { value: '200k', label: '200k' },
+          ],
+        },
+      ],
+      'model-b': [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'model-b',
+          options: [
+            { value: 'model-a', label: 'Model A' },
+            { value: 'model-b', label: 'Model B' },
+            { value: 'model-c', label: 'Model C' },
+          ],
+        },
+        {
+          id: 'effort',
+          category: 'effort',
+          label: 'Effort',
+          currentValue: 'low',
+          options: [
+            { value: 'low', label: 'Low' },
+            { value: 'high', label: 'High' },
+          ],
+        },
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: '128k',
+          options: [
+            { value: '128k', label: '128k' },
+            { value: '200k', label: '200k' },
+          ],
+        },
+      ],
+      'model-c': [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'model-c',
+          options: [
+            { value: 'model-a', label: 'Model A' },
+            { value: 'model-b', label: 'Model B' },
+            { value: 'model-c', label: 'Model C' },
+          ],
+        },
+        {
+          id: 'effort',
+          category: 'effort',
+          label: 'Effort',
+          currentValue: 'low',
+          options: [{ value: 'low', label: 'Low' }],
+        },
+      ],
+    };
+
+    const stub = makeStubClient({
+      providers: twoProviders,
+      providerConfigOptions: (_providerId, opts) =>
+        modelOptions[opts?.model ?? 'model-a'] ?? [],
+      settings: { defaultProvider: 'pi' },
+    });
+    const wrapper = mount(ChatSettingsSection, {
+      props: { apiClient: stub.client },
+    });
+    await flushPromises();
+
+    const picker = wrapper.findComponent(ModelPicker);
+    expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(1);
+
+    // 1. Picking the currently-active default model ('model-a') populates its defaults synchronously
+    picker.vm.$emit('select', { optionId: 'model', value: 'model-a' });
+    await nextTick();
+    expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(1);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(stub.client.updateSettings).toHaveBeenLastCalledWith({
+      defaultProvider: 'pi',
+      defaultModel: 'model-a',
+      defaultEffort: 'medium',
+      defaultContextWindow: '100k',
+      defaultCwd: null,
+    });
+
+    // 2. Explicitly choose 'high' effort and '200k' context_window, then switch to 'model-b'
+    // which ALSO supports 'high' and '200k' -> both explicit selections are preserved
+    picker.vm.$emit('select', { optionId: 'effort', value: 'high' });
+    picker.vm.$emit('select', { optionId: 'context_window', value: '200k' });
+    picker.vm.$emit('select', { optionId: 'model', value: 'model-b' });
+    await flushPromises();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(stub.client.updateSettings).toHaveBeenLastCalledWith({
+      defaultProvider: 'pi',
+      defaultModel: 'model-b',
+      defaultEffort: 'high',
+      defaultContextWindow: '200k',
+      defaultCwd: null,
+    });
+
+    // 3. Switch to 'model-c' where 'high' is invalid (only 'low') and context_window is absent
+    // -> effort resets to 'low' (model-c's default) and context_window clears to null
+    picker.vm.$emit('select', { optionId: 'model', value: 'model-c' });
+    await flushPromises();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(stub.client.updateSettings).toHaveBeenLastCalledWith({
+      defaultProvider: 'pi',
+      defaultModel: 'model-c',
+      defaultEffort: 'low',
+      defaultContextWindow: null,
+      defaultCwd: null,
+    });
   });
 
   it('pre-selects defaultProvider in ChatView on mount and refreshes on activation', async () => {

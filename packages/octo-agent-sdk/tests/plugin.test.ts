@@ -285,4 +285,72 @@ describe('@warmsea/octo-agent-sdk/plugin', () => {
       await reef.dispose();
     }
   });
+
+  test('proactively warms provider config options on load and invalidates on provider unload', async () => {
+    let openCount = 0;
+    let closeCount = 0;
+
+    class WarmableProvider extends AgentProvider {
+      async describe(): Promise<ProviderCapabilities> {
+        return defaultCapabilities;
+      }
+
+      async open(req: {
+        start: 'fresh' | 'resume';
+        branch: string;
+      }): Promise<AgentSession> {
+        openCount++;
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: defaultCapabilities,
+          getConfigOptions: () => [
+            {
+              id: 'model',
+              category: 'model',
+              label: 'Model',
+              currentValue: 'gpt-5',
+              options: [{ value: 'gpt-5', label: 'GPT-5' }],
+            },
+          ],
+          async *prompt() {
+            yield { type: 'completed' as const };
+          },
+          async cancel() {},
+          async close() {
+            closeCount++;
+          },
+        };
+      }
+    }
+
+    const warmPlugin = definePlugin({
+      id: 'provider-warm',
+      contributesTo: [agentProviderSlot],
+      activate(ctx) {
+        ctx.inject(agentProviderSlot, {
+          id: 'warm',
+          label: 'Warm Provider',
+          provider: new WarmableProvider(),
+        });
+      },
+    });
+
+    const reef = createReef();
+    try {
+      await reef.loadAll([agentAdapterPlugin, warmPlugin]);
+      const registry = reef.service(agentRegistryService)!;
+
+      await registry.warmUpProvider('warm');
+      expect(openCount).toBe(1);
+      expect(closeCount).toBe(1);
+      expect(
+        registry.getCachedProviderConfigOptions('warm')?.[0]?.currentValue,
+      ).toBe('gpt-5');
+
+      await reef.unload('provider-warm');
+      expect(registry.getCachedProviderConfigOptions('warm')).toBeUndefined();
+    } finally {
+      await reef.dispose();
+    }
+  });
 });
