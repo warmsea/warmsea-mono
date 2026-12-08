@@ -874,6 +874,185 @@ describe('webPlugin', () => {
     ).not.toBeNull();
   });
 
+  it('preserves direct navigation to a plugin-contributed /settings/<id> route until plugins load and falls back on unload', async () => {
+    class FakeEventSource {
+      constructor(public url: string) {}
+      addEventListener() {}
+      close() {}
+    }
+
+    window.history.replaceState(null, '', '/settings/chat');
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          revision: 1,
+          plugins: [
+            {
+              id: 'other',
+              status: 'active',
+              web: { jsUrl: '/api/plugins/other/web.js', revision: 1 },
+            },
+            {
+              id: 'chat',
+              status: 'active',
+              web: { jsUrl: '/api/plugins/chat/web.js', revision: 1 },
+            },
+          ],
+        }),
+      })),
+    );
+
+    const otherPlugin = definePlugin({
+      id: 'other',
+      contributesTo: [settingsSectionSlot],
+      activate(ctx) {
+        ctx.inject(settingsSectionSlot, {
+          id: 'other',
+          label: 'Other',
+          group: 'Plugins',
+          order: 5,
+          component: defineComponent({
+            setup: () => () =>
+              h('div', { 'data-testid': 'other-settings-panel' }, 'Other'),
+          }),
+        });
+      },
+    });
+
+    const chatPlugin = definePlugin({
+      id: 'chat',
+      contributesTo: [appBarSlot, viewSlot, settingsSectionSlot],
+      activate(ctx) {
+        ctx.inject(appBarSlot, { id: 'chat', label: 'Chat', viewId: 'chat' });
+        ctx.inject(viewSlot, {
+          id: 'chat',
+          title: 'Chat',
+          order: 0,
+          component: defineComponent({
+            setup: () => () => h('div', { 'data-testid': 'chat-view' }, 'Chat'),
+          }),
+        });
+        ctx.inject(settingsSectionSlot, {
+          id: 'chat',
+          label: 'Chat',
+          group: 'Plugins',
+          order: 10,
+          component: defineComponent({
+            setup: () => () =>
+              h(
+                'div',
+                { 'data-testid': 'chat-settings-panel' },
+                'Chat Settings',
+              ),
+          }),
+        });
+      },
+    });
+
+    const runtime = await bootstrapReefWeb({
+      mountTarget: mountEl,
+      apiBaseUrl: 'http://127.0.0.1:3789',
+      importModule: async (url) => {
+        if (url.includes('/other/')) return { default: otherPlugin };
+        if (url.includes('/chat/')) return { default: chatPlugin };
+        throw new Error(`Unexpected module URL: ${url}`);
+      },
+    });
+    cleanups.push(async () => {
+      await runtime.dispose();
+    });
+
+    await flushUi();
+
+    expect(window.location.pathname).toBe('/settings/chat');
+    expect(
+      mountEl.querySelector('[data-testid="chat-settings-panel"]'),
+    ).not.toBeNull();
+    expect(
+      mountEl
+        .querySelector('[data-testid="settings-nav-chat"]')
+        ?.getAttribute('aria-current'),
+    ).toBe('page');
+
+    // Unloading chat after it matched still falls back to /settings/plugins
+    await runtime.reef.unload('chat');
+    await flushUi();
+
+    expect(window.location.pathname).toBe('/settings/plugins');
+    expect(
+      mountEl.querySelector('[data-testid="plugins-settings"]'),
+    ).not.toBeNull();
+  });
+
+  it('falls back to /settings/plugins for an unknown /settings/<id> route once initial plugin sync completes', async () => {
+    class FakeEventSource {
+      constructor(public url: string) {}
+      addEventListener() {}
+      close() {}
+    }
+
+    window.history.replaceState(null, '', '/settings/nonexistent');
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          revision: 1,
+          plugins: [
+            {
+              id: 'chat',
+              status: 'active',
+              web: { jsUrl: '/api/plugins/chat/web.js', revision: 1 },
+            },
+          ],
+        }),
+      })),
+    );
+
+    const chatPlugin = definePlugin({
+      id: 'chat',
+      contributesTo: [settingsSectionSlot],
+      activate(ctx) {
+        ctx.inject(settingsSectionSlot, {
+          id: 'chat',
+          label: 'Chat',
+          group: 'Plugins',
+          order: 10,
+          component: defineComponent({
+            setup: () => () =>
+              h(
+                'div',
+                { 'data-testid': 'chat-settings-panel' },
+                'Chat Settings',
+              ),
+          }),
+        });
+      },
+    });
+
+    const runtime = await bootstrapReefWeb({
+      mountTarget: mountEl,
+      apiBaseUrl: 'http://127.0.0.1:3789',
+      importModule: async () => ({ default: chatPlugin }),
+    });
+    cleanups.push(async () => {
+      await runtime.dispose();
+    });
+
+    await flushUi();
+
+    expect(window.location.pathname).toBe('/settings/plugins');
+    expect(
+      mountEl.querySelector('[data-testid="plugins-settings"]'),
+    ).not.toBeNull();
+  });
+
   it('PluginsSettings prompts with cascade dialog on 409 dependent_plugins_active and calls unload with cascade: true', async () => {
     let pluginsState = [
       {

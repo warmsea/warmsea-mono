@@ -96,12 +96,18 @@ export async function bootstrapReefWeb(
     ((url: string) =>
       import(/* @vite-ignore */ url) as Promise<{ default?: unknown }>);
 
+  let resolveInitialSync!: () => void;
+  const initialSyncPromise = new Promise<void>((resolve) => {
+    resolveInitialSync = resolve;
+  });
+
   const browserReef = createReef();
   await browserReef.load(webPlugin, {
     protected: true,
     config: {
       mountTarget: options.mountTarget,
       apiBaseUrl: apiBaseUrl || window.location.origin,
+      initialSyncPromise,
     },
   });
 
@@ -270,7 +276,11 @@ export async function bootstrapReefWeb(
   }
 
   enqueue(async () => {
-    await Promise.all([syncAppNameFromServer(), syncPluginsFromServer()]);
+    try {
+      await Promise.all([syncAppNameFromServer(), syncPluginsFromServer()]);
+    } finally {
+      resolveInitialSync();
+    }
   });
 
   await queue;
@@ -279,6 +289,7 @@ export async function bootstrapReefWeb(
     reef: browserReef,
     async dispose() {
       disposed = true;
+      resolveInitialSync();
       eventSource?.close();
       await queue;
       for (const pluginId of [...loadedRevisions.keys()]) {
