@@ -42,7 +42,7 @@ export const Demos: Story = {
     setup() {
       const compactDraft = ref('');
       const expandedDraft = ref(
-        'Compare the compact pill layout with the expanded multi-line card.\nUse ChatComposer to pair ChatInput with standalone ModelPicker and ModePicker controls.',
+        'Compare the compact single-line layout with the expanded multi-line card.\nUse ChatComposer to pair ChatInput with standalone ModelPicker and ModePicker controls.',
       );
       const streamingDraft = ref('');
       const isStreaming = ref(true);
@@ -69,8 +69,8 @@ export const Demos: Story = {
       <main class="wui-story wui-story-demos">
         <h1>ChatInput demos</h1>
 
-        <section aria-label="Compact single-line pill" class="wui-story-demo-stack">
-          <h2>Compact single-line pill</h2>
+        <section aria-label="Compact single-line layout" class="wui-story-demo-stack">
+          <h2>Compact single-line layout</h2>
           <ChatInput
             v-model="compactDraft"
             label="Message"

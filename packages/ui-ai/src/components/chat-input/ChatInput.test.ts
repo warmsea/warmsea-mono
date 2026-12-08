@@ -517,7 +517,7 @@ describe('ChatInput', () => {
     expect(error.classes()).toContain('wui-chat-input__description--error');
     expect(wrapper.get('textarea').attributes('aria-invalid')).toBe('true');
   });
-  it('switches between compact pill and expanded card based on newlines, attachments, or rows', async () => {
+  it('switches between compact and expanded card layouts based on newlines, attachments, or rows', async () => {
     const wrapper = render({ modelValue: 'Single line' });
     expect(wrapper.classes()).not.toContain('wui-chat-input--expanded');
 
