@@ -125,12 +125,51 @@ const fallbackConfigOptions = () => [
     ],
   },
 ];
+const deferredContextInitialOptions = () => [
+  {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: 'gpt-5',
+    options: [
+      { value: 'gpt-5', name: 'GPT-5' },
+      { value: 'gpt-4.1', name: 'GPT-4.1' },
+    ],
+  },
+  {
+    id: 'reasoning_effort',
+    name: 'Reasoning Effort',
+    category: 'thought_level',
+    type: 'select',
+    currentValue: 'medium',
+    options: [
+      { value: 'low', name: 'low' },
+      { value: 'medium', name: 'medium' },
+    ],
+  },
+];
+const deferredContextHydratedOptions = () => [
+  ...deferredContextInitialOptions(),
+  {
+    id: 'contextTier',
+    name: 'Context Size',
+    type: 'select',
+    currentValue: 'default',
+    options: [
+      { value: 'default', name: '272K' },
+      { value: 'long_context', name: '1.1M' },
+    ],
+  },
+];
 let currentConfigOptions =
   scenario === 'config-fallback'
     ? fallbackConfigOptions()
-    : scenario.startsWith('config')
-      ? baseConfigOptions()
-      : undefined;
+    : scenario === 'config-deferred-context'
+      ? deferredContextInitialOptions()
+      : scenario.startsWith('config')
+        ? baseConfigOptions()
+        : undefined;
 let promptId;
 for await (const line of createInterface({ input: process.stdin })) {
   const m = JSON.parse(line);
@@ -211,7 +250,13 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       continue;
     }
-    if (m.params.configId === 'model' && m.params.value === 'gpt-4.1') {
+    if (
+      scenario === 'config-deferred-context' &&
+      m.params.configId === 'model' &&
+      m.params.value === 'gpt-5'
+    ) {
+      currentConfigOptions = deferredContextHydratedOptions();
+    } else if (m.params.configId === 'model' && m.params.value === 'gpt-4.1') {
       currentConfigOptions = baseConfigOptions()
         .filter((o) => o.id !== 'reasoning_effort' && o.id !== 'context_window')
         .map((o) => (o.id === 'model' ? { ...o, currentValue: 'gpt-4.1' } : o));

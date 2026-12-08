@@ -62,7 +62,7 @@ function mapConfigCategory(
   if (
     (normalizedCategory === 'model_config' &&
       (/context/i.test(id) || /context/i.test(name))) ||
-    (!normalizedCategory && /context_(window|size|tier)/i.test(id))
+    (!normalizedCategory && /context[_-]?(window|size|tier)/i.test(id))
   ) {
     return 'context_window';
   }
@@ -264,6 +264,27 @@ export async function openCopilotSession(
     connection,
     onClose,
   );
+  if (request.start !== 'resume') {
+    const initialOptions = active.session.getConfigOptions();
+    const hasContextWindow = initialOptions.some(
+      (o) => o.category === 'context_window',
+    );
+    const modelOption = initialOptions.find((o) => o.category === 'model');
+    if (
+      !hasContextWindow &&
+      modelOption &&
+      modelOption.options.some(
+        (choice) => choice.value === modelOption.currentValue,
+      )
+    ) {
+      await active.session
+        .setConfigOption({
+          optionId: modelOption.id,
+          value: modelOption.currentValue,
+        })
+        .catch(() => undefined);
+    }
+  }
   return active.session;
 }
 class CopilotSession implements AgentSession {
