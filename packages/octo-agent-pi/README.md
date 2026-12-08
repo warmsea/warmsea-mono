@@ -88,7 +88,7 @@ Opened sessions implement `getConfigOptions()`, `setConfigOption()`, and `onConf
 
 - **`model`** (`category: 'model'`): Lists models available from the configured `modelRuntime` (`await modelRuntime.getAvailable()`), always including the active session model, keyed by `${provider}/${id}`.
 - **`effort`** (`category: 'effort'`): Exposed when the active model supports reasoning/thinking (`supportsThinking()`), using Pi's available thinking levels (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` as supported by the model). Omitted for non-reasoning models and added or removed dynamically when switching models.
-- **`context_window`**: Omitted because Pi models have a fixed `contextWindow` rather than selectable tiers.
+- **`context_window`** (`category: 'context_window'`): Exposed as a single-choice read-only option derived from the active model's fixed `contextWindow` (updating dynamically when switching models). Calling `setConfigOption()` for `context_window` rejects with `ProviderError('invalid_request', ...)`.
 
 Changes requested while a turn is active are queued and applied as soon as the turn completes (or before the next prompt), while `getConfigOptions()` and `onConfigOptionsChanged()` reflect the selection immediately. Invalid option IDs, invalid values, or updates on a closed session reject with `ProviderError('invalid_request', ...)`.
 

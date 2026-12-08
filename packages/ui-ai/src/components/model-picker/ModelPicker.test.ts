@@ -87,9 +87,9 @@ describe('ModelPicker', () => {
     const trigger = getTrigger(wrapper);
     expect(trigger.classes()).toContain('wui-button--subtle');
     expect(trigger.classes()).toContain('wui-button--small');
-    expect(trigger.text()).toBe('Gemini 4 Neon · Medium');
+    expect(trigger.text()).toBe('Gemini 4 Neon · Medium · 200K');
     expect(trigger.attributes('aria-label')).toBe(
-      'Model and session options: Gemini 4 Neon · Medium',
+      'Model and session options: Gemini 4 Neon · Medium · 200K',
     );
   });
 
@@ -242,5 +242,162 @@ describe('ModelPicker', () => {
     await trigger.trigger('click');
     await nextTick();
     expect(trigger.attributes('aria-expanded')).toBe('false');
+  });
+
+  it('renders single-choice options as read-only disabled rows without submenus in multi-option menus', async () => {
+    const singleContextOption: ModelPickerOption = {
+      id: 'context_window',
+      category: 'context_window',
+      label: 'Context window',
+      currentValue: '200k',
+      options: [{ value: '200k', label: '200K' }],
+    };
+    const wrapper = render({
+      options: [modelOption, effortOption, singleContextOption],
+    });
+    const trigger = getTrigger(wrapper);
+    expect(trigger.attributes('disabled')).toBeUndefined();
+
+    await trigger.trigger('click');
+    await nextTick();
+
+    const rows = wrapper.findAll('[role="menuitem"]');
+    expect(rows).toHaveLength(3);
+
+    const contextRow = wrapper.get('[data-wui-menu-item-id="context_window"]');
+    expect(contextRow.text()).toContain('Context window');
+    expect(contextRow.text()).toContain('200K');
+    expect(contextRow.attributes('disabled')).toBeDefined();
+    expect(contextRow.attributes('aria-haspopup')).toBeUndefined();
+    expect(contextRow.find('.wui-menu__chevron').exists()).toBe(false);
+
+    await contextRow.trigger('click');
+    await nextTick();
+    expect(wrapper.findAll('[role="menuitemradio"]')).toHaveLength(0);
+    expect(wrapper.emitted('select')).toBeUndefined();
+  });
+
+  it('displays the only choice label on a single-choice row even when currentValue is empty', async () => {
+    const unsetSingleContext: ModelPickerOption = {
+      id: 'context_window',
+      category: 'context_window',
+      label: 'Context window',
+      currentValue: '',
+      options: [{ value: '128k', label: '128K' }],
+    };
+    const wrapper = render({
+      options: [modelOption, unsetSingleContext],
+    });
+    await getTrigger(wrapper).trigger('click');
+    await nextTick();
+
+    const contextRow = wrapper.get('[data-wui-menu-item-id="context_window"]');
+    expect(contextRow.text()).toContain('128K');
+    expect(contextRow.attributes('disabled')).toBeDefined();
+  });
+
+  it('avoids repeating identical model, effort, and context window labels in the trigger summary', () => {
+    const wrapper = render({
+      options: [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'auto',
+          options: [
+            { value: 'auto', label: 'Auto' },
+            { value: 'gpt-5', label: 'GPT-5' },
+          ],
+        },
+        {
+          id: 'effort',
+          category: 'effort',
+          label: 'Effort',
+          currentValue: 'auto',
+          options: [{ value: 'auto', label: 'Auto' }],
+        },
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: 'auto',
+          options: [{ value: 'auto', label: 'Auto' }],
+        },
+      ],
+    });
+    expect(getTrigger(wrapper).text()).toBe('Auto');
+  });
+
+  it('includes single-choice context window in the trigger summary alongside model', () => {
+    const wrapper = render({
+      options: [
+        modelOption,
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: '1m',
+          options: [{ value: '1m', label: '1M' }],
+        },
+      ],
+    });
+    expect(getTrigger(wrapper).text()).toBe('Gemini 4 Neon · 1M');
+  });
+
+  it('disables the trigger as read-only when the sole category has only one choice', async () => {
+    const singleContextOption: ModelPickerOption = {
+      id: 'context_window',
+      category: 'context_window',
+      label: 'Context window',
+      currentValue: '200k',
+      options: [{ value: '200k', label: '200K' }],
+    };
+    const wrapper = render({
+      options: [singleContextOption],
+      label: 'Context window',
+    });
+    const trigger = getTrigger(wrapper);
+    expect(trigger.text()).toBe('200K');
+    expect(trigger.attributes('aria-label')).toBe('Context window: 200K');
+    expect(trigger.attributes('disabled')).toBeDefined();
+
+    await trigger.trigger('click');
+    await nextTick();
+    expect(trigger.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.emitted('select')).toBeUndefined();
+  });
+
+  it('keeps the trigger openable to inspect read-only rows when multiple categories each have one choice', async () => {
+    const singleModel: ModelPickerOption = {
+      id: 'model',
+      category: 'model',
+      label: 'Model',
+      currentValue: 'gemini-4-neon',
+      options: [{ value: 'gemini-4-neon', label: 'Gemini 4 Neon' }],
+    };
+    const singleContext: ModelPickerOption = {
+      id: 'context_window',
+      category: 'context_window',
+      label: 'Context window',
+      currentValue: '200k',
+      options: [{ value: '200k', label: '200K' }],
+    };
+    const wrapper = render({
+      options: [singleModel, singleContext],
+    });
+    const trigger = getTrigger(wrapper);
+    expect(trigger.text()).toBe('Gemini 4 Neon · 200K');
+    expect(trigger.attributes('disabled')).toBeUndefined();
+
+    await trigger.trigger('click');
+    await nextTick();
+
+    const rows = wrapper.findAll('[role="menuitem"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.attributes('disabled')).toBeDefined();
+    expect(rows[0]!.attributes('aria-haspopup')).toBeUndefined();
+    expect(rows[1]!.attributes('disabled')).toBeDefined();
+    expect(rows[1]!.text()).toContain('200K');
+    expect(rows[1]!.attributes('aria-haspopup')).toBeUndefined();
   });
 });

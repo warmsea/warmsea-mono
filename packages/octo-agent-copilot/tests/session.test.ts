@@ -361,6 +361,22 @@ test('maps initial configOptions from session/new and session/resume, flattening
   } finally {
     await fallback.close();
   }
+
+  const deferred = await open('config-deferred-context');
+  try {
+    expect(deferred.getConfigOptions!()).toContainEqual({
+      id: 'contextTier',
+      category: 'context_window',
+      label: 'Context Size',
+      currentValue: 'default',
+      options: [
+        { value: 'default', label: '272K' },
+        { value: 'long_context', label: '1.1M' },
+      ],
+    });
+  } finally {
+    await deferred.close();
+  }
 });
 
 test('setConfigOption updates dependent options, notifies listeners, and works mid-turn', async () => {

@@ -10,8 +10,18 @@ import {
 const query = new URLSearchParams(location.search);
 const rtl = query.has('rtl');
 const single = query.has('single');
+const readonlyContext = query.has('readonly-context');
+const singleReadonly = query.has('single-readonly');
 const disabled = ref(query.has('disabled'));
 const selections = ref<ModelPickerChange[]>([]);
+
+const singleContextOption: ModelPickerOption = {
+  id: 'context_window',
+  category: 'context_window',
+  label: 'Context window',
+  currentValue: '200k',
+  options: [{ value: '200k', label: '200K' }],
+};
 
 const baseOptions: ModelPickerOption[] = [
   {
@@ -43,20 +53,26 @@ const baseOptions: ModelPickerOption[] = [
       { value: 'high', label: 'High' },
     ],
   },
-  {
-    id: 'context_window',
-    category: 'context_window',
-    label: 'Context window',
-    currentValue: '200k',
-    options: [
-      { value: '128k', label: '128K' },
-      { value: '200k', label: '200K' },
-    ],
-  },
+  readonlyContext
+    ? singleContextOption
+    : {
+        id: 'context_window',
+        category: 'context_window',
+        label: 'Context window',
+        currentValue: '200k',
+        options: [
+          { value: '128k', label: '128K' },
+          { value: '200k', label: '200K' },
+        ],
+      },
 ];
 
 const options = ref<ModelPickerOption[]>(
-  single ? [baseOptions[0]!] : baseOptions,
+  singleReadonly
+    ? [singleContextOption]
+    : single
+      ? [baseOptions[0]!]
+      : baseOptions,
 );
 
 function handleSelect(change: ModelPickerChange) {

@@ -19,7 +19,7 @@ Props (`ModelPickerProps`):
   category). Categories with empty `options` arrays are ignored.
 - `disabled?: boolean` (default `false`) — disables the trigger button and
   suppresses `select` emissions. Also automatically disabled when no populated
-  options exist.
+  options exist or when only a single category with a single choice is provided.
 - `label?: string` (default `'Model and session options'`) — accessible base
   label for the trigger button and menu popover.
 - `placeholder?: string` (default `'Select model'`) — fallback trigger text when
@@ -44,13 +44,18 @@ Events:
   a choice is selected while enabled.
 
 When only one option category has choices, its choices render directly as
-`menuitemradio` items in the root menu. When multiple categories are populated,
-each category renders as a submenu parent displaying its current value with
-`menuitemradio` choices inside its submenu.
+`menuitemradio` items in the root menu; if that sole category has only one
+choice, the trigger displays its value as read-only (`disabled`) and cannot be
+opened. When multiple categories are populated, each category with multiple
+choices renders as a submenu parent displaying its current value with
+`menuitemradio` choices inside its submenu, while any category with only one
+choice (such as a fixed `context_window`) renders as a disabled, non-interactive
+`menuitem` row displaying its value without a submenu or chevron.
 
 The trigger displays the current `model` choice label (appending ` · <effort>`
-when an `effort` option is also available, or falling back to the first
-available option's current choice label, or `placeholder` when unset/empty).
+and ` · <context_window>` when those options are also available, deduplicating
+identical labels such as `Auto`, or falling back to the first available option's
+current choice label, or `placeholder` when unset/empty).
 
 ## Accessibility and styles
 

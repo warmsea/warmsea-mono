@@ -1088,10 +1088,11 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
       ).value,
     ).toBe('');
 
-    // Switching provider to 'pi' clears incompatible 'gpt-5' and loads pi's options
+    // Switching provider to 'pi' clears incompatible 'gpt-5' and defaults to Auto
     await wrapper.get('[data-testid="chat-settings-provider"]').setValue('pi');
     await flushPromises();
-    expect(picker.text()).toContain('Provider default');
+    expect(picker.text()).toContain('Auto');
+    expect(picker.text()).not.toContain('Provider default');
 
     // Selecting 'claude-sonnet-4' re-queries pi for model-dependent effort & context_window
     // and auto-populates unset effort ('medium') & context_window ('100k') with model defaults
@@ -1104,12 +1105,12 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
       'pi',
       expect.objectContaining({ model: 'claude-sonnet-4' }),
     );
-    expect(picker.text()).toContain('Claude Sonnet 4 · Medium');
+    expect(picker.text()).toContain('Claude Sonnet 4 · Medium · 100k');
 
     picker.vm.$emit('select', { optionId: 'effort', value: 'high' });
     picker.vm.$emit('select', { optionId: 'context_window', value: '200k' });
     await nextTick();
-    expect(picker.text()).toContain('Claude Sonnet 4 · High');
+    expect(picker.text()).toContain('Claude Sonnet 4 · High · 200k');
 
     await wrapper
       .get('[data-testid="chat-settings-cwd"]')
@@ -1129,7 +1130,7 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     ).toContain('Chat defaults saved.');
   });
 
-  it('shows hints and loading state in ChatSettingsSection for Auto provider and empty options', async () => {
+  it('selects and persists the first available provider when unset, handles empty options, and shows zero-provider fallback', async () => {
     let resolveOptions: ((opts: SessionConfigOptionDto[]) => void) | undefined;
     const stub = makeStubClient({
       providers: twoProviders,
@@ -1144,31 +1145,44 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     });
     await flushPromises();
 
+    const providerSelect = wrapper.get(
+      '[data-testid="chat-settings-provider"]',
+    );
+    expect(providerSelect.text()).not.toContain('Auto (first available)');
+    expect((providerSelect.element as HTMLSelectElement).value).toBe('copilot');
+    expect(stub.client.updateSettings).toHaveBeenCalledWith({
+      defaultProvider: 'copilot',
+    });
+
+    // Immediately loads options for the first available provider ('copilot')
     const picker = wrapper.findComponent(ModelPicker);
     expect(picker.props('disabled')).toBe(true);
-    expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).toContain('Select a default provider');
-    expect(stub.client.getProviderConfigOptions).not.toHaveBeenCalled();
-
-    // Pick 'copilot' -> shows loading state while fetching
-    await wrapper
-      .get('[data-testid="chat-settings-provider"]')
-      .setValue('copilot');
-    await nextTick();
-    expect(picker.props('disabled')).toBe(true);
     expect(picker.props('placeholder')).toBe('Loading options…');
-    expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).toContain('Loading available model');
+    expect(wrapper.get('[data-testid="chat-settings-model-hint"]').text()).toBe(
+      'Loading options…',
+    );
 
     // Resolve with no options -> shows empty-options hint
     resolveOptions?.([]);
     await flushPromises();
     expect(picker.props('placeholder')).toBe('No configurable options');
-    expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).toContain('does not expose configurable');
+    expect(wrapper.get('[data-testid="chat-settings-model-hint"]').text()).toBe(
+      'No configurable options.',
+    );
+
+    // Zero-provider fallback stays clean and disabled
+    const emptyStub = makeStubClient({
+      providers: [],
+      settings: {},
+    });
+    const emptyWrapper = mount(ChatSettingsSection, {
+      props: { apiClient: emptyStub.client },
+    });
+    await flushPromises();
+    const emptyPicker = emptyWrapper.findComponent(ModelPicker);
+    expect(emptyPicker.props('disabled')).toBe(true);
+    expect(emptyPicker.props('placeholder')).toBe('No providers available');
+    expect(emptyStub.client.updateSettings).not.toHaveBeenCalled();
   });
 
   it('applies model defaults for unset or incompatible effort/context_window while preserving valid explicit selections', async () => {
@@ -1327,12 +1341,169 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(3);
     expect(picker.props('disabled')).toBe(false);
     expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).not.toContain('Loading available model');
+      wrapper.find('[data-testid="chat-settings-model-hint"]').exists(),
+    ).toBe(false);
 
     picker.vm.$emit('select', { optionId: 'model', value: 'model-a' });
     await nextTick();
     expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses Auto instead of Provider default and locks effort and context window to read-only Auto when model is Auto', async () => {
+    const stub = makeStubClient({
+      providers: twoProviders,
+      providerConfigOptions: (providerId) =>
+        providerId === 'copilot'
+          ? [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: 'gpt-5',
+                options: [
+                  { value: 'auto', label: 'Auto' },
+                  { value: 'gpt-5', label: 'GPT-5' },
+                ],
+              },
+              {
+                id: 'reasoning_effort',
+                category: 'effort',
+                label: 'Reasoning Effort',
+                currentValue: 'medium',
+                options: [
+                  { value: 'low', label: 'Low' },
+                  { value: 'medium', label: 'Medium' },
+                ],
+              },
+              {
+                id: 'contextTier',
+                category: 'context_window',
+                label: 'Context Size',
+                currentValue: 'default',
+                options: [
+                  { value: 'default', label: '272K' },
+                  { value: 'long_context', label: '1.1M' },
+                ],
+              },
+            ]
+          : [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: 'claude-sonnet-4',
+                options: [
+                  { value: 'claude-sonnet-4', label: 'Claude Sonnet 4' },
+                  { value: 'claude-haiku', label: 'Claude Haiku' },
+                ],
+              },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: 'Effort',
+                currentValue: 'medium',
+                options: [
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'high', label: 'High' },
+                ],
+              },
+              {
+                id: 'context_window',
+                category: 'context_window',
+                label: 'Context window',
+                currentValue: '200k',
+                options: [
+                  { value: '200k', label: '200K' },
+                  { value: '1m', label: '1M' },
+                ],
+              },
+            ],
+      settings: { defaultProvider: 'copilot' },
+    });
+    const wrapper = mount(ChatSettingsSection, {
+      props: { apiClient: stub.client },
+    });
+    await flushPromises();
+
+    const picker = wrapper.findComponent(ModelPicker);
+    expect(picker.get('button[aria-haspopup="menu"]').text()).toBe('Auto');
+    expect(wrapper.text()).not.toContain('Provider default');
+    expect(wrapper.text()).not.toContain('provider default');
+    expect(
+      wrapper.find('[data-testid="chat-settings-model-clear"]').exists(),
+    ).toBe(false);
+
+    // Native 'auto' choice is reused without duplication; effort & context_window are locked to read-only Auto
+    const copilotOpts = picker.props('options');
+    const copilotModel = copilotOpts.find((o) => o.category === 'model')!;
+    expect(copilotModel.currentValue).toBe('auto');
+    expect(copilotModel.options.map((c) => c.value)).toEqual(['auto', 'gpt-5']);
+    expect(copilotOpts.find((o) => o.category === 'effort')).toMatchObject({
+      currentValue: '__auto__',
+      options: [{ value: '__auto__', label: 'Auto' }],
+    });
+    expect(
+      copilotOpts.find((o) => o.category === 'context_window'),
+    ).toMatchObject({
+      currentValue: '__auto__',
+      options: [{ value: '__auto__', label: 'Auto' }],
+    });
+
+    // Picking an explicit model unlocks effort & context_window options
+    picker.vm.$emit('select', { optionId: 'model', value: 'gpt-5' });
+    await flushPromises();
+    expect(
+      picker
+        .props('options')
+        .find((o) => o.category === 'effort')!
+        .options.map((c) => c.value),
+    ).toEqual(['low', 'medium']);
+    expect(
+      picker
+        .props('options')
+        .find((o) => o.category === 'context_window')!
+        .options.map((c) => c.value),
+    ).toEqual(['default', 'long_context']);
+
+    // Picking Auto again resets model, effort, and context_window to Auto (saved as null)
+    picker.vm.$emit('select', { optionId: 'model', value: 'auto' });
+    await flushPromises();
+    expect(picker.get('button[aria-haspopup="menu"]').text()).toBe('Auto');
+    expect(
+      picker.props('options').find((o) => o.category === 'effort')?.options,
+    ).toEqual([{ value: '__auto__', label: 'Auto' }]);
+    expect(
+      picker.props('options').find((o) => o.category === 'context_window')
+        ?.options,
+    ).toEqual([{ value: '__auto__', label: 'Auto' }]);
+
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(stub.client.updateSettings).toHaveBeenLastCalledWith({
+      defaultProvider: 'copilot',
+      defaultModel: null,
+      defaultEffort: null,
+      defaultContextWindow: null,
+      defaultCwd: null,
+    });
+
+    // Switching to a provider without a native 'auto' choice prepends synthetic Auto
+    await wrapper.get('[data-testid="chat-settings-provider"]').setValue('pi');
+    await flushPromises();
+    const piOpts = picker.props('options');
+    const piModel = piOpts.find((o) => o.category === 'model')!;
+    expect(piModel.currentValue).toBe('__auto__');
+    expect(piModel.options.map((c) => c.value)).toEqual([
+      '__auto__',
+      'claude-sonnet-4',
+      'claude-haiku',
+    ]);
+    expect(piOpts.find((o) => o.category === 'effort')?.options).toEqual([
+      { value: '__auto__', label: 'Auto' },
+    ]);
+    expect(
+      piOpts.find((o) => o.category === 'context_window')?.options,
+    ).toEqual([{ value: '__auto__', label: 'Auto' }]);
   });
 
   it('pre-selects defaultProvider in ChatView on mount and refreshes on activation', async () => {

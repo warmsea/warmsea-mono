@@ -292,6 +292,7 @@ test('exposes model and effort config options, omits effort for non-reasoning mo
     id: 'reason-1',
     name: 'Reason One',
     reasoning: true,
+    contextWindow: 200000,
     thinkingLevelMap: { xhigh: 'xhigh' },
   });
   const plain = fakeModel({
@@ -299,10 +300,11 @@ test('exposes model and effort config options, omits effort for non-reasoning mo
     id: 'plain-1',
     name: '',
     reasoning: false,
+    contextWindow: 128000,
   });
   const f = configurableFixture(reasoning, [plain], 'high');
 
-  // Active model is included even when absent from availableModels; context_window is omitted.
+  // Active model is included even when absent from availableModels; context_window is exposed as a single fixed choice.
   const initial = f.session.getConfigOptions();
   expect(initial).toEqual([
     {
@@ -329,6 +331,13 @@ test('exposes model and effort config options, omits effort for non-reasoning mo
         { value: 'xhigh', label: 'Extra High' },
       ],
     },
+    {
+      id: 'context_window',
+      category: 'context_window',
+      label: 'Context window',
+      currentValue: '200000',
+      options: [{ value: '200000', label: '200K' }],
+    },
   ]);
 
   // Returned options are defensive copies.
@@ -353,28 +362,43 @@ test('exposes model and effort config options, omits effort for non-reasoning mo
   );
   expect(notifications).toHaveLength(1);
 
-  // Switch to a non-reasoning model: effort option disappears.
+  // Switch to a non-reasoning model: effort option disappears, context_window updates to 128K.
   const afterPlain = await f.session.setConfigOption({
     optionId: 'model',
     value: 'acme/plain-1',
   });
   expect(f.setModel).toHaveBeenCalledWith(plain);
-  expect(afterPlain.map((o) => o.id)).toEqual(['model']);
+  expect(afterPlain.map((o) => o.id)).toEqual(['model', 'context_window']);
   expect(afterPlain[0]!.currentValue).toBe('acme/plain-1');
+  expect(afterPlain[1]).toEqual({
+    id: 'context_window',
+    category: 'context_window',
+    label: 'Context window',
+    currentValue: '128000',
+    options: [{ value: '128000', label: '128K' }],
+  });
   expect(notifications).toHaveLength(2);
-  expect(notifications[1]!.map((o) => o.id)).toEqual(['model']);
+  expect(notifications[1]!.map((o) => o.id)).toEqual([
+    'model',
+    'context_window',
+  ]);
 
   // Effort cannot be set on a non-reasoning model.
   await expect(
     f.session.setConfigOption({ optionId: 'effort', value: 'high' }),
   ).rejects.toMatchObject({ code: 'invalid_request' });
 
-  // Switch back to reasoning model: effort option reappears.
+  // Switch back to reasoning model: effort option reappears and context_window updates back to 200K.
   const afterReasoning = await f.session.setConfigOption({
     optionId: 'model',
     value: 'acme/reason-1',
   });
-  expect(afterReasoning.map((o) => o.id)).toEqual(['model', 'effort']);
+  expect(afterReasoning.map((o) => o.id)).toEqual([
+    'model',
+    'effort',
+    'context_window',
+  ]);
+  expect(afterReasoning[2]!.options[0]?.label).toBe('200K');
 
   // Unsubscribe is idempotent and stops notifications.
   unsubscribe();
@@ -411,7 +435,11 @@ test('queues mid-turn config option changes and applies them once the turn compl
     value: 'acme/reason-1',
   });
   expect(f.setModel).not.toHaveBeenCalled();
-  expect(midModel.map((o) => o.id)).toEqual(['model', 'effort']);
+  expect(midModel.map((o) => o.id)).toEqual([
+    'model',
+    'effort',
+    'context_window',
+  ]);
   expect(midModel[0]!.currentValue).toBe('acme/reason-1');
 
   // Mid-turn effort switch also queues and reflects immediately.
@@ -440,6 +468,9 @@ test('rejects invalid config options, unknown values, and calls on closed sessio
   });
   const f = configurableFixture(reasoning, [reasoning], 'low');
 
+  await expect(
+    f.session.setConfigOption({ optionId: 'context_window', value: '128000' }),
+  ).rejects.toMatchObject({ code: 'invalid_request' });
   await expect(
     f.session.setConfigOption({ optionId: 'context_window', value: '200k' }),
   ).rejects.toMatchObject({ code: 'invalid_request' });

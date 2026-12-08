@@ -118,7 +118,7 @@ Open `http://127.0.0.1:4175/` for the `ChatInput` demo,
 `http://127.0.0.1:4175/?markdown-content` for the `MarkdownContent` demo
 (supports `&streaming` and `&rtl`),
 `http://127.0.0.1:4175/?model-picker` for the `ModelPicker` demo
-(supports `&single`, `&disabled`, `&outlined`, `&medium`, and `&rtl`),
+(supports `&single`, `&readonly-context`, `&single-readonly`, `&disabled`, `&outlined`, `&medium`, and `&rtl`),
 `http://127.0.0.1:4175/?reasoning-block` for the `ReasoningBlock` demo
 (supports `&thinking`, `&static`, `&open`, and `&rtl`),
 `http://127.0.0.1:4175/?tool-activity` for the `ToolActivity` demo (supports
