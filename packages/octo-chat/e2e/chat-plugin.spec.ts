@@ -383,14 +383,15 @@ test('Settings -> Chat saves defaults and applies them to new conversations', as
       'absolute path',
     );
 
-    // ModelPicker starts disabled with hint when provider is Auto
+    // First available provider ('alpha') is auto-selected (no Auto option) and ModelPicker is enabled with Auto
+    await expect(page.getByTestId('chat-settings-provider')).toHaveValue(
+      'alpha',
+    );
     const modelPickerTrigger = page
       .getByTestId('chat-settings-model-picker')
       .getByRole('button', { name: /Default model and session options/ });
-    await expect(modelPickerTrigger).toBeDisabled();
-    await expect(page.getByTestId('chat-settings-model-hint')).toContainText(
-      'Select a default provider',
-    );
+    await expect(modelPickerTrigger).toBeEnabled();
+    await expect(modelPickerTrigger).toContainText('Auto');
 
     // Save valid defaults via provider -> ModelPicker flow
     await page.getByTestId('chat-settings-provider').selectOption('beta');

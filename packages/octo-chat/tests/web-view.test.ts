@@ -1130,7 +1130,7 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     ).toContain('Chat defaults saved.');
   });
 
-  it('shows hints and loading state in ChatSettingsSection for Auto provider and empty options', async () => {
+  it('selects and persists the first available provider when unset, handles empty options, and shows zero-provider fallback', async () => {
     let resolveOptions: ((opts: SessionConfigOptionDto[]) => void) | undefined;
     const stub = makeStubClient({
       providers: twoProviders,
@@ -1145,31 +1145,44 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     });
     await flushPromises();
 
+    const providerSelect = wrapper.get(
+      '[data-testid="chat-settings-provider"]',
+    );
+    expect(providerSelect.text()).not.toContain('Auto (first available)');
+    expect((providerSelect.element as HTMLSelectElement).value).toBe('copilot');
+    expect(stub.client.updateSettings).toHaveBeenCalledWith({
+      defaultProvider: 'copilot',
+    });
+
+    // Immediately loads options for the first available provider ('copilot')
     const picker = wrapper.findComponent(ModelPicker);
     expect(picker.props('disabled')).toBe(true);
-    expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).toContain('Select a default provider');
-    expect(stub.client.getProviderConfigOptions).not.toHaveBeenCalled();
-
-    // Pick 'copilot' -> shows loading state while fetching
-    await wrapper
-      .get('[data-testid="chat-settings-provider"]')
-      .setValue('copilot');
-    await nextTick();
-    expect(picker.props('disabled')).toBe(true);
     expect(picker.props('placeholder')).toBe('Loading options…');
-    expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).toContain('Loading available model');
+    expect(wrapper.get('[data-testid="chat-settings-model-hint"]').text()).toBe(
+      'Loading options…',
+    );
 
     // Resolve with no options -> shows empty-options hint
     resolveOptions?.([]);
     await flushPromises();
     expect(picker.props('placeholder')).toBe('No configurable options');
-    expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).toContain('does not expose configurable');
+    expect(wrapper.get('[data-testid="chat-settings-model-hint"]').text()).toBe(
+      'No configurable options.',
+    );
+
+    // Zero-provider fallback stays clean and disabled
+    const emptyStub = makeStubClient({
+      providers: [],
+      settings: {},
+    });
+    const emptyWrapper = mount(ChatSettingsSection, {
+      props: { apiClient: emptyStub.client },
+    });
+    await flushPromises();
+    const emptyPicker = emptyWrapper.findComponent(ModelPicker);
+    expect(emptyPicker.props('disabled')).toBe(true);
+    expect(emptyPicker.props('placeholder')).toBe('No providers available');
+    expect(emptyStub.client.updateSettings).not.toHaveBeenCalled();
   });
 
   it('applies model defaults for unset or incompatible effort/context_window while preserving valid explicit selections', async () => {
@@ -1328,8 +1341,8 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(3);
     expect(picker.props('disabled')).toBe(false);
     expect(
-      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
-    ).not.toContain('Loading available model');
+      wrapper.find('[data-testid="chat-settings-model-hint"]').exists(),
+    ).toBe(false);
 
     picker.vm.$emit('select', { optionId: 'model', value: 'model-a' });
     await nextTick();
