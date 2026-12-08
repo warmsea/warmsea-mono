@@ -296,6 +296,31 @@ describe('ModelPicker', () => {
     expect(contextRow.attributes('disabled')).toBeDefined();
   });
 
+  it('avoids repeating identical model and effort labels in the trigger summary', () => {
+    const wrapper = render({
+      options: [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'auto',
+          options: [
+            { value: 'auto', label: 'Auto' },
+            { value: 'gpt-5', label: 'GPT-5' },
+          ],
+        },
+        {
+          id: 'effort',
+          category: 'effort',
+          label: 'Effort',
+          currentValue: 'auto',
+          options: [{ value: 'auto', label: 'Auto' }],
+        },
+      ],
+    });
+    expect(getTrigger(wrapper).text()).toBe('Auto');
+  });
+
   it('disables the trigger as read-only when the sole category has only one choice', async () => {
     const singleContextOption: ModelPickerOption = {
       id: 'context_window',

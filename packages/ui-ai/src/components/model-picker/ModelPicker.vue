@@ -86,7 +86,9 @@ const triggerText = computed(() => {
     const modelLabel = currentChoiceLabel(model);
     if (!modelLabel) return fallbackText.value;
     const effortLabel = effort ? currentChoiceLabel(effort) : '';
-    return effortLabel ? `${modelLabel} · ${effortLabel}` : modelLabel;
+    return effortLabel && effortLabel.toLowerCase() !== modelLabel.toLowerCase()
+      ? `${modelLabel} · ${effortLabel}`
+      : modelLabel;
   }
   return currentChoiceLabel(options[0]!) || fallbackText.value;
 });

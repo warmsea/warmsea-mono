@@ -23,6 +23,7 @@ import {
 import { createChatApiClient, type ChatApiClient } from './client.js';
 
 const AUTO_PROVIDER_VALUE = '__auto__';
+const AUTO_OPTION_VALUE = '__auto__';
 
 const props = defineProps<{
   apiClient?: ChatApiClient;
@@ -113,14 +114,69 @@ const providerOptions = computed<SelectOption[]>(() => {
   return options;
 });
 
+const modelConfigOption = computed(() =>
+  providerConfigOptions.value.find(
+    (opt) => opt.category === 'model' && opt.options.length > 0,
+  ),
+);
+
+const nativeAutoModelValue = computed(
+  () =>
+    modelConfigOption.value?.options.find(
+      (choice) => choice.value.toLowerCase() === 'auto',
+    )?.value ?? null,
+);
+
+const isModelAuto = computed(() => {
+  const trimmed = defaultModel.value.trim();
+  if (!trimmed) return true;
+  return (
+    nativeAutoModelValue.value !== null &&
+    trimmed === nativeAutoModelValue.value
+  );
+});
+
 const pickerOptions = computed<ModelPickerOption[]>(() =>
   providerConfigOptions.value
     .filter((opt) => opt.options.length > 0)
     .map((opt) => {
-      let currentValue = '';
       if (opt.category === 'model') {
-        currentValue = defaultModel.value;
-      } else if (opt.category === 'effort') {
+        const nativeAuto = opt.options.find(
+          (choice) => choice.value.toLowerCase() === 'auto',
+        );
+        const choices = nativeAuto
+          ? opt.options
+          : [{ value: AUTO_OPTION_VALUE, label: 'Auto' }, ...opt.options];
+        const autoValue = nativeAuto ? nativeAuto.value : AUTO_OPTION_VALUE;
+        const currentValue = isModelAuto.value
+          ? autoValue
+          : choices.some((choice) => choice.value === defaultModel.value)
+            ? defaultModel.value
+            : autoValue;
+        return {
+          id: opt.id,
+          category: opt.category,
+          label: opt.label,
+          currentValue,
+          options: choices,
+        };
+      }
+
+      if (
+        isModelAuto.value &&
+        (opt.category === 'effort' || opt.category === 'context_window')
+      ) {
+        return {
+          id: opt.id,
+          category: opt.category,
+          label: opt.label,
+          currentValue: AUTO_OPTION_VALUE,
+          options: [{ value: AUTO_OPTION_VALUE, label: 'Auto' }],
+        };
+      }
+
+      let currentValue = '';
+      if (opt.category === 'effort') {
         currentValue = defaultEffort.value;
       } else if (opt.category === 'context_window') {
         currentValue = defaultContextWindow.value;
@@ -144,13 +200,6 @@ const pickerOptions = computed<ModelPickerOption[]>(() =>
     }),
 );
 
-const hasConfiguredModelDefaults = computed(
-  () =>
-    defaultModel.value.trim().length > 0 ||
-    defaultEffort.value.trim().length > 0 ||
-    defaultContextWindow.value.trim().length > 0,
-);
-
 const pickerPlaceholder = computed(() => {
   if (defaultProvider.value === AUTO_PROVIDER_VALUE) {
     return 'Select a provider first';
@@ -167,7 +216,7 @@ const pickerPlaceholder = computed(() => {
   if (pickerOptions.value.length === 0) {
     return 'No configurable options';
   }
-  return 'Provider default';
+  return 'Auto';
 });
 
 const pickerHint = computed(() => {
@@ -186,7 +235,7 @@ const pickerHint = computed(() => {
   if (pickerOptions.value.length === 0) {
     return 'This provider does not expose configurable model or session options.';
   }
-  return 'Applied to new sessions when starting a conversation with this provider. Leave unset to use the provider default.';
+  return 'Applied to new sessions when starting a conversation with this provider. Choose Auto to let the provider decide.';
 });
 
 const isDirty = computed(() => {
@@ -372,14 +421,17 @@ async function handleSave() {
 
   saving.value = true;
   try {
+    const modelIsAuto = isModelAuto.value;
     const updated = await client.updateSettings({
       defaultProvider:
         defaultProvider.value === AUTO_PROVIDER_VALUE
           ? null
           : defaultProvider.value,
-      defaultModel: defaultModel.value.trim() || null,
-      defaultEffort: defaultEffort.value.trim() || null,
-      defaultContextWindow: defaultContextWindow.value.trim() || null,
+      defaultModel: modelIsAuto ? null : defaultModel.value.trim() || null,
+      defaultEffort: modelIsAuto ? null : defaultEffort.value.trim() || null,
+      defaultContextWindow: modelIsAuto
+        ? null
+        : defaultContextWindow.value.trim() || null,
       defaultCwd: trimmedCwd || null,
     });
     if (isUnmounted) return;
@@ -441,6 +493,14 @@ function handlePickerSelect(change: ModelPickerChange) {
   if (!option) return;
 
   if (option.category === 'model') {
+    if (
+      change.value === AUTO_OPTION_VALUE ||
+      (nativeAutoModelValue.value !== null &&
+        change.value === nativeAutoModelValue.value)
+    ) {
+      clearModelDefaults();
+      return;
+    }
     defaultModel.value = change.value;
     if (option.currentValue === change.value) {
       reconcileModelDefaults(providerConfigOptions.value, {
@@ -454,25 +514,13 @@ function handlePickerSelect(change: ModelPickerChange) {
     });
     return;
   }
+  if (isModelAuto.value) return;
   if (option.category === 'effort') {
     defaultEffort.value = change.value;
     return;
   }
   if (option.category === 'context_window') {
     defaultContextWindow.value = change.value;
-  }
-}
-
-function handleClearModelDefaults() {
-  statusMessage.value = '';
-  clearModelDefaults();
-  if (
-    defaultProvider.value !== AUTO_PROVIDER_VALUE &&
-    isSelectedProviderAvailable.value
-  ) {
-    void loadProviderConfigOptions(defaultProvider.value, undefined, {
-      reconcile: false,
-    });
   }
 }
 
@@ -606,17 +654,6 @@ onBeforeUnmount(() => {
             :placeholder="pickerPlaceholder"
             @select="handlePickerSelect"
           />
-          <Button
-            v-if="hasConfiguredModelDefaults && !loadingConfigOptions"
-            type="button"
-            variant="subtle"
-            size="small"
-            :disabled="loading || saving"
-            data-testid="chat-settings-model-clear"
-            @click="handleClearModelDefaults"
-          >
-            Clear
-          </Button>
         </div>
         <span
           class="octo-chat-settings-help"
@@ -635,7 +672,7 @@ onBeforeUnmount(() => {
           :model-value="defaultCwd"
           label="Default working directory"
           placeholder="/path/to/workspace"
-          help-text="Absolute directory path for new sessions. Leave empty to use the provider default."
+          help-text="Absolute directory path for new sessions. Leave empty to use the default directory."
           :error-text="cwdError || undefined"
           :disabled="loading || saving"
           data-testid="chat-settings-cwd"
