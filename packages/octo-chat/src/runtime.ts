@@ -136,7 +136,9 @@ export class ChatRuntime {
       model: requestedModel,
     });
     if (cached) {
-      return cached;
+      return this.providers.getProviderConfigOptions(providerId, {
+        model: requestedModel,
+      });
     }
 
     const liveOptions = this.tryGetLiveProviderConfigOptions(

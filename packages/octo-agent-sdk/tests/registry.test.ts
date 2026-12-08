@@ -565,4 +565,292 @@ describe('AgentProviderRegistry', () => {
     expect(registry.size).toBe(0);
     expect(registry.getCachedProviderConfigOptions('hanging')).toBeUndefined();
   });
+
+  test('serves stale cached config options immediately while refreshing all models in background', async () => {
+    let openCount = 0;
+    let effortLabel = 'v1';
+    let releaseRefresh!: () => void;
+    let refreshStarted!: () => void;
+    const refreshStartedPromise = new Promise<void>((resolve) => {
+      refreshStarted = resolve;
+    });
+
+    class RefreshableProvider extends AgentProvider {
+      async describe(): Promise<ProviderCapabilities> {
+        return sampleCapabilities;
+      }
+
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCount++;
+        const currentOpen = openCount;
+        if (currentOpen === 2) {
+          refreshStarted();
+          await new Promise<void>((resolve) => {
+            releaseRefresh = resolve;
+          });
+        }
+        const label = effortLabel;
+        let currentModel = 'gpt-5';
+
+        const buildOptions = (): SessionConfigOption[] => [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: currentModel,
+            options: [
+              { value: 'gpt-5', label: 'GPT-5' },
+              { value: 'gemini-4', label: 'Gemini 4' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: `Effort-${label}`,
+            currentValue: currentModel === 'gemini-4' ? 'medium' : 'low',
+            options: [
+              { value: 'low', label: 'Low' },
+              { value: 'medium', label: 'Medium' },
+            ],
+          },
+        ];
+
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: sampleCapabilities,
+          getConfigOptions: () => buildOptions(),
+          async setConfigOption(change) {
+            if (change.optionId === 'model') {
+              currentModel = change.value;
+            }
+            return buildOptions();
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      }
+    }
+
+    const registry = new AgentProviderRegistry(undefined, {
+      autoWarmUp: true,
+      configCacheTtlMs: 25,
+    });
+    try {
+      registry.register({
+        id: 'copilot',
+        label: 'Copilot',
+        provider: new RefreshableProvider(),
+      });
+      await registry.warmUpProvider('copilot');
+      expect(openCount).toBe(1);
+
+      // Let TTL elapse so cached entries become stale
+      await new Promise((r) => setTimeout(r, 40));
+      effortLabel = 'v2';
+
+      // Stale read must return immediately WITHOUT waiting for releaseRefresh
+      const staleGemini = await registry.getProviderConfigOptions('copilot', {
+        model: 'gemini-4',
+      });
+      expect(staleGemini.find((o) => o.category === 'effort')?.label).toBe(
+        'Effort-v1',
+      );
+
+      // Background refresh should have started
+      await refreshStartedPromise;
+      expect(openCount).toBe(2);
+
+      // Complete background refresh and verify both models updated
+      releaseRefresh();
+      await registry.warmUpProvider('copilot');
+
+      const freshDefault = await registry.getProviderConfigOptions('copilot');
+      const freshGemini = await registry.getProviderConfigOptions('copilot', {
+        model: 'gemini-4',
+      });
+      expect(openCount).toBe(2);
+      expect(freshDefault.find((o) => o.category === 'effort')?.label).toBe(
+        'Effort-v2',
+      );
+      expect(freshGemini.find((o) => o.category === 'effort')?.label).toBe(
+        'Effort-v2',
+      );
+    } finally {
+      releaseRefresh?.();
+      await registry.dispose();
+    }
+  });
+
+  test('shares in-flight warmup with model-specific getProviderConfigOptions calls', async () => {
+    let openCount = 0;
+    let releaseSetConfig!: () => void;
+    let setConfigStarted!: () => void;
+    const setConfigStartedPromise = new Promise<void>((resolve) => {
+      setConfigStarted = resolve;
+    });
+
+    class SlowWarmupProvider extends AgentProvider {
+      async describe(): Promise<ProviderCapabilities> {
+        return sampleCapabilities;
+      }
+
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCount++;
+        let currentModel = 'gpt-5';
+        const makeOpts = (): SessionConfigOption[] => [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: currentModel,
+            options: [
+              { value: 'gpt-5', label: 'GPT-5' },
+              { value: 'gemini-4', label: 'Gemini 4' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: currentModel === 'gemini-4' ? 'medium' : 'low',
+            options: [
+              { value: 'low', label: 'Low' },
+              { value: 'medium', label: 'Medium' },
+            ],
+          },
+        ];
+
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: sampleCapabilities,
+          getConfigOptions: () => makeOpts(),
+          async setConfigOption(change) {
+            setConfigStarted();
+            await new Promise<void>((resolve) => {
+              releaseSetConfig = resolve;
+            });
+            currentModel = change.value;
+            return makeOpts();
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      }
+    }
+
+    const registry = new AgentProviderRegistry(undefined, { autoWarmUp: true });
+    try {
+      registry.register({
+        id: 'copilot',
+        label: 'Copilot',
+        provider: new SlowWarmupProvider(),
+      });
+
+      await setConfigStartedPromise;
+      const modelPromise = registry.getProviderConfigOptions('copilot', {
+        model: 'gemini-4',
+      });
+      releaseSetConfig();
+
+      const resolved = await modelPromise;
+      expect(openCount).toBe(1);
+      expect(resolved.find((o) => o.category === 'effort')?.currentValue).toBe(
+        'medium',
+      );
+    } finally {
+      releaseSetConfig?.();
+      await registry.dispose();
+    }
+  });
+
+  test('triggers background warmup for remaining models after cold probe recovers from failed startup warmup', async () => {
+    let openCount = 0;
+
+    class FlakyStartupProvider extends AgentProvider {
+      async describe(): Promise<ProviderCapabilities> {
+        return sampleCapabilities;
+      }
+
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCount++;
+        if (openCount === 1) {
+          throw new Error('transient startup failure');
+        }
+        let currentModel = 'gpt-5';
+        const makeOpts = (): SessionConfigOption[] => [
+          {
+            id: 'model',
+            category: 'model',
+            label: 'Model',
+            currentValue: currentModel,
+            options: [
+              { value: 'gpt-5', label: 'GPT-5' },
+              { value: 'gemini-4', label: 'Gemini 4' },
+            ],
+          },
+          {
+            id: 'effort',
+            category: 'effort',
+            label: 'Effort',
+            currentValue: currentModel === 'gemini-4' ? 'high' : 'low',
+            options: [
+              { value: 'low', label: 'Low' },
+              { value: 'high', label: 'High' },
+            ],
+          },
+        ];
+
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: sampleCapabilities,
+          getConfigOptions: () => makeOpts(),
+          async setConfigOption(change) {
+            currentModel = change.value;
+            return makeOpts();
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      }
+    }
+
+    const registry = new AgentProviderRegistry(undefined, { autoWarmUp: true });
+    try {
+      registry.register({
+        id: 'copilot',
+        label: 'Copilot',
+        provider: new FlakyStartupProvider(),
+      });
+      await registry.warmUpProvider('copilot');
+      expect(openCount).toBe(1);
+      expect(
+        registry.getCachedProviderConfigOptions('copilot'),
+      ).toBeUndefined();
+
+      // Cold probe succeeds for default and triggers background warmup for remaining models
+      const defaultOpts = await registry.getProviderConfigOptions('copilot');
+      expect(defaultOpts[0]?.currentValue).toBe('gpt-5');
+
+      // Wait for triggered background warmup to finish
+      await registry.warmUpProvider('copilot');
+
+      const cachedGemini = registry.getCachedProviderConfigOptions('copilot', {
+        model: 'gemini-4',
+      });
+      expect(
+        cachedGemini?.find((o) => o.category === 'effort')?.currentValue,
+      ).toBe('high');
+    } finally {
+      await registry.dispose();
+    }
+  });
 });
