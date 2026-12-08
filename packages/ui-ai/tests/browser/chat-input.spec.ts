@@ -263,7 +263,18 @@ test('error descriptions, keyboard focus, nested tokens and narrow RTL layout re
     (await input.getAttribute('aria-describedby'))?.split(/\s+/),
   ).toContain(await error.getAttribute('id'));
   await input.fill('Ready');
-  await input.focus();
+  await input.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS('outline-style', 'none');
+  await expect(input).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('button', { name: 'Send', exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS('outline-style', 'none');
+  await expect(input).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
   await page.keyboard.press('Tab');
   await expect(
     page.getByRole('button', { name: 'Send', exact: true }),

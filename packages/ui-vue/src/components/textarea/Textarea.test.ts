@@ -117,54 +117,19 @@ describe('Textarea', () => {
       expect(control.element.value).toBe('Stored');
     },
   );
-  it('suppresses outer focus box on pointer focus while keeping keyboard focus', async () => {
+  it('exposes focus() targeting the native textarea without pointer-focus modifier classes', async () => {
     const wrapper = mount(Textarea, {
       attachTo: document.body,
       props: { modelValue: '', label: 'Notes' },
     });
     wrappers.push(wrapper);
     const control = wrapper.get('textarea');
-    const label = wrapper.get('label');
 
-    // Pointer focus on control
     await control.trigger('pointerdown');
-    control.element.focus();
+    wrapper.vm.focus();
     await nextTick();
-    expect(control.classes()).toContain('wui-textarea__native--pointer-focus');
-
-    // Typing while pointer-focused keeps outer focus box suppressed
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
-    await nextTick();
-    expect(control.classes()).toContain('wui-textarea__native--pointer-focus');
-
-    // Blur clears pointer-focus modifier
-    control.element.blur();
-    await nextTick();
-    expect(control.classes()).not.toContain(
-      'wui-textarea__native--pointer-focus',
-    );
-
-    // Keyboard focus does not set pointer-focus modifier
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-    control.element.focus();
-    await nextTick();
-    expect(control.classes()).not.toContain(
-      'wui-textarea__native--pointer-focus',
-    );
-
-    // Clicking an already keyboard-focused control suppresses the outer focus box
-    await control.trigger('pointerdown');
-    await nextTick();
-    expect(control.classes()).toContain('wui-textarea__native--pointer-focus');
-
-    // Pointer click on label focuses with pointer-focus modifier
-    control.element.blur();
-    await nextTick();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-    label.element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    control.element.focus();
-    await nextTick();
-    expect(control.classes()).toContain('wui-textarea__native--pointer-focus');
+    expect(document.activeElement).toBe(control.element);
+    expect(control.classes()).toEqual(['wui-textarea__native']);
   });
 
   it('applies errorRole only when errorText is present and exposes the native element', async () => {

@@ -94,7 +94,7 @@ test('embedded fields stay borderless in all states while keeping focus and forc
   await expect(field).toBeFocused();
   expect(
     await field.evaluate((element) => getComputedStyle(element).outlineStyle),
-  ).toBe('solid');
+  ).toBe('none');
   const invalid = page.getByRole('textbox', {
     name: 'Embedded invalid notes',
   });
@@ -127,7 +127,7 @@ test('embedded fields stay borderless in all states while keeping focus and forc
     ).not.toBe('rgba(0, 0, 0, 0)');
   }
 });
-test('textarea suppresses outer focus outline on pointer click while keeping keyboard focus ring', async ({
+test('textarea omits focus outline and focus border highlight on pointer and keyboard focus', async ({
   page,
 }) => {
   await page.goto(
@@ -143,38 +143,42 @@ test('textarea suppresses outer focus outline on pointer click while keeping key
     exact: true,
   });
 
-  // Standalone textarea: pointer click suppresses outer outline
+  const restingBorderColor = await notes.evaluate(
+    (element) => getComputedStyle(element).borderTopColor,
+  );
+
+  // Standalone textarea: pointer click omits outline and focus border highlight
   await notes.click();
   await expect(notes).toBeFocused();
   await expect(notes).toHaveCSS('outline-style', 'none');
+  await page.mouse.move(0, 0);
+  await expect(notes).toHaveCSS('border-top-color', restingBorderColor);
   await page.keyboard.type('Hello');
   await expect(notes).toHaveCSS('outline-style', 'none');
 
-  // Standalone textarea: keyboard Tab shows outer outline
+  // Standalone textarea: keyboard Tab omits outline and focus border highlight
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
   await expect(notes).toBeFocused();
-  await expect(notes).toHaveCSS('outline-style', 'solid');
-
-  // Clicking already keyboard-focused textarea suppresses outer outline
-  await notes.click();
   await expect(notes).toHaveCSS('outline-style', 'none');
+  await expect(notes).toHaveCSS('border-top-color', restingBorderColor);
 
-  // Clicking label suppresses outer outline
+  // Clicking label omits outline
   await page.keyboard.press('Tab');
   await notesLabel.click();
   await expect(notes).toBeFocused();
   await expect(notes).toHaveCSS('outline-style', 'none');
 
-  // Embedded textarea: pointer click shows no outer outline and no border
+  // Embedded textarea: pointer click shows no outline and no border
   await embedded.click();
   await expect(embedded).toBeFocused();
   await expect(embedded).toHaveCSS('outline-style', 'none');
   await expect(embedded).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
 
-  // Embedded textarea: keyboard Tab shows outer outline
+  // Embedded textarea: keyboard Tab shows no outline and no border
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
   await expect(embedded).toBeFocused();
-  await expect(embedded).toHaveCSS('outline-style', 'solid');
+  await expect(embedded).toHaveCSS('outline-style', 'none');
+  await expect(embedded).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
 });
