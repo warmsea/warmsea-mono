@@ -7,7 +7,7 @@ test('opens cascading submenus, emits selection, and passes axe', async ({
   await page.goto('/?model-picker');
   const trigger = page.locator('.wui-model-picker > button');
   await expect(trigger).toBeVisible();
-  await expect(trigger).toHaveText('Gemini 4 Neon · Medium');
+  await expect(trigger).toHaveText('Gemini 4 Neon · Medium · 200K');
 
   const closedA11y = await new AxeBuilder({ page }).analyze();
   expect(closedA11y.violations).toEqual([]);
@@ -21,7 +21,7 @@ test('opens cascading submenus, emits selection, and passes axe', async ({
   await expect(highChoice).toBeVisible();
   await highChoice.click();
 
-  await expect(trigger).toHaveText('Gemini 4 Neon · High');
+  await expect(trigger).toHaveText('Gemini 4 Neon · High · 200K');
   await expect(trigger).toBeFocused();
   await expect(page.getByTestId('selections')).toHaveText(
     '[{"optionId":"effort","value":"high"}]',

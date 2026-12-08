@@ -82,13 +82,22 @@ const triggerText = computed(() => {
   if (!options.length) return fallbackText.value;
   const model = options.find((option) => option.category === 'model');
   const effort = options.find((option) => option.category === 'effort');
+  const contextWindow = options.find(
+    (option) => option.category === 'context_window',
+  );
   if (model) {
     const modelLabel = currentChoiceLabel(model);
     if (!modelLabel) return fallbackText.value;
-    const effortLabel = effort ? currentChoiceLabel(effort) : '';
-    return effortLabel && effortLabel.toLowerCase() !== modelLabel.toLowerCase()
-      ? `${modelLabel} · ${effortLabel}`
-      : modelLabel;
+    const parts = [modelLabel];
+    const seen = new Set([modelLabel.toLowerCase()]);
+    for (const extra of [effort, contextWindow]) {
+      const label = extra ? currentChoiceLabel(extra) : '';
+      if (label && !seen.has(label.toLowerCase())) {
+        parts.push(label);
+        seen.add(label.toLowerCase());
+      }
+    }
+    return parts.join(' · ');
   }
   return currentChoiceLabel(options[0]!) || fallbackText.value;
 });

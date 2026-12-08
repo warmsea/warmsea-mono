@@ -53,8 +53,9 @@ choice (such as a fixed `context_window`) renders as a disabled, non-interactive
 `menuitem` row displaying its value without a submenu or chevron.
 
 The trigger displays the current `model` choice label (appending ` · <effort>`
-when an `effort` option is also available, or falling back to the first
-available option's current choice label, or `placeholder` when unset/empty).
+and ` · <context_window>` when those options are also available, deduplicating
+identical labels such as `Auto`, or falling back to the first available option's
+current choice label, or `placeholder` when unset/empty).
 
 ## Accessibility and styles
 

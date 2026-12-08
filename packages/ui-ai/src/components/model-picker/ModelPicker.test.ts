@@ -87,9 +87,9 @@ describe('ModelPicker', () => {
     const trigger = getTrigger(wrapper);
     expect(trigger.classes()).toContain('wui-button--subtle');
     expect(trigger.classes()).toContain('wui-button--small');
-    expect(trigger.text()).toBe('Gemini 4 Neon · Medium');
+    expect(trigger.text()).toBe('Gemini 4 Neon · Medium · 200K');
     expect(trigger.attributes('aria-label')).toBe(
-      'Model and session options: Gemini 4 Neon · Medium',
+      'Model and session options: Gemini 4 Neon · Medium · 200K',
     );
   });
 
@@ -296,7 +296,7 @@ describe('ModelPicker', () => {
     expect(contextRow.attributes('disabled')).toBeDefined();
   });
 
-  it('avoids repeating identical model and effort labels in the trigger summary', () => {
+  it('avoids repeating identical model, effort, and context window labels in the trigger summary', () => {
     const wrapper = render({
       options: [
         {
@@ -316,9 +316,32 @@ describe('ModelPicker', () => {
           currentValue: 'auto',
           options: [{ value: 'auto', label: 'Auto' }],
         },
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: 'auto',
+          options: [{ value: 'auto', label: 'Auto' }],
+        },
       ],
     });
     expect(getTrigger(wrapper).text()).toBe('Auto');
+  });
+
+  it('includes single-choice context window in the trigger summary alongside model', () => {
+    const wrapper = render({
+      options: [
+        modelOption,
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: '1m',
+          options: [{ value: '1m', label: '1M' }],
+        },
+      ],
+    });
+    expect(getTrigger(wrapper).text()).toBe('Gemini 4 Neon · 1M');
   });
 
   it('disables the trigger as read-only when the sole category has only one choice', async () => {
@@ -363,7 +386,7 @@ describe('ModelPicker', () => {
       options: [singleModel, singleContext],
     });
     const trigger = getTrigger(wrapper);
-    expect(trigger.text()).toBe('Gemini 4 Neon');
+    expect(trigger.text()).toBe('Gemini 4 Neon · 200K');
     expect(trigger.attributes('disabled')).toBeUndefined();
 
     await trigger.trigger('click');

@@ -1105,12 +1105,12 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
       'pi',
       expect.objectContaining({ model: 'claude-sonnet-4' }),
     );
-    expect(picker.text()).toContain('Claude Sonnet 4 · Medium');
+    expect(picker.text()).toContain('Claude Sonnet 4 · Medium · 100k');
 
     picker.vm.$emit('select', { optionId: 'effort', value: 'high' });
     picker.vm.$emit('select', { optionId: 'context_window', value: '200k' });
     await nextTick();
-    expect(picker.text()).toContain('Claude Sonnet 4 · High');
+    expect(picker.text()).toContain('Claude Sonnet 4 · High · 200k');
 
     await wrapper
       .get('[data-testid="chat-settings-cwd"]')
