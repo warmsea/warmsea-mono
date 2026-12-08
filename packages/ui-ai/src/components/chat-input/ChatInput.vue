@@ -351,12 +351,11 @@ defineExpose({ focus: () => field.value?.focus() });
   padding: var(--wui-space-2) var(--wui-space-2) var(--wui-space-2)
     var(--wui-space-3);
   border: var(--wui-border-width) solid var(--wui-color-border-subtle);
-  border-radius: 9999px;
+  border-radius: var(--wui-radius-control);
   background: var(--wui-color-surface);
   box-shadow: 0 2px 8px var(--wui-color-shadow);
   transition:
     border-color 120ms ease,
-    border-radius 140ms ease,
     box-shadow 120ms ease;
 }
 .wui-chat-input--has-start:not(.wui-chat-input--expanded)
@@ -373,7 +372,6 @@ defineExpose({ focus: () => field.value?.focus() });
     'start end';
   align-items: center;
   padding: var(--wui-space-3);
-  border-radius: calc(var(--wui-radius-control) * 2);
 }
 .wui-chat-input__card:focus-within {
   border-color: var(--wui-color-focus);

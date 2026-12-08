@@ -7,9 +7,10 @@ import * as Stories from './ChatInput.stories';
 # ChatInput
 
 A controlled string-only prompt input primitive, composed from public `Textarea`
-and `IconButton`. It stays strictly focused on the adaptive pill-to-card input
-box, attachments, and send/stop submission — wrap it in `ChatComposer` to pair
-it with standalone `ModelPicker`, `ModePicker`, banners, or status controls.
+and `IconButton`. It stays strictly focused on the adaptive compact-to-expanded
+input card, attachments, and send/stop submission — wrap it in `ChatComposer` to
+pair it with standalone `ModelPicker`, `ModePicker`, banners, or status
+controls.
 
 ## Public contract
 
@@ -54,7 +55,7 @@ Slots:
 - `attachments` — rendered above the field (wrapped in a flex-wrap row only
   when the slot renders content, avoiding empty spacing when unused).
 - `actions-start` — leading controls (e.g. attach `+` icon button). Placed on
-  the left of the single-row pill when compact, and bottom-left when expanded.
+  the left of the single-row input when compact, and bottom-left when expanded.
 - `actions-end` — trailing controls before Submit/Stop (e.g. voice input).
 - `submit-content` — inside the native circular Submit `IconButton` (defaults
   to `ArrowUp` from `@lucide/vue`).
@@ -80,22 +81,20 @@ native form and does not support nested forms or external form association.
 The exposed `focus()` targets the textarea; mounting never focuses it. Clicking
 non-interactive padding inside the composer card also focuses the textarea.
 
-## Adaptive pill and card layout
+## Adaptive compact and expanded layout
 
-`ChatInput` uses a single `<Textarea>` inside `.wui-chat-input__card` and
-adapts its CSS Grid layout without losing focus:
+`ChatInput` uses a single `<Textarea>` inside `.wui-chat-input__card` (styled
+with `border-radius: var(--wui-radius-control)` across both layouts) and adapts
+its CSS Grid layout without losing focus:
 
-- **Compact pill (default):** When `#attachments` is empty and the draft fits
-  on a single line (`rows="1"`), `.wui-chat-input__card` renders as a
-  pill-rounded single row (`border-radius: 9999px`) with `actions-start` on the
-  left, `<Textarea>` in the middle, and `actions-end` + circular Submit/Stop on
-  the right.
-- **Expanded card (`wui-chat-input--expanded`):** When `#attachments` has
-  content, `rows > 1`, or the draft spans multiple lines / wraps, the surface
-  switches to a rounded-rectangle card
-  (`border-radius: calc(var(--wui-radius-control) * 2)`) with `#attachments` on
-  top, `<Textarea>` in the middle, and `actions-start` / `actions-end` +
-  Submit/Stop in the bottom toolbar row.
+- **Compact (default):** When `#attachments` is empty and the draft fits on a
+  single line (`rows="1"`), `.wui-chat-input__card` renders as a single row with
+  `actions-start` on the left, `<Textarea>` in the middle, and `actions-end` +
+  circular Submit/Stop on the right.
+- **Expanded (`wui-chat-input--expanded`):** When `#attachments` has content,
+  `rows > 1`, or the draft spans multiple lines / wraps, the surface switches to
+  a multi-row card with `#attachments` on top, `<Textarea>` in the middle, and
+  `actions-start` / `actions-end` + Submit/Stop in the bottom toolbar row.
 
 Input uses embedded `Textarea` with `autoResize` from `@warmsea/ui-vue`,
 preserving its native control typography (`--wui-font-size-control` /

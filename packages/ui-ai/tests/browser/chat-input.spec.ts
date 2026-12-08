@@ -445,7 +445,7 @@ test('action bar controls render at 24px small control height with circular prim
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test('compact pill adapts to expanded card on attachments or multi-line input, card click focuses textarea, and streaming swaps to Stop', async ({
+test('compact layout adapts to expanded card on attachments or multi-line input with consistent control radius, card click focuses textarea, and streaming swaps to Stop', async ({
   page,
 }) => {
   const form = page.locator('form.wui-chat-input');
@@ -453,15 +453,32 @@ test('compact pill adapts to expanded card on attachments or multi-line input, c
   const card = page.locator('.wui-chat-input__card');
 
   await expect(form).not.toHaveClass(/wui-chat-input--expanded/);
-  await expect(card).toHaveCSS('border-top-left-radius', '9999px');
+  await expect(card).toHaveCSS('border-top-left-radius', '8px');
   await expect(page.locator('.wui-chat-input__attachments')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Toggle attachment' }).click();
   await expect(form).toHaveClass(/wui-chat-input--expanded/);
+  await expect(card).toHaveCSS('border-top-left-radius', '8px');
   await expect(page.locator('.wui-chat-input__attachments')).toHaveCount(1);
+
+  await page
+    .locator('main')
+    .evaluate((element) =>
+      element.style.setProperty('--wui-radius-control', '12px'),
+    );
+  await expect(card).toHaveCSS('border-top-left-radius', '12px');
+
   await page.getByRole('button', { name: 'Toggle attachment' }).click();
   await expect(form).not.toHaveClass(/wui-chat-input--expanded/);
+  await expect(card).toHaveCSS('border-top-left-radius', '12px');
   await expect(page.locator('.wui-chat-input__attachments')).toHaveCount(0);
+
+  await page
+    .locator('main')
+    .evaluate((element) =>
+      element.style.removeProperty('--wui-radius-control'),
+    );
+  await expect(card).toHaveCSS('border-top-left-radius', '8px');
 
   await input.fill('First line\nSecond line');
   await expect(form).toHaveClass(/wui-chat-input--expanded/);

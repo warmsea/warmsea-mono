@@ -29,7 +29,7 @@
   for `ChatInput`, `#footer-start`, `#footer-end`) for composing header context
   and standalone pickers (`ModelPicker`, `ModePicker`) around `ChatInput`.
   `ChatInput`
-  renders an adaptive single-row pill → expanded card prompt input primitive
+  renders an adaptive compact → expanded card prompt input primitive
   with optional `streaming` / `stop` controls while remaining session- and
   transport-free. `ChatTranscript` owns scrollable conversation layout and
   smart auto-scroll without owning message stores or streaming transports.
