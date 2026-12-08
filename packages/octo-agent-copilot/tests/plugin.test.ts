@@ -40,6 +40,11 @@ function createRecordingLogger(): {
   };
 }
 
+const agentSdkNoWarmUp = {
+  plugin: agentAdapterPlugin,
+  config: { autoWarmUp: false },
+};
+
 describe('@warmsea/octo-agent-copilot/plugin', () => {
   test('exports expected plugin id and default config schema', () => {
     expect(copilotPlugin.id).toBe('agent-copilot');
@@ -51,7 +56,7 @@ describe('@warmsea/octo-agent-copilot/plugin', () => {
   test('registers default Copilot instance when loaded without config', async () => {
     const reef = createReef();
     try {
-      await reef.loadAll([agentAdapterPlugin, copilotPlugin]);
+      await reef.loadAll([agentSdkNoWarmUp, copilotPlugin]);
       const registry = reef.service(agentRegistryService)!;
 
       const provider = registry.requireProvider('copilot');
@@ -84,7 +89,7 @@ describe('@warmsea/octo-agent-copilot/plugin', () => {
     const reef = createReef();
     try {
       await reef.loadAll([
-        agentAdapterPlugin,
+        agentSdkNoWarmUp,
         {
           plugin: copilotPlugin,
           config: {
@@ -134,7 +139,7 @@ describe('@warmsea/octo-agent-copilot/plugin', () => {
     const reef = createReef({ logger });
     try {
       await reef.loadAll([
-        agentAdapterPlugin,
+        agentSdkNoWarmUp,
         {
           plugin: copilotPlugin,
           config: {
@@ -203,7 +208,7 @@ describe('@warmsea/octo-agent-copilot/plugin', () => {
   test('cleanly removes providers from AgentProviderRegistry on unload', async () => {
     const reef = createReef();
     try {
-      await reef.loadAll([agentAdapterPlugin, copilotPlugin]);
+      await reef.loadAll([agentSdkNoWarmUp, copilotPlugin]);
       const registry = reef.service(agentRegistryService)!;
       expect(registry.size).toBe(1);
 
@@ -303,7 +308,7 @@ describe('@warmsea/octo-agent-copilot/plugin', () => {
     const reef = createReef();
     try {
       await reef.loadAll([
-        agentAdapterPlugin,
+        agentSdkNoWarmUp,
         {
           plugin: copilotPlugin,
           config: {
@@ -354,7 +359,7 @@ describe('@warmsea/octo-agent-copilot/plugin', () => {
     const reef = createReef();
     try {
       await reef.loadAll([
-        agentAdapterPlugin,
+        agentSdkNoWarmUp,
         {
           plugin,
           config: {

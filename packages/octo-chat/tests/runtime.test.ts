@@ -1348,4 +1348,89 @@ describe('ChatRuntime', () => {
       await runtime.stop();
     }
   });
+
+  it('serves already-warmed SDK provider config options immediately without opening a probe', async () => {
+    let openCount = 0;
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCount++;
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: baseCaps,
+          getConfigOptions() {
+            return [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: 'gpt-5',
+                options: [
+                  { value: 'gpt-5', label: 'GPT-5' },
+                  { value: 'o3', label: 'o3' },
+                ],
+              },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: 'Effort',
+                currentValue: 'medium',
+                options: [
+                  { value: 'low', label: 'Low' },
+                  { value: 'medium', label: 'Medium' },
+                ],
+              },
+            ];
+          },
+          async setConfigOption({ value }) {
+            return [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: value,
+                options: [
+                  { value: 'gpt-5', label: 'GPT-5' },
+                  { value: 'o3', label: 'o3' },
+                ],
+              },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: 'Effort',
+                currentValue: 'high',
+                options: [{ value: 'high', label: 'High' }],
+              },
+            ];
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const { runtime, registry } = createTestEnv({ fake: provider });
+    try {
+      await registry.warmUpProvider('fake');
+      expect(openCount).toBe(1);
+
+      // Both default and model-specific queries hit the warmed SDK cache immediately
+      const defaultOpts = await runtime.getProviderConfigOptions('fake');
+      const o3Opts = await runtime.getProviderConfigOptions('fake', {
+        model: 'o3',
+      });
+      expect(openCount).toBe(1);
+      expect(defaultOpts[0]?.currentValue).toBe('gpt-5');
+      expect(o3Opts.find((o) => o.category === 'effort')?.currentValue).toBe(
+        'high',
+      );
+    } finally {
+      await runtime.stop();
+    }
+  });
 });

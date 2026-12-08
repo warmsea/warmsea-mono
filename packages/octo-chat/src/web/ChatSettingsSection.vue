@@ -194,22 +194,50 @@ function clearModelDefaults() {
   defaultContextWindow.value = '';
 }
 
-function reconcileModelDefaults(options: readonly SessionConfigOptionDto[]) {
-  const hasChoice = (category: string, value: string): boolean => {
-    if (!value) return true;
-    const option = options.find((opt) => opt.category === category);
-    return Boolean(option?.options.some((choice) => choice.value === value));
-  };
+function reconcileModelDefaults(
+  options: readonly SessionConfigOptionDto[],
+  opts?: { applyModelDefaults?: boolean },
+) {
+  const findOption = (category: string) =>
+    options.find((opt) => opt.category === category);
 
-  if (!hasChoice('model', defaultModel.value)) {
+  const isChoiceValid = (
+    option: SessionConfigOptionDto | undefined,
+    value: string,
+  ): boolean =>
+    Boolean(option?.options.some((choice) => choice.value === value));
+
+  const modelOption = findOption('model');
+  if (defaultModel.value && !isChoiceValid(modelOption, defaultModel.value)) {
     defaultModel.value = '';
   }
-  if (!hasChoice('effort', defaultEffort.value)) {
-    defaultEffort.value = '';
-  }
-  if (!hasChoice('context_window', defaultContextWindow.value)) {
-    defaultContextWindow.value = '';
-  }
+
+  const shouldFillDefaults =
+    Boolean(opts?.applyModelDefaults) && defaultModel.value.trim().length > 0;
+
+  const reconcileDependent = (
+    category: 'effort' | 'context_window',
+    current: string,
+  ): string => {
+    const option = findOption(category);
+    if (current && isChoiceValid(option, current)) {
+      return current;
+    }
+    if (
+      shouldFillDefaults &&
+      option &&
+      isChoiceValid(option, option.currentValue)
+    ) {
+      return option.currentValue;
+    }
+    return '';
+  };
+
+  defaultEffort.value = reconcileDependent('effort', defaultEffort.value);
+  defaultContextWindow.value = reconcileDependent(
+    'context_window',
+    defaultContextWindow.value,
+  );
 }
 
 function abortConfigLoad() {
@@ -222,7 +250,7 @@ function abortConfigLoad() {
 async function loadProviderConfigOptions(
   providerId: string,
   model?: string,
-  opts?: { reconcile?: boolean },
+  opts?: { reconcile?: boolean; applyModelDefaults?: boolean },
 ) {
   abortConfigLoad();
   const reqSeq = ++configRequestSeq;
@@ -251,7 +279,9 @@ async function loadProviderConfigOptions(
     if (isUnmounted || reqSeq !== configRequestSeq) return;
     providerConfigOptions.value = fetched;
     if (opts?.reconcile) {
-      reconcileModelDefaults(fetched);
+      reconcileModelDefaults(fetched, {
+        applyModelDefaults: opts.applyModelDefaults,
+      });
     }
   } catch (err) {
     if (isUnmounted || reqSeq !== configRequestSeq) return;
@@ -375,8 +405,15 @@ function handlePickerSelect(change: ModelPickerChange) {
 
   if (option.category === 'model') {
     defaultModel.value = change.value;
+    if (option.currentValue === change.value) {
+      reconcileModelDefaults(providerConfigOptions.value, {
+        applyModelDefaults: true,
+      });
+      return;
+    }
     void loadProviderConfigOptions(defaultProvider.value, change.value, {
       reconcile: true,
+      applyModelDefaults: true,
     });
     return;
   }
