@@ -3,17 +3,20 @@
 - Read [README.md](README.md) and the colocated component MDX contracts
   ([AgentTurn](src/components/agent-turn/AgentTurn.mdx),
   [ApprovalCard](src/components/approval-card/ApprovalCard.mdx),
+  [ChatComposer](src/components/chat-composer/ChatComposer.mdx),
   [ChatInput](src/components/chat-input/ChatInput.mdx),
   [ChatTranscript](src/components/chat-transcript/ChatTranscript.mdx),
   [MarkdownContent](src/components/markdown-content/MarkdownContent.mdx),
+  [ModePicker](src/components/mode-picker/ModePicker.mdx),
   [ModelPicker](src/components/model-picker/ModelPicker.mdx),
   [ReasoningBlock](src/components/reasoning-block/ReasoningBlock.mdx),
   [ToolActivity](src/components/tool-activity/ToolActivity.mdx),
   [UserMessage](src/components/user-message/UserMessage.mdx)) before editing.
   This guide is source-only; README's source-hosted links also serve extracted packages.
 - Own reusable AI conversation and prompt UI components (`AgentTurn`,
-  `ApprovalCard`, `ChatInput`, `ChatTranscript`, `MarkdownContent`,
-  `ModelPicker`, `ReasoningBlock`, `ToolActivity`, `UserMessage`), not chat sessions, models,
+  `ApprovalCard`, `ChatComposer`, `ChatInput`, `ChatTranscript`,
+  `MarkdownContent`, `ModePicker`, `ModelPicker`, `ReasoningBlock`,
+  `ToolActivity`, `UserMessage`), not chat sessions, models,
   attachments, request admission, retry, or draft persistence. `AgentTurn`
   provides a full-width, unboxed vertical stack (`<article>`, optional
   `header`/`footer` slots, controlled `streaming` / `label` props) for
@@ -22,15 +25,21 @@
   `aria-label`, `title`, `action`, `choices`, `status`, `decidedChoice`,
   `disabled`, `decide` event, and optional `default`/`details` slot) using
   `@warmsea/ui-vue` `Button`.
+  `ChatComposer` provides a slot-first parent layout (`#header`, default slot
+  for `ChatInput`, `#footer-start`, `#footer-end`) for composing header context
+  and standalone pickers (`ModelPicker`, `ModePicker`) around `ChatInput`.
   `ChatInput`
-  supports optional controlled `configOptions` / `select-config` for model,
-  effort, and context-window selection while remaining session- and
+  renders an adaptive single-row pill → expanded card prompt input primitive
+  with optional `streaming` / `stop` controls while remaining session- and
   transport-free. `ChatTranscript` owns scrollable conversation layout and
   smart auto-scroll without owning message stores or streaming transports.
   `MarkdownContent` renders controlled `content: string` Markdown through a
   zero-dependency AST-to-Vue (`h()`) renderer without `v-html`, keeping raw HTML
   escaped, allowing only `http:`, `https:`, and `mailto:` links with
   `rel="noopener noreferrer"`, and handling partial streaming Markdown safely.
+  `ModePicker` renders a controlled agent/session mode selector built on
+  `@warmsea/ui-vue` `Menu` and `Button` (`modelValue`, `options`, `disabled`,
+  `label`, `placeholder`, `variant`, `size`, optional `icon` slot).
   `ModelPicker` renders a controlled model and session-option selector built on
   `@warmsea/ui-vue` `Menu` and `Button` (flat menu for one option, cascading
   submenus for multiple options, with optional `variant`, `size`, `disabled`,

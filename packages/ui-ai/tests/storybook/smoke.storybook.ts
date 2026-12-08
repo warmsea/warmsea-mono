@@ -117,10 +117,12 @@ test('every Storybook entry renders without console, Vue, page, or Storybook err
 const expectedComponents = [
   'AgentTurn',
   'ApprovalCard',
+  'ChatComposer',
   'ChatInput',
   'ChatTranscript',
   'MarkdownContent',
   'ModelPicker',
+  'ModePicker',
   'ReasoningBlock',
   'ToolActivity',
   'UserMessage',

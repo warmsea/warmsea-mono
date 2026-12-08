@@ -5,9 +5,11 @@ application execution and persistence. Exported components:
 
 - `AgentTurn` — full-width, unboxed vertical stack container for interleaving heterogeneous agent blocks ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/agent-turn/AgentTurn.mdx)).
 - `ApprovalCard` — controlled inline confirmation card for agent approval requests ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/approval-card/ApprovalCard.mdx)).
-- `ChatInput` — controlled prompt input surface ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx)).
+- `ChatComposer` — slot-first composer layout pairing `ChatInput` with optional header context and split footer controls ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-composer/ChatComposer.mdx)).
+- `ChatInput` — controlled prompt input primitive ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-input/ChatInput.mdx)).
 - `ChatTranscript` — scrollable conversation container with smart auto-scroll and empty state ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/chat-transcript/ChatTranscript.mdx)).
 - `MarkdownContent` — controlled, XSS-safe Markdown renderer for agent prose ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/markdown-content/MarkdownContent.mdx)).
+- `ModePicker` — controlled agent/session mode selector built on `Menu` ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/mode-picker/ModePicker.mdx)).
 - `ModelPicker` — controlled cascading model and session-option picker built on `Menu` ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/model-picker/ModelPicker.mdx)).
 - `ReasoningBlock` — muted, collapsible thinking/reasoning summary for `AgentTurn` ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/reasoning-block/ReasoningBlock.mdx)).
 - `ToolActivity` — compact collapsible disclosure row for tool calls and grouped tool activities ([Docs](https://github.com/warmsea/warmsea-mono/blob/main/packages/ui-ai/src/components/tool-activity/ToolActivity.mdx)).
@@ -45,10 +47,10 @@ never mutate the document or install a theme. ESM and declarations use public
 exports; Vue is a peer and Vue/@lucide/vue/ui-vue/ui-tokens are external to the build.
 Neither base package may depend on ui-ai, even through development dependencies.
 No backend runtime, AI SDK, networking, attachment encoding, session state,
-automatic trimming, or draft clearing belongs here. `ChatInput` accepts optional
-controlled `configOptions` (`ChatInputConfigOption[]`), `configDisabled`, and
-`configLabel` props and emits `select-config` (`ChatInputConfigChange`) for
-model, effort, and context-window selection without owning session or model state.
+automatic trimming, or draft clearing belongs here. Compose `ChatInput` inside
+`ChatComposer` alongside standalone `ModelPicker` and `ModePicker` components
+in `#footer-end` when exposing model, effort, context-window, or mode selection
+without coupling `ChatInput` to session or model state.
 
 Consumers own submission eligibility and admission. A successful submit event
 does not mean the application accepted it. Clear only after your acknowledgement
@@ -112,6 +114,7 @@ Open `http://127.0.0.1:4175/` for the `ChatInput` demo,
 `&streaming` and `&rtl`),
 `http://127.0.0.1:4175/?approval-card` for the `ApprovalCard` demo (supports
 `&disabled`, `&status=approved|rejected`, `&decided=...`, and `&rtl`),
+`http://127.0.0.1:4175/?chat-composer` for the `ChatComposer` demo,
 `http://127.0.0.1:4175/?markdown-content` for the `MarkdownContent` demo
 (supports `&streaming` and `&rtl`),
 `http://127.0.0.1:4175/?model-picker` for the `ModelPicker` demo

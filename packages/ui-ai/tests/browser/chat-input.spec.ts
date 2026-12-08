@@ -152,18 +152,18 @@ test('rejected native edits retain both controlled content and matching height',
 }) => {
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
   await page.getByRole('button', { name: 'Long draft', exact: true }).click();
-  await expect.poll(async () => (await input.boundingBox())!.height).toBe(160);
+  await expect.poll(async () => (await input.boundingBox())!.height).toBe(224);
   const stored = await input.inputValue();
   await page
     .getByRole('button', { name: 'Toggle rejected edits', exact: true })
     .click();
   await input.fill('');
   await expect(input).toHaveValue(stored);
-  await expect.poll(async () => (await input.boundingBox())!.height).toBe(160);
+  await expect.poll(async () => (await input.boundingBox())!.height).toBe(224);
   await page.getByRole('button', { name: 'Short draft', exact: true }).click();
   await expect
     .poll(async () => (await input.boundingBox())!.height)
-    .toBeLessThan(160);
+    .toBeLessThan(224);
   const height = (await input.boundingBox())!.height;
   await input.fill('Rejected long edit\n'.repeat(30));
   await expect(input).toHaveValue('Short draft');
@@ -243,22 +243,26 @@ test('error descriptions, keyboard focus, nested tokens and narrow RTL layout re
     );
     element.style.setProperty('--wui-color-error', '#9f1239');
   });
-  await expect(page.locator('.wui-textarea__description')).toHaveCSS(
+  await expect(page.locator('.wui-chat-input__description')).toHaveCSS(
     'font-size',
     '12px',
   );
   const surface = page.locator('form.wui-chat-input');
+  const card = page.locator('.wui-chat-input__card');
   await expect(surface).not.toHaveClass(/wui-chat-input--invalid/);
   await page.getByRole('button', { name: 'Toggle error' }).click();
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
   await expect(input).toHaveAttribute('aria-invalid', 'true');
   await expect(surface).toHaveClass(/wui-chat-input--invalid/);
-  await expect(surface).toHaveCSS('border-top-color', 'rgb(159, 18, 57)');
+  await expect(card).toHaveCSS('border-top-color', 'rgb(159, 18, 57)');
   await expect(input).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
   await expect(input).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const error = page.getByRole('alert');
   await expect(error).toHaveText('Attachment is too large.');
   await expect(error).toHaveCSS('font-size', '12px');
+  const cardBox = (await card.boundingBox())!;
+  const errorBox = (await error.boundingBox())!;
+  expect(errorBox.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height);
   expect(
     (await input.getAttribute('aria-describedby'))?.split(/\s+/),
   ).toContain(await error.getAttribute('id'));
@@ -301,20 +305,20 @@ test('autosizing follows parent edits and local height caps without losing conte
 }) => {
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
   await page.getByRole('button', { name: 'Long draft' }).click();
-  await expect.poll(async () => (await input.boundingBox())!.height).toBe(160);
+  await expect.poll(async () => (await input.boundingBox())!.height).toBe(224);
   await page.getByRole('button', { name: 'Short draft' }).click();
   await expect
     .poll(async () => (await input.boundingBox())!.height)
-    .toBeLessThan(160);
+    .toBeLessThan(224);
   await input.fill('A wrapped prompt '.repeat(30));
   await page.setViewportSize({ width: 320, height: 900 });
-  await expect.poll(async () => (await input.boundingBox())!.height).toBe(160);
+  await expect.poll(async () => (await input.boundingBox())!.height).toBe(224);
   await page
     .locator('main')
     .evaluate((element) =>
-      element.style.setProperty('--wui-chat-input-max-block-size', '14rem'),
+      element.style.setProperty('--wui-chat-input-max-block-size', '10rem'),
     );
-  await expect.poll(async () => (await input.boundingBox())!.height).toBe(224);
+  await expect.poll(async () => (await input.boundingBox())!.height).toBe(160);
   expect(
     await input.evaluate(
       (element) => element.scrollHeight > element.clientHeight,
@@ -417,37 +421,68 @@ test('uncapped inherited font changes grow and restore the draft without vertica
   await expect(input).toHaveValue(draft);
 });
 
-test('action bar controls render at 24px small control height and align across trigger, slotted and submit icon buttons', async ({
+test('action bar controls render at 24px small control height with circular primary submit button', async ({
   page,
 }) => {
-  await page.goto('/?native&config');
-  const trigger = page.locator('.wui-chat-input__config > button');
+  await page.goto('/?native');
   const reset = page.getByRole('button', { name: 'Reset draft', exact: true });
   const send = page.getByRole('button', { name: 'Native send', exact: true });
 
-  await expect(trigger).toHaveClass(/wui-button--subtle/);
-  await expect(trigger).toHaveClass(/wui-button--small/);
   await expect(send).toHaveClass(/wui-icon-button--primary/);
   await expect(send).toHaveClass(/wui-icon-button--small/);
   await expect(send.locator('.wui-icon-button__icon svg')).toBeVisible();
   await expect(reset).toHaveClass(/wui-button--small/);
-
-  for (const control of [trigger, reset]) {
-    await expect(control).toHaveCSS('font-size', '12px');
-    await expect(control).toHaveCSS('line-height', '16px');
-    await expect(control).toHaveCSS('border-radius', '6px');
-    expect((await control.boundingBox())!.height).toBe(24);
-  }
+  await expect(reset).toHaveCSS('font-size', '12px');
+  await expect(reset).toHaveCSS('line-height', '16px');
+  await expect(reset).toHaveCSS('border-radius', '6px');
+  expect((await reset.boundingBox())!.height).toBe(24);
 
   await expect(send).toHaveCSS('border-radius', '9999px');
   const sendBox = (await send.boundingBox())!;
   expect(sendBox.width).toBe(24);
   expect(sendBox.height).toBe(24);
 
-  await trigger.click();
-  await page.getByRole('menuitem', { name: /Effort/ }).click();
-  await page.getByRole('menuitemradio', { name: 'High' }).click();
-  await expect(trigger).toHaveText('Gemini 4 Neon · High');
-  await expect(trigger).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('compact pill adapts to expanded card on attachments or multi-line input, card click focuses textarea, and streaming swaps to Stop', async ({
+  page,
+}) => {
+  const form = page.locator('form.wui-chat-input');
+  const input = page.getByRole('textbox', { name: 'Message', exact: true });
+  const card = page.locator('.wui-chat-input__card');
+
+  await expect(form).not.toHaveClass(/wui-chat-input--expanded/);
+  await expect(card).toHaveCSS('border-top-left-radius', '9999px');
+  await expect(page.locator('.wui-chat-input__attachments')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Toggle attachment' }).click();
+  await expect(form).toHaveClass(/wui-chat-input--expanded/);
+  await expect(page.locator('.wui-chat-input__attachments')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Toggle attachment' }).click();
+  await expect(form).not.toHaveClass(/wui-chat-input--expanded/);
+  await expect(page.locator('.wui-chat-input__attachments')).toHaveCount(0);
+
+  await input.fill('First line\nSecond line');
+  await expect(form).toHaveClass(/wui-chat-input--expanded/);
+  await input.fill('');
+  await expect(form).not.toHaveClass(/wui-chat-input--expanded/);
+
+  await card.click({ position: { x: 8, y: 16 } });
+  await expect(input).toBeFocused();
+
+  await page.getByRole('button', { name: 'Toggle streaming' }).click();
+  const stopButton = page.getByRole('button', {
+    name: 'Stop generating',
+    exact: true,
+  });
+  await expect(stopButton).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Send', exact: true }),
+  ).toHaveCount(0);
+  await stopButton.click();
+  await expect(page.getByTestId('stopped')).toHaveText('Stopped 1 times');
+  await expect(
+    page.getByRole('button', { name: 'Send', exact: true }),
+  ).toBeVisible();
 });

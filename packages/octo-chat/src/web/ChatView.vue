@@ -11,12 +11,15 @@ import type { WebShellService } from '@warmsea/reef-web';
 import {
   AgentTurn,
   ApprovalCard,
+  ChatComposer,
   ChatInput,
   ChatTranscript,
   MarkdownContent,
+  ModePicker,
+  ModelPicker,
   ToolActivity,
   UserMessage,
-  type ChatInputConfigChange,
+  type ModelPickerChange,
   type ToolActivityItem,
 } from '@warmsea/ui-ai';
 import { Button, IconButton, Select, type SelectOption } from '@warmsea/ui-vue';
@@ -567,7 +570,21 @@ async function handleDeleteConversation(id: string) {
   }
 }
 
-async function handleSelectConfig(change: ChatInputConfigChange) {
+const modelConfigOptions = computed(() =>
+  configOptions.value.filter(
+    (option) =>
+      option.options.length > 0 && (option.category as string) !== 'mode',
+  ),
+);
+
+const modeConfigOption = computed(() =>
+  configOptions.value.find(
+    (option) =>
+      option.options.length > 0 && (option.category as string) === 'mode',
+  ),
+);
+
+async function handleSelectConfig(change: ModelPickerChange) {
   const initial = activeConversation.value;
   if (
     !initial ||
@@ -929,26 +946,49 @@ onBeforeUnmount(() => {
       </ChatTranscript>
 
       <footer class="octo-chat-composer">
-        <div v-if="isTurnActive" class="octo-chat-active-bar">
-          <span>Generating response…</span>
-          <Button size="small" variant="outlined" @click="handleCancel">
-            Stop
-          </Button>
-        </div>
+        <ChatComposer>
+          <template #header>
+            <div v-if="isTurnActive" class="octo-chat-active-bar">
+              <span>Generating response…</span>
+              <Button size="small" variant="outlined" @click="handleCancel">
+                Stop
+              </Button>
+            </div>
+          </template>
 
-        <ChatInput
-          v-model="draft"
-          label="Message"
-          placeholder="Ask anything…"
-          submit-label="Send"
-          :can-submit="canSubmit"
-          :disabled="isComposerDisabled"
-          :config-options="configOptions"
-          :config-disabled="updatingConfig || isComposerDisabled"
-          :error-text="errorText"
-          @submit="handleSubmit"
-          @select-config="handleSelectConfig"
-        />
+          <ChatInput
+            v-model="draft"
+            label="Message"
+            placeholder="Ask anything…"
+            submit-label="Send"
+            :can-submit="canSubmit"
+            :disabled="isComposerDisabled"
+            :error-text="errorText"
+            @submit="handleSubmit"
+          />
+
+          <template #footer-end>
+            <ModelPicker
+              v-if="modelConfigOptions.length > 0"
+              :options="modelConfigOptions"
+              :disabled="updatingConfig || isComposerDisabled"
+              @select="handleSelectConfig"
+            />
+            <ModePicker
+              v-if="modeConfigOption"
+              :model-value="modeConfigOption.currentValue"
+              :options="modeConfigOption.options"
+              :label="modeConfigOption.label"
+              :disabled="updatingConfig || isComposerDisabled"
+              @select="
+                handleSelectConfig({
+                  optionId: modeConfigOption.id,
+                  value: $event,
+                })
+              "
+            />
+          </template>
+        </ChatComposer>
       </footer>
     </main>
   </div>
