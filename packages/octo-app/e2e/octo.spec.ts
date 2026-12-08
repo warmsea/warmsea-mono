@@ -526,3 +526,53 @@ test('picks default provider and model/effort/context via ModelPicker in Setting
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('direct navigation and page reload on /settings/chat stay in Chat settings, and unknown sections fall back to Plugins', async ({
+  page,
+}) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'octo-settings-route-e2e-'));
+  writeFileSync(
+    join(dataDir, 'config.json'),
+    JSON.stringify({
+      plugins: {
+        'agent-copilot': { enabled: false },
+        'agent-pi': { enabled: false },
+      },
+    }),
+    'utf8',
+  );
+
+  const app = await createOctoApp({ port: 0, dataDir });
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  try {
+    // Direct navigation to /settings/chat
+    await page.goto(`${app.url}/settings/chat`);
+    await expect(page.getByTestId('chat-settings-section')).toBeVisible();
+    await expect(page.getByTestId('settings-nav-chat')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page).toHaveURL(`${app.url}/settings/chat`);
+
+    // Full page reload on /settings/chat
+    await page.reload();
+    await expect(page.getByTestId('chat-settings-section')).toBeVisible();
+    await expect(page.getByTestId('settings-nav-chat')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page).toHaveURL(`${app.url}/settings/chat`);
+
+    // Unknown settings section falls back to Plugins once initial plugins finish loading
+    await page.goto(`${app.url}/settings/nonexistent`);
+    await expect(page.getByTestId('plugins-settings')).toBeVisible();
+    await expect(page).toHaveURL(`${app.url}/settings/plugins`);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

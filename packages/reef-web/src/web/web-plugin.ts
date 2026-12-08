@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS_SECTION_ID = 'plugins';
 export interface WebConfig {
   readonly mountTarget?: string | Element;
   readonly apiBaseUrl?: string;
+  readonly initialSyncPromise?: Promise<void>;
 }
 
 export interface ParsedRoutePath {
@@ -112,9 +113,21 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
         ? parseRoutePath(window.location.pathname)
         : { viewId: undefined, subPath: '' };
 
+    const initialRequestedSettingsSectionId =
+      initialPath.viewId === SETTINGS_VIEW_ID
+        ? decodeFirstSegment(initialPath.subPath)
+        : undefined;
+
     const requestedViewId = ref<string | undefined>(initialPath.viewId);
     const activeViewId = ref<string | undefined>(undefined);
     const activeSubPath = ref<string>(initialPath.subPath);
+    const pendingSettingsSectionId = ref<string | undefined>(
+      initialRequestedSettingsSectionId &&
+        initialRequestedSettingsSectionId !== DEFAULT_SETTINGS_SECTION_ID
+        ? initialRequestedSettingsSectionId
+        : undefined,
+    );
+    let disposed = false;
     const listeners = new Set<(viewId: string | undefined) => void>();
     const wrapperCache = new Map<string, Component>();
 
@@ -157,6 +170,9 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
       ) {
         return requested;
       }
+      if (pendingSettingsSectionId.value !== undefined) {
+        return undefined;
+      }
       return resolveFallbackSettingsSectionId();
     });
 
@@ -173,7 +189,16 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
         const valid =
           candidate !== undefined &&
           resolvedSettingsSections.value.some((s) => s.id === candidate);
-        if (!valid) {
+        if (valid) {
+          if (pendingSettingsSectionId.value === candidate) {
+            pendingSettingsSectionId.value = undefined;
+          }
+        } else if (
+          candidate !== undefined &&
+          pendingSettingsSectionId.value === candidate
+        ) {
+          resolvedSubPath = candidate;
+        } else {
           resolvedSubPath = resolveFallbackSettingsSectionId() ?? '';
         }
       }
@@ -212,6 +237,7 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
       },
       apiBaseUrl,
       setActiveView(viewId: string, subPath?: string) {
+        pendingSettingsSectionId.value = undefined;
         requestedViewId.value = viewId;
         const exists = viewEntries.value.some((e) => e.value.id === viewId);
         setActiveViewInternal(exists ? viewId : undefined, 'push', subPath);
@@ -344,6 +370,14 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
       if (activeViewId.value !== SETTINGS_VIEW_ID) {
         return;
       }
+      const pending = pendingSettingsSectionId.value;
+      if (pending !== undefined) {
+        if (resolvedSettingsSections.value.some((s) => s.id === pending)) {
+          pendingSettingsSectionId.value = undefined;
+          setActiveViewInternal(SETTINGS_VIEW_ID, 'none', pending);
+        }
+        return;
+      }
       const currentSection = decodeFirstSegment(activeSubPath.value);
       const stillValid =
         currentSection !== undefined &&
@@ -436,6 +470,7 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
     }
 
     function handlePopState(): void {
+      pendingSettingsSectionId.value = undefined;
       const parsed = parseRoutePath(window.location.pathname);
       requestedViewId.value = parsed.viewId;
       const views = resolvedViews.value;
@@ -446,6 +481,22 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
       } else {
         setActiveViewInternal(undefined, 'none');
       }
+    }
+
+    if (config.initialSyncPromise) {
+      void config.initialSyncPromise.finally(() => {
+        if (disposed) return;
+        const pending = pendingSettingsSectionId.value;
+        if (pending === undefined) return;
+        pendingSettingsSectionId.value = undefined;
+        if (activeViewId.value !== SETTINGS_VIEW_ID) return;
+        if (resolvedSettingsSections.value.some((s) => s.id === pending)) {
+          setActiveViewInternal(SETTINGS_VIEW_ID, 'none', pending);
+        } else {
+          const fallback = resolveFallbackSettingsSectionId();
+          setActiveViewInternal(SETTINGS_VIEW_ID, 'replace', fallback);
+        }
+      });
     }
 
     if (typeof window !== 'undefined') {
@@ -472,6 +523,7 @@ export const webPlugin: ReefPlugin<WebConfig | undefined> = definePlugin({
     app.mount(mountEl);
 
     ctx.onDispose(() => {
+      disposed = true;
       if (typeof window !== 'undefined') {
         window.removeEventListener('popstate', handlePopState);
       }
