@@ -1318,6 +1318,21 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
       defaultContextWindow: null,
       defaultCwd: null,
     });
+
+    // 4. Switching back to previously loaded 'model-b' or 'model-a' hits the local cache
+    // synchronously without re-fetching or showing the loading hint
+    expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(3);
+    picker.vm.$emit('select', { optionId: 'model', value: 'model-b' });
+    await nextTick();
+    expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(3);
+    expect(picker.props('disabled')).toBe(false);
+    expect(
+      wrapper.get('[data-testid="chat-settings-model-hint"]').text(),
+    ).not.toContain('Loading available model');
+
+    picker.vm.$emit('select', { optionId: 'model', value: 'model-a' });
+    await nextTick();
+    expect(stub.client.getProviderConfigOptions).toHaveBeenCalledTimes(3);
   });
 
   it('pre-selects defaultProvider in ChatView on mount and refreshes on activation', async () => {

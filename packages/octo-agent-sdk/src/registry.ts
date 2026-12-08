@@ -12,12 +12,12 @@ const FALLBACK_CAPABILITIES: ProviderCapabilities = {
   fork: 'none',
 };
 
-const DEFAULT_CONFIG_CACHE_TTL_MS = 5 * 60_000;
+const DEFAULT_CONFIG_CACHE_TTL_MS = 30 * 60_000;
 
 interface CachedProviderConfig {
   provider: AgentProvider;
   options: SessionConfigOption[];
-  expiresAt: number;
+  staleAt: number;
 }
 
 interface InFlightProviderConfig {
@@ -37,8 +37,10 @@ export interface AgentProviderRegistryOptions {
    */
   autoWarmUp?: boolean;
   /**
-   * Cache TTL in milliseconds for provider config options.
-   * Defaults to 5 minutes (`300_000`). Set to `0` to disable caching.
+   * Cache freshness TTL in milliseconds for provider config options.
+   * Defaults to 30 minutes (`1_800_000`). Expired entries are served
+   * immediately (stale-while-revalidate) while refreshing in the background.
+   * Set to `0` to disable caching.
    */
   configCacheTtlMs?: number;
 }
@@ -288,23 +290,51 @@ export class AgentProviderRegistry {
     return entry.provider;
   }
 
-  getCachedProviderConfigOptions(
+  private getCachedEntry(
     providerId: string,
-    options?: { model?: string },
-  ): SessionConfigOption[] | undefined {
+    model?: string,
+  ): { options: SessionConfigOption[]; stale: boolean } | undefined {
     const provider = this.entries.get(providerId)?.provider;
     if (!provider) return undefined;
 
-    const requestedModel = normalizeModel(options?.model);
+    const requestedModel = normalizeModel(model);
     const cacheKey = makeConfigCacheKey(providerId, requestedModel);
     const cached = this.configCache.get(cacheKey);
     if (!cached || cached.provider !== provider) {
       return undefined;
     }
-    if (cached.expiresAt <= Date.now()) {
-      this.configCache.delete(cacheKey);
-      return undefined;
+    return {
+      options: cached.options,
+      stale: cached.staleAt <= Date.now(),
+    };
+  }
+
+  private hasAllModelsFreshCached(providerId: string): boolean {
+    const defaultEntry = this.getCachedEntry(providerId, undefined);
+    if (!defaultEntry || defaultEntry.stale) {
+      return false;
     }
+    const modelOption = defaultEntry.options.find(
+      (opt) => opt.category === 'model',
+    );
+    if (!modelOption) {
+      return true;
+    }
+    for (const choice of modelOption.options) {
+      const entry = this.getCachedEntry(providerId, choice.value);
+      if (!entry || entry.stale) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  getCachedProviderConfigOptions(
+    providerId: string,
+    options?: { model?: string },
+  ): SessionConfigOption[] | undefined {
+    const cached = this.getCachedEntry(providerId, options?.model);
+    if (!cached) return undefined;
     return cloneConfigOptions(cached.options);
   }
 
@@ -319,12 +349,12 @@ export class AgentProviderRegistry {
 
     const normalizedModel = normalizeModel(model);
     const cloned = cloneConfigOptions(options);
-    const expiresAt = Date.now() + this.configCacheTtlMs;
+    const staleAt = Date.now() + this.configCacheTtlMs;
 
     this.configCache.set(makeConfigCacheKey(providerId, normalizedModel), {
       provider,
       options: cloned,
-      expiresAt,
+      staleAt,
     });
 
     if (!normalizedModel) {
@@ -335,7 +365,7 @@ export class AgentProviderRegistry {
           {
             provider,
             options: cloneConfigOptions(cloned),
-            expiresAt,
+            staleAt,
           },
         );
       }
@@ -381,7 +411,10 @@ export class AgentProviderRegistry {
     this.activeWarmUps.delete(providerId);
   }
 
-  warmUpProvider(providerId: string): Promise<void> {
+  warmUpProvider(
+    providerId: string,
+    options?: { forceRefresh?: boolean },
+  ): Promise<void> {
     const provider = this.entries.get(providerId)?.provider;
     if (!provider) return Promise.resolve();
 
@@ -390,7 +423,7 @@ export class AgentProviderRegistry {
       return existing.promise;
     }
 
-    if (this.getCachedProviderConfigOptions(providerId)) {
+    if (!options?.forceRefresh && this.hasAllModelsFreshCached(providerId)) {
       return Promise.resolve();
     }
 
@@ -484,10 +517,14 @@ export class AgentProviderRegistry {
                 break;
               }
               if (choice.value === modelOption.currentValue) continue;
+              const existingModel = this.getCachedEntry(
+                providerId,
+                choice.value,
+              );
               if (
-                this.getCachedProviderConfigOptions(providerId, {
-                  model: choice.value,
-                })
+                !options?.forceRefresh &&
+                existingModel &&
+                !existingModel.stale
               ) {
                 continue;
               }
@@ -562,16 +599,26 @@ export class AgentProviderRegistry {
     const cacheKey = makeConfigCacheKey(providerId, requestedModel);
 
     if (!options?.forceRefresh) {
-      const cached = this.getCachedProviderConfigOptions(providerId, {
-        model: requestedModel,
-      });
+      const cached = this.getCachedEntry(providerId, requestedModel);
       if (cached) {
-        return cached;
+        if (cached.stale && this.configCacheTtlMs > 0) {
+          void this.warmUpProvider(providerId, { forceRefresh: true });
+        }
+        return cloneConfigOptions(cached.options);
       }
 
       const inflight = this.inFlightConfig.get(cacheKey);
       if (inflight && inflight.provider === provider) {
         return cloneConfigOptions(await inflight.promise);
+      }
+
+      const activeWarmUp = this.activeWarmUps.get(providerId);
+      if (activeWarmUp && activeWarmUp.provider === provider) {
+        await activeWarmUp.promise;
+        const warmed = this.getCachedEntry(providerId, requestedModel);
+        if (warmed) {
+          return cloneConfigOptions(warmed.options);
+        }
       }
     }
 
@@ -597,6 +644,13 @@ export class AgentProviderRegistry {
           resolved,
           requestedModel,
         );
+        if (
+          this.autoWarmUp &&
+          this.configCacheTtlMs > 0 &&
+          !this.hasAllModelsFreshCached(providerId)
+        ) {
+          void this.warmUpProvider(providerId);
+        }
       }
       return cloneConfigOptions(resolved);
     } finally {

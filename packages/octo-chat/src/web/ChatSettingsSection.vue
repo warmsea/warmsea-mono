@@ -56,6 +56,28 @@ let isUnmounted = false;
 let unsubscribePluginEvents: (() => void) | null = null;
 let configAbortController: AbortController | null = null;
 let configRequestSeq = 0;
+const configOptionsCache = new Map<string, SessionConfigOptionDto[]>();
+
+function makeConfigCacheKey(providerId: string, model?: string): string {
+  return `${providerId}\0${model?.trim() ?? ''}`;
+}
+
+function cacheProviderConfigOptions(
+  providerId: string,
+  model: string | undefined,
+  options: SessionConfigOptionDto[],
+) {
+  configOptionsCache.set(makeConfigCacheKey(providerId, model), options);
+  if (!model?.trim()) {
+    const modelOption = options.find((opt) => opt.category === 'model');
+    if (modelOption?.currentValue) {
+      configOptionsCache.set(
+        makeConfigCacheKey(providerId, modelOption.currentValue),
+        options,
+      );
+    }
+  }
+}
 
 const selectedProviderDescriptor = computed(() =>
   defaultProvider.value === AUTO_PROVIDER_VALUE
@@ -266,6 +288,19 @@ async function loadProviderConfigOptions(
     return;
   }
 
+  const cached = configOptionsCache.get(makeConfigCacheKey(providerId, model));
+  if (cached) {
+    providerConfigOptions.value = cached;
+    loadingConfigOptions.value = false;
+    configOptionsError.value = '';
+    if (opts?.reconcile) {
+      reconcileModelDefaults(cached, {
+        applyModelDefaults: opts.applyModelDefaults,
+      });
+    }
+    return;
+  }
+
   const controller = new AbortController();
   configAbortController = controller;
   loadingConfigOptions.value = true;
@@ -277,6 +312,7 @@ async function loadProviderConfigOptions(
       signal: controller.signal,
     });
     if (isUnmounted || reqSeq !== configRequestSeq) return;
+    cacheProviderConfigOptions(providerId, model, fetched);
     providerConfigOptions.value = fetched;
     if (opts?.reconcile) {
       reconcileModelDefaults(fetched, {
@@ -308,6 +344,7 @@ async function refreshProviders() {
   try {
     const list = await client.listProviders();
     if (isUnmounted) return;
+    configOptionsCache.clear();
     providers.value = list;
     if (defaultProvider.value !== AUTO_PROVIDER_VALUE) {
       await loadProviderConfigOptions(

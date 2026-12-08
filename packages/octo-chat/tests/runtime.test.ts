@@ -1433,4 +1433,121 @@ describe('ChatRuntime', () => {
       await runtime.stop();
     }
   });
+
+  it('serves stale SDK config options immediately and triggers background refresh', async () => {
+    let openCount = 0;
+    let effortLabel = 'v1';
+    let releaseRefresh!: () => void;
+    let refreshStarted!: () => void;
+    const refreshStartedPromise = new Promise<void>((resolve) => {
+      refreshStarted = resolve;
+    });
+
+    const provider: AgentProvider = {
+      async describe() {
+        return baseCaps;
+      },
+      async open(req: OpenSessionRequest): Promise<AgentSession> {
+        openCount++;
+        if (openCount === 2) {
+          refreshStarted();
+          await new Promise<void>((resolve) => {
+            releaseRefresh = resolve;
+          });
+        }
+        const label = effortLabel;
+        return {
+          binding: { branch: req.branch, tip: null },
+          capabilities: baseCaps,
+          getConfigOptions() {
+            return [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: 'gpt-5',
+                options: [
+                  { value: 'gpt-5', label: 'GPT-5' },
+                  { value: 'o3', label: 'o3' },
+                ],
+              },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: `Effort-${label}`,
+                currentValue: 'medium',
+                options: [{ value: 'medium', label: 'Medium' }],
+              },
+            ];
+          },
+          async setConfigOption({ value }) {
+            return [
+              {
+                id: 'model',
+                category: 'model',
+                label: 'Model',
+                currentValue: value,
+                options: [
+                  { value: 'gpt-5', label: 'GPT-5' },
+                  { value: 'o3', label: 'o3' },
+                ],
+              },
+              {
+                id: 'effort',
+                category: 'effort',
+                label: `Effort-${label}`,
+                currentValue: 'high',
+                options: [{ value: 'high', label: 'High' }],
+              },
+            ];
+          },
+          async *prompt(): AsyncIterable<TurnEvent> {
+            yield { type: 'completed' };
+          },
+          async cancel() {},
+          async close() {},
+        };
+      },
+    };
+
+    const dir = mkdtempSync(join(tmpdir(), 'octo-chat-runtime-swr-'));
+    tempDirs.push(dir);
+    const storage = new ChatStorage(join(dir, 'chat.db'));
+    const registry = new AgentProviderRegistry(
+      [{ id: 'fake', label: 'fake', provider }],
+      { autoWarmUp: true, configCacheTtlMs: 25 },
+    );
+    const runtime = new ChatRuntime(storage, registry, silentLogger);
+    try {
+      await registry.warmUpProvider('fake');
+      expect(openCount).toBe(1);
+
+      await new Promise((r) => setTimeout(r, 40));
+      effortLabel = 'v2';
+
+      // Returns stale value immediately without waiting for releaseRefresh
+      const staleO3 = await runtime.getProviderConfigOptions('fake', {
+        model: 'o3',
+      });
+      expect(staleO3.find((o) => o.category === 'effort')?.label).toBe(
+        'Effort-v1',
+      );
+
+      // Background refresh was triggered
+      await refreshStartedPromise;
+      releaseRefresh();
+      await registry.warmUpProvider('fake');
+
+      const freshO3 = await runtime.getProviderConfigOptions('fake', {
+        model: 'o3',
+      });
+      expect(freshO3.find((o) => o.category === 'effort')?.label).toBe(
+        'Effort-v2',
+      );
+    } finally {
+      releaseRefresh?.();
+      await runtime.stop();
+      await registry.dispose();
+    }
+  });
 });
