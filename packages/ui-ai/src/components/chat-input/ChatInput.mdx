@@ -6,8 +6,10 @@ import * as Stories from './ChatInput.stories';
 
 # ChatInput
 
-A controlled string-only prompt surface, composed from public Textarea, IconButton and Menu.
-It never chooses a model, encodes attachments, performs a request or clears a draft.
+A controlled string-only prompt input primitive, composed from public `Textarea`
+and `IconButton`. It stays strictly focused on the adaptive pill-to-card input
+box, attachments, and send/stop submission — wrap it in `ChatComposer` to pair
+it with standalone `ModelPicker`, `ModePicker`, banners, or status controls.
 
 ## Public contract
 
@@ -15,43 +17,20 @@ Required props: `modelValue: string`, `label: string`, `submitLabel: string` and
 `canSubmit: boolean`. `label` names the textarea without a permanent visible label;
 `submitLabel` names the native submit icon button via `aria-label`.
 
-Optional props: `disabled`, `readonly`, `placeholder`, `helpText`, `errorText`,
-`keyboardHint`, `configOptions`, `configDisabled` and `configLabel`. Help/error
-behavior comes from Textarea; error takes precedence and implies invalid.
-Keyboard guidance is visually hidden and linked to the textarea alongside
-external description IDs. Errors are announced once without repeating visible
-error text in another live region.
+Optional props: `streaming`, `stopLabel`, `disabled`, `readonly`, `placeholder`,
+`helpText`, `errorText`, and `keyboardHint`. `helpText` and `errorText` render
+below the composer card on the left so they never split the textarea from its
+toolbar; `errorText` takes precedence, marks the textarea `aria-invalid="true"`,
+highlights the card border with `--wui-color-error`, and announces once with
+`role="alert"`. Keyboard guidance is visually hidden and linked to the textarea
+alongside external description IDs and the external help/error description.
 
-### Controlled model, effort and context-window selector
-
-When `configOptions: readonly ChatInputConfigOption[]` contains at least one
-option with `options.length > 0`, `ChatInput` renders a `<Menu>` from
-`@warmsea/ui-vue` with a subtle small `Button` in its `#trigger` slot at the
-start of `.wui-chat-input__actions` (before `#actions-start`). When only one
-option is populated, its choices render
-directly as `menuitemradio` items in the root menu; when multiple options are
-populated, each option renders as a submenu parent displaying its current value
-with `menuitemradio` choices inside its submenu. When `configOptions` is omitted
-or has no populated options, nothing extra is rendered.
-
-Exported types:
-
-- `ChatInputOptionCategory`: `'model' | 'effort' | 'context_window'`
-- `ChatInputOptionChoice`: `{ value: string; label: string; description?: string }`
-- `ChatInputConfigOption`: `{ id: string; category: ChatInputOptionCategory; label: string; currentValue: string; options: readonly ChatInputOptionChoice[] }`
-- `ChatInputConfigChange`: `{ optionId: string; value: string }`
-
-The trigger displays the current `model` choice label (appending ` · <effort>`
-when an `effort` option is also available, or falling back to the first
-available option's current choice label). `configLabel` sets the accessible menu
-and trigger base label (default `'Model and session options'`).
-`configDisabled` disables the selector independently of `canSubmit`, so
-consumers can keep configuration selectable while streaming; `disabled`,
-`readonly` and a disabled ancestor fieldset also disable it.
-
-Selecting a choice emits `select-config` with `{ optionId, value }`, closes the
-popover and returns focus to the trigger. `ChatInput` remains strictly
-controlled and never mutates `configOptions` or contacts a session/transport.
+When `streaming` is `true`, the circular submit button swaps to a circular Stop
+`IconButton` (`type="button"`, `aria-label` from `stopLabel`, defaulting to
+`'Stop'`, with `Square` from `@lucide/vue` by default). Clicking it emits `stop`
+without submitting the form, and submission via Enter or form submit is blocked
+while streaming. `stop` is disabled when `disabled` or a disabled ancestor
+fieldset applies.
 
 `update:modelValue(value: string)` reports an edit. Rejected edits restore the
 parent value. `submit(value: string)` reports the unchanged controlled value:
@@ -70,46 +49,68 @@ unchanged to retain it. `@reset.prevent` is supported but not required. Reset
 does not emit `update:modelValue`; consumer reset listeners are not forwarded
 to Textarea, and descendant reset events do not produce another notification.
 
-Slots: `attachments` above the field, `actions-start` before the flexible action
-area, `actions-end` before Submit and `submit-content` inside the native Submit
-`IconButton` (defaults to `SendHorizontal` from `@lucide/vue`). Slots receive
-`disabled`, `canSubmit` and `isComposing` state. `disabled`
-includes readonly and a disabled ancestor fieldset; `canSubmit` includes all
-submission guards. Slot owners must honor these states. Replacing button content
-does not replace its type, accessible name or submission guards.
+Slots:
+
+- `attachments` — rendered above the field (wrapped in a flex-wrap row only
+  when the slot renders content, avoiding empty spacing when unused).
+- `actions-start` — leading controls (e.g. attach `+` icon button). Placed on
+  the left of the single-row pill when compact, and bottom-left when expanded.
+- `actions-end` — trailing controls before Submit/Stop (e.g. voice input).
+- `submit-content` — inside the native circular Submit `IconButton` (defaults
+  to `ArrowUp` from `@lucide/vue`).
+- `stop-content` — inside the circular Stop `IconButton` when `streaming` is
+  `true` (defaults to `Square` from `@lucide/vue`).
+
+All slots receive `disabled`, `canSubmit`, `isComposing`, and `streaming` state.
+`disabled` includes readonly and a disabled ancestor fieldset; `canSubmit`
+includes all submission guards (including `!streaming`). Slot owners must honor
+these states. Replacing button content does not replace its type, accessible
+name or submission guards.
 Native fieldset state follows DOM ancestry changes, including Vue Teleport moves
 and the first-legend exemption; moving the same instance does not require a
 model edit or submit to refresh slot availability.
 
 Class/style target the form surface. Other native attributes/listeners target
 Textarea, including id, name, maxlength, rows and external aria-describedby.
-Rows defaults to two; role, value, accessible name and validation descriptions
+Rows defaults to one; role, value, accessible name and validation descriptions
 remain component-owned. The `form` attribute is reserved and not forwarded:
 Textarea must remain associated with the owned form so Enter and Send validate
 the same native controls. Use this component outside another form; it owns a
 native form and does not support nested forms or external form association.
-The exposed `focus()` targets the textarea; mounting never focuses it.
+The exposed `focus()` targets the textarea; mounting never focuses it. Clicking
+non-interactive padding inside the composer card also focuses the textarea.
 
-## Sizing and styles
+## Adaptive pill and card layout
 
-Input uses embedded `Textarea` with `autoResize` and `errorRole="alert"` from
-`@warmsea/ui-vue`, preserving its native control typography
-(`--wui-font-size-control` / `--wui-line-height-control`, 14px / 20px at a 16px
-root) and borderless control states without downstream CSS overrides. When
-`errorText` is present, the outer `.wui-chat-input` container applies the error
-border (`--wui-color-error`) while the inner embedded `Textarea` remains
-borderless. Supporting help and
-validation error text use `--wui-font-size-control-small` (0.75rem / 12px at a
-16px root). The textarea grows and shrinks with the model, composition, width
-and font changes. It scrolls above the default 10rem cap; override
-`--wui-chat-input-max-block-size` in a consumer scope. The minimum is 3.5rem.
-Action bar controls use the small control size (`variant="primary"` and
-`size="small"` on the built-in circular submit `IconButton`, 24px × 24px, and
-`variant="subtle"` `size="small"` on the `@warmsea/ui-vue` `Button` trigger
-inside the `Menu` config selector, 24px nominal height at a 16px root) and may
-grow. Slotted controls in
-`ChatInput` should also use `size="small"`. All ordinary token overrides remain
-inherited, including nested primary, error, surface and typography roles.
+`ChatInput` uses a single `<Textarea>` inside `.wui-chat-input__card` and
+adapts its CSS Grid layout without losing focus:
+
+- **Compact pill (default):** When `#attachments` is empty and the draft fits
+  on a single line (`rows="1"`), `.wui-chat-input__card` renders as a
+  pill-rounded single row (`border-radius: 9999px`) with `actions-start` on the
+  left, `<Textarea>` in the middle, and `actions-end` + circular Submit/Stop on
+  the right.
+- **Expanded card (`wui-chat-input--expanded`):** When `#attachments` has
+  content, `rows > 1`, or the draft spans multiple lines / wraps, the surface
+  switches to a rounded-rectangle card
+  (`border-radius: calc(var(--wui-radius-control) * 2)`) with `#attachments` on
+  top, `<Textarea>` in the middle, and `actions-start` / `actions-end` +
+  Submit/Stop in the bottom toolbar row.
+
+Input uses embedded `Textarea` with `autoResize` from `@warmsea/ui-vue`,
+preserving its native control typography (`--wui-font-size-control` /
+`--wui-line-height-control`, 14px / 20px at a 16px root) and borderless control
+states without an inner focus outline. When `errorText` is present, the card
+applies the error border (`--wui-color-error`) while the inner embedded
+`Textarea` remains borderless. Supporting help and validation error text render
+below the card using `--wui-font-size-control-small` (0.75rem / 12px at a 16px
+root). The textarea grows and shrinks with the model, composition, width and
+font changes, scrolling above the default `14rem` cap; override
+`--wui-chat-input-max-block-size` in a consumer scope. Action bar controls use
+the small control size (`variant="primary"` and `size="small"` on the built-in
+circular submit/stop `IconButton`, 24px × 24px). Slotted controls in `ChatInput`
+should also use `size="small"`. All ordinary token overrides remain inherited,
+including nested primary, error, surface and typography roles.
 
 Load token CSS, ui-vue CSS, ui-ai CSS, then consumer overrides.
 

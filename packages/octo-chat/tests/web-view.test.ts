@@ -608,7 +608,7 @@ describe('ChatView invariants', () => {
     );
     expect(wrapper.text()).toContain('Recovered prompt');
     expect(wrapper.text()).toContain('Recovered answer');
-    expect(wrapper.find('.wui-chat-input__config > button').text()).toContain(
+    expect(wrapper.find('.wui-model-picker > button').text()).toContain(
       'GPT-5',
     );
   });

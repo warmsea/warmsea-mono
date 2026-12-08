@@ -7,19 +7,16 @@ import {
   withModifiers,
 } from 'vue';
 import { Button } from '@warmsea/ui-vue';
-import {
-  ChatInput,
-  type ChatInputConfigChange,
-  type ChatInputConfigOption,
-  type ChatInputSlotState,
-} from '@warmsea/ui-ai';
+import { ChatInput, type ChatInputSlotState } from '@warmsea/ui-ai';
 import '@warmsea/ui-tokens/style.css';
 import '@warmsea/ui-vue/style.css';
 import '@warmsea/ui-ai/style.css';
 import AgentTurnDemo from '../src/components/agent-turn/AgentTurn.demo.vue';
 import ApprovalCardDemo from '../src/components/approval-card/ApprovalCard.demo.vue';
+import ChatComposerDemo from '../src/components/chat-composer/ChatComposer.demo.vue';
 import Demo from '../src/components/chat-input/ChatInput.demo.vue';
 import MarkdownContentDemo from '../src/components/markdown-content/MarkdownContent.demo.vue';
+import ModePickerDemo from '../src/components/mode-picker/ModePicker.demo.vue';
 import ModelPickerDemo from '../src/components/model-picker/ModelPicker.demo.vue';
 import ReasoningBlockDemo from '../src/components/reasoning-block/ReasoningBlock.demo.vue';
 import ToolActivityDemo from '../src/components/tool-activity/ToolActivity.demo.vue';
@@ -36,33 +33,6 @@ const NativeExample = defineComponent({
     const submitted = ref<string[]>([]);
     const resets = ref(0);
     const cancelled = ref(false);
-    const configOptions = ref<ChatInputConfigOption[]>(
-      query.has('config')
-        ? [
-            {
-              id: 'model',
-              category: 'model',
-              label: 'Model',
-              currentValue: 'gemini-4-neon',
-              options: [
-                { value: 'gemini-4-neon', label: 'Gemini 4 Neon' },
-                { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex' },
-              ],
-            },
-            {
-              id: 'effort',
-              category: 'effort',
-              label: 'Effort',
-              currentValue: 'medium',
-              options: [
-                { value: 'low', label: 'Low' },
-                { value: 'medium', label: 'Medium' },
-                { value: 'high', label: 'High' },
-              ],
-            },
-          ]
-        : [],
-    );
     const renderChatInput = () =>
       h(
         ChatInput,
@@ -74,16 +44,8 @@ const NativeExample = defineComponent({
           disabled: disabled.value,
           required: query.has('required'),
           form: 'external',
-          configOptions: configOptions.value,
           'onUpdate:modelValue': (value: string) => (draft.value = value),
           onSubmit: (value: string) => submitted.value.push(value),
-          onSelectConfig: (change: ChatInputConfigChange) => {
-            configOptions.value = configOptions.value.map((option) =>
-              option.id === change.optionId
-                ? { ...option, currentValue: change.value }
-                : option,
-            );
-          },
           onReset: withModifiers(
             (event: Event) => {
               resets.value++;
@@ -189,19 +151,23 @@ createApp(
     ? AgentTurnDemo
     : params.has('approval-card')
       ? ApprovalCardDemo
-      : params.has('markdown-content')
-        ? MarkdownContentDemo
-        : params.has('model-picker')
-          ? ModelPickerDemo
-          : params.has('reasoning-block')
-            ? ReasoningBlockDemo
-            : params.has('tool-activity')
-              ? ToolActivityDemo
-              : params.has('transcript')
-                ? TranscriptExample
-                : params.has('native')
-                  ? NativeExample
-                  : params.has('user-message')
-                    ? UserMessageDemo
-                    : Demo,
+      : params.has('chat-composer')
+        ? ChatComposerDemo
+        : params.has('markdown-content')
+          ? MarkdownContentDemo
+          : params.has('mode-picker')
+            ? ModePickerDemo
+            : params.has('model-picker')
+              ? ModelPickerDemo
+              : params.has('reasoning-block')
+                ? ReasoningBlockDemo
+                : params.has('tool-activity')
+                  ? ToolActivityDemo
+                  : params.has('transcript')
+                    ? TranscriptExample
+                    : params.has('native')
+                      ? NativeExample
+                      : params.has('user-message')
+                        ? UserMessageDemo
+                        : Demo,
 ).mount('#app');

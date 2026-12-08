@@ -1,0 +1,42 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ChatComposer.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# ChatComposer
+
+A slot-first layout composite that pairs `ChatInput` with optional header context
+above the input box and split footer controls (`ModelPicker`, `ModePicker`,
+status indicators) below it.
+
+## Public contract
+
+`ChatComposer` has no required props and owns no prompt, model, or mode state.
+It renders a vertical flex stack (`.wui-chat-composer`) and forwards fallthrough
+attributes (`class`, `style`, `aria-*`, etc.) to its root container.
+
+Slots:
+
+- `header` — optional region above the main input (for reply context, banners,
+  or queued items). Omitted from the DOM when empty or when its children render
+  only comments/empty fragments.
+- `default` — main prompt input region, typically `<ChatInput>`.
+- `footer-start` — left-aligned region below the input (for status, context
+  summaries, or secondary hints).
+- `footer-end` — right-aligned region below the input (for standalone
+  `<ModelPicker>`, `<ModePicker>`, and session controls).
+
+The `.wui-chat-composer__footer` row renders only when at least one of
+`footer-start` or `footer-end` produces renderable content, avoiding empty
+vertical gaps when unused.
+
+## Styling
+
+`ChatComposer` uses only `@warmsea/ui-tokens` spacing tokens (`--wui-space-1`,
+`--wui-space-2`) and flexbox wrapping so controls stay aligned in narrow and
+RTL layouts without horizontal overflow.
+
+Load token CSS, ui-vue CSS, ui-ai CSS, then consumer overrides.
+
+</main>

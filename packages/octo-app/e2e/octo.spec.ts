@@ -496,7 +496,7 @@ test('picks default provider and model/effort/context via ModelPicker in Setting
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
 
     await expect(
-      page.locator('.wui-chat-input .wui-model-picker'),
+      page.locator('.wui-chat-composer .wui-model-picker'),
     ).toContainText('Claude Sonnet 4 · High');
 
     const convsRes = await fetch(`${app.url}/api/chat/conversations`);

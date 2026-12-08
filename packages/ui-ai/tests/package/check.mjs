@@ -166,9 +166,11 @@ async function main() {
     );
     assert.ok(css?.includes('.wui-agent-turn'));
     assert.ok(css?.includes('.wui-approval-card'));
+    assert.ok(css?.includes('.wui-chat-composer'));
     assert.ok(css?.includes('.wui-chat-input'));
     assert.ok(css?.includes('.wui-chat-transcript'));
     assert.ok(css?.includes('.wui-markdown-content'));
+    assert.ok(css?.includes('.wui-mode-picker'));
     assert.ok(css?.includes('.wui-model-picker'));
     assert.ok(css?.includes('.wui-reasoning-block'));
     assert.ok(css?.includes('.wui-tool-activity'));
@@ -198,12 +200,14 @@ assert.equal(typeof window, 'undefined');
 assert.equal(typeof document, 'undefined');
 assert.equal(import.meta.resolve('@warmsea/ui-ai'), ${JSON.stringify(pathToFileURL(join(packed, manifest.exports['.'].import)).href)});
 const library = await import('@warmsea/ui-ai');
-assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatInput', 'ChatTranscript', 'MarkdownContent', 'ModelPicker', 'ReasoningBlock', 'ToolActivity', 'UserMessage']);
+assert.deepEqual(Object.keys(library).sort(), ['AgentTurn', 'ApprovalCard', 'ChatComposer', 'ChatInput', 'ChatTranscript', 'MarkdownContent', 'ModePicker', 'ModelPicker', 'ReasoningBlock', 'ToolActivity', 'UserMessage']);
 assert.equal(typeof library.AgentTurn, 'object');
 assert.equal(typeof library.ApprovalCard, 'object');
+assert.equal(typeof library.ChatComposer, 'object');
 assert.equal(typeof library.ChatInput, 'object');
 assert.equal(typeof library.ChatTranscript, 'object');
 assert.equal(typeof library.MarkdownContent, 'object');
+assert.equal(typeof library.ModePicker, 'object');
 assert.equal(typeof library.ModelPicker, 'object');
 assert.equal(typeof library.ReasoningBlock, 'object');
 assert.equal(typeof library.ToolActivity, 'object');
@@ -226,9 +230,11 @@ console.log('Packed consumer Node=' + process.versions.node);`,
       `import {
   AgentTurn,
   ApprovalCard,
+  ChatComposer,
   ChatInput,
   ChatTranscript,
   MarkdownContent,
+  ModePicker,
   ModelPicker,
   ReasoningBlock,
   ToolActivity,
@@ -236,14 +242,12 @@ console.log('Packed consumer Node=' + process.versions.node);`,
   type AgentTurnProps,
   type ApprovalCardProps,
   type ApprovalChoice,
-  type ChatInputConfigChange,
-  type ChatInputConfigOption,
-  type ChatInputOptionCategory,
-  type ChatInputOptionChoice,
   type ChatInputProps,
   type ChatInputSlotState,
   type ChatTranscriptProps,
   type MarkdownContentProps,
+  type ModePickerOption,
+  type ModePickerProps,
   type ModelPickerChange,
   type ModelPickerOption,
   type ModelPickerOptionCategory,
@@ -289,6 +293,12 @@ const approvalCardDetailsSlot: typeof approvalCardInstance.$slots.details = () =
 const missingApprovalAction: ApprovalCardProps = { choices: ['Approve'] };
 // @ts-expect-error decide emits string
 approvalCardInstance.$emit('decide', 123);
+const chatComposerComponent: import('vue').Component = ChatComposer;
+declare const chatComposerInstance: InstanceType<typeof ChatComposer>;
+const chatComposerHeaderSlot: typeof chatComposerInstance.$slots.header = () => [];
+const chatComposerDefaultSlot: typeof chatComposerInstance.$slots.default = () => [];
+const chatComposerFooterStartSlot: typeof chatComposerInstance.$slots['footer-start'] = () => [];
+const chatComposerFooterEndSlot: typeof chatComposerInstance.$slots['footer-end'] = () => [];
 const component: import('vue').Component = ChatInput;
 const transcriptComponent: import('vue').Component = ChatTranscript;
 const transcriptProps: ChatTranscriptProps = {
@@ -314,6 +324,28 @@ const markdownContentProps: MarkdownContentProps = {
 };
 // @ts-expect-error content is required and must be string
 const invalidMarkdownContentProps: MarkdownContentProps = { content: 123 };
+const modePickerComponent: import('vue').Component = ModePicker;
+const modePickerOption: ModePickerOption = {
+  value: 'interactive',
+  label: 'Interactive',
+  description: 'Ask before running edits',
+};
+const modePickerProps: ModePickerProps = {
+  modelValue: 'interactive',
+  options: [modePickerOption],
+  disabled: false,
+  label: 'Agent mode',
+  placeholder: 'Select mode',
+  variant: 'subtle',
+  size: 'small',
+};
+declare const modePickerInstance: InstanceType<typeof ModePicker>;
+modePickerInstance.$emit('update:modelValue', 'plan');
+modePickerInstance.$emit('select', 'plan');
+// @ts-expect-error options is required
+const missingModePickerOptions: ModePickerProps = { modelValue: 'interactive' };
+// @ts-expect-error select emits string
+modePickerInstance.$emit('select', 123);
 const modelPickerComponent: import('vue').Component = ModelPicker;
 const modelPickerCategory: ModelPickerOptionCategory = 'model';
 const modelPickerChoice: ModelPickerOptionChoice = {
@@ -394,32 +426,21 @@ const userMessageAttachmentsSlot: typeof userMessageInstance.$slots.attachments 
 const userMessageFooterSlot: typeof userMessageInstance.$slots.footer = () => [];
 // @ts-expect-error content must be a string
 const invalidUserMessageProps: UserMessageProps = { content: 123 };
-const category: ChatInputOptionCategory = 'model';
-const choice: ChatInputOptionChoice = { value: 'm1', label: 'Model 1', description: 'Fast' };
-const configOption: ChatInputConfigOption = {
-  id: 'model',
-  category,
-  label: 'Model',
-  currentValue: 'm1',
-  options: [choice],
-};
-const configChange: ChatInputConfigChange = { optionId: 'model', value: 'm1' };
 const props: ChatInputProps = {
   modelValue: '',
   label: 'Message',
   submitLabel: 'Send',
   canSubmit: true,
-  configOptions: [configOption],
-  configDisabled: false,
-  configLabel: 'Session options',
+  streaming: false,
+  stopLabel: 'Stop',
 };
 const state: ChatInputSlotState = { disabled: false, canSubmit: true, isComposing: false };
 declare const instance: InstanceType<typeof ChatInput>;
 instance.focus();
 instance.$emit('submit', props.modelValue);
+instance.$emit('stop');
 instance.$emit('update:modelValue', props.modelValue);
 instance.$emit('reset', new Event('reset'));
-instance.$emit('select-config', configChange);
 const resetHandler: NonNullable<InstanceType<typeof ChatInput>['$props']['onReset']> = (event) => {
   const original: Event = event;
   original.preventDefault();
@@ -428,10 +449,12 @@ const attachmentSlot: typeof instance.$slots.attachments = (slot) => {
   const disabled: boolean = slot.disabled;
   const canSubmit: boolean = slot.canSubmit;
   const composing: boolean = slot.isComposing;
-  void [disabled, canSubmit, composing];
+  const streaming: boolean | undefined = slot.streaming;
+  void [disabled, canSubmit, composing, streaming];
   return [];
 };
 const submitSlot: typeof instance.$slots['submit-content'] = attachmentSlot;
+const stopSlot: typeof instance.$slots['stop-content'] = attachmentSlot;
 // @ts-expect-error string-only model
 props.modelValue = 1;
 // @ts-expect-error controlled required props
@@ -458,6 +481,11 @@ void [
   approvalCardDefaultSlot,
   approvalCardDetailsSlot,
   missingApprovalAction,
+  chatComposerComponent,
+  chatComposerHeaderSlot,
+  chatComposerDefaultSlot,
+  chatComposerFooterStartSlot,
+  chatComposerFooterEndSlot,
   component,
   transcriptComponent,
   transcriptProps,
@@ -466,6 +494,9 @@ void [
   markdownContentComponent,
   markdownContentProps,
   invalidMarkdownContentProps,
+  modePickerComponent,
+  modePickerProps,
+  missingModePickerOptions,
   modelPickerComponent,
   modelPickerProps,
   missingModelPickerOptions,
@@ -485,6 +516,7 @@ void [
   invalidUserMessageProps,
   state,
   submitSlot,
+  stopSlot,
   missingModel,
   resetHandler,
 ];`,

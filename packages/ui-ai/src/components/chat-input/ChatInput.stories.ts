@@ -1,54 +1,9 @@
 import { ref } from 'vue';
 import { useArgs } from 'storybook/preview-api';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Button } from '@warmsea/ui-vue';
-import ChatInput, {
-  type ChatInputConfigChange,
-  type ChatInputConfigOption,
-} from './ChatInput.vue';
-
-const sampleConfigOptions: ChatInputConfigOption[] = [
-  {
-    id: 'model',
-    category: 'model',
-    label: 'Model',
-    currentValue: 'gemini-4-neon',
-    options: [
-      {
-        value: 'gemini-4-neon',
-        label: 'Gemini 4 Neon',
-        description: 'Balanced reasoning and speed',
-      },
-      {
-        value: 'gpt-5.3-codex',
-        label: 'GPT-5.3 Codex',
-        description: 'Optimized for coding tasks',
-      },
-    ],
-  },
-  {
-    id: 'effort',
-    category: 'effort',
-    label: 'Effort',
-    currentValue: 'medium',
-    options: [
-      { value: 'low', label: 'Low', description: 'Faster responses' },
-      { value: 'medium', label: 'Medium', description: 'Default depth' },
-      { value: 'high', label: 'High', description: 'Deeper reasoning' },
-    ],
-  },
-  {
-    id: 'context_window',
-    category: 'context_window',
-    label: 'Context window',
-    currentValue: '200k',
-    options: [
-      { value: '128k', label: '128K' },
-      { value: '200k', label: '200K' },
-      { value: '1m', label: '1M', description: 'Extended context' },
-    ],
-  },
-];
+import { Mic, Plus } from '@lucide/vue';
+import { Button, IconButton } from '@warmsea/ui-vue';
+import ChatInput from './ChatInput.vue';
 
 const meta = {
   title: 'Components/ChatInput',
@@ -60,8 +15,11 @@ const meta = {
   args: {
     modelValue: '',
     label: 'Message',
+    placeholder: 'Ask Copilot anything…',
     submitLabel: 'Send',
+    stopLabel: 'Stop generating',
     canSubmit: true,
+    streaming: false,
     keyboardHint: 'Enter to send. Shift+Enter for a new line.',
   },
 } satisfies Meta<typeof ChatInput>;
@@ -74,106 +32,146 @@ export const Demos: Story = {
     interactions: { disable: true },
   },
   render: () => ({
-    components: { Button, ChatInput },
+    components: {
+      Button,
+      ChatInput,
+      IconButton,
+      Mic,
+      Plus,
+    },
     setup() {
-      const defaultDraft = ref('');
-      const fullConfigDraft = ref('');
-      const partialConfigDraft = ref('');
-      const attachmentDraft = ref('');
-      const hasAttachment = ref(true);
-      const fullOptions = ref<ChatInputConfigOption[]>(
-        sampleConfigOptions.map((option) => ({ ...option })),
+      const compactDraft = ref('');
+      const expandedDraft = ref(
+        'Compare the compact pill layout with the expanded multi-line card.\nUse ChatComposer to pair ChatInput with standalone ModelPicker and ModePicker controls.',
       );
-      const partialOptions = ref<ChatInputConfigOption[]>([
-        { ...sampleConfigOptions[0]! },
-      ]);
-      function applyChange(
-        list: typeof fullOptions,
-        change: ChatInputConfigChange,
-      ) {
-        list.value = list.value.map((option) =>
-          option.id === change.optionId
-            ? { ...option, currentValue: change.value }
-            : option,
-        );
+      const streamingDraft = ref('');
+      const isStreaming = ref(true);
+      const attachmentDraft = ref('');
+      const attachments = ref(['ChatInput.vue', 'screenshot.png']);
+      function removeAttachment(name: string) {
+        attachments.value = attachments.value.filter((item) => item !== name);
+      }
+      function restoreAttachments() {
+        attachments.value = ['ChatInput.vue', 'screenshot.png'];
       }
       return {
-        defaultDraft,
-        fullConfigDraft,
-        partialConfigDraft,
+        compactDraft,
+        expandedDraft,
+        streamingDraft,
+        isStreaming,
         attachmentDraft,
-        hasAttachment,
-        fullOptions,
-        partialOptions,
-        onFullSelect: (change: ChatInputConfigChange) =>
-          applyChange(fullOptions, change),
-        onPartialSelect: (change: ChatInputConfigChange) =>
-          applyChange(partialOptions, change),
+        attachments,
+        removeAttachment,
+        restoreAttachments,
       };
     },
     template: `
       <main class="wui-story wui-story-demos">
         <h1>ChatInput demos</h1>
-        <section aria-label="Default" class="wui-story-demo-stack">
-          <h2>Default</h2>
-          <ChatInput
-            v-model="defaultDraft"
-            label="Message"
-            placeholder="Ask a question..."
-            submit-label="Send"
-            :can-submit="Boolean(defaultDraft.trim())"
-            keyboard-hint="Enter to send. Shift+Enter for a new line."
-          />
-        </section>
 
-        <section aria-label="Config selector" class="wui-story-demo-stack">
-          <h2>Config selector</h2>
+        <section aria-label="Compact single-line pill" class="wui-story-demo-stack">
+          <h2>Compact single-line pill</h2>
           <ChatInput
-            v-model="fullConfigDraft"
-            label="Message with full options"
-            placeholder="Message with model, effort, and context window..."
+            v-model="compactDraft"
+            label="Message"
+            placeholder="Ask anything…"
             submit-label="Send"
-            :can-submit="Boolean(fullConfigDraft.trim())"
-            :config-options="fullOptions"
-            @select-config="onFullSelect"
+            :can-submit="Boolean(compactDraft.trim())"
+            keyboard-hint="Enter to send. Shift+Enter for a new line."
           >
             <template #actions-start="{ disabled }">
-              <Button size="small" variant="subtle" :disabled="disabled">Attach</Button>
+              <IconButton variant="subtle" size="small" label="Add attachment" :disabled="disabled">
+                <Plus />
+              </IconButton>
+            </template>
+            <template #actions-end="{ disabled }">
+              <IconButton variant="subtle" size="small" label="Voice input" :disabled="disabled">
+                <Mic />
+              </IconButton>
             </template>
           </ChatInput>
-          <ChatInput
-            v-model="partialConfigDraft"
-            label="Message with model only"
-            placeholder="Message with model selector only..."
-            submit-label="Send"
-            :can-submit="Boolean(partialConfigDraft.trim())"
-            :config-options="partialOptions"
-            @select-config="onPartialSelect"
-          />
         </section>
 
-        <section aria-label="Attachments and validation" class="wui-story-demo-stack">
-          <h2>Attachments and validation</h2>
+        <section aria-label="Expanded multi-line and attachments" class="wui-story-demo-stack">
+          <h2>Expanded card (multi-line or attachments)</h2>
           <ChatInput
-            v-model="attachmentDraft"
-            label="Message with attachment"
-            placeholder="Add a note about the attachment..."
+            v-model="expandedDraft"
+            label="Expanded message"
+            placeholder="Add context or write multiple lines…"
             submit-label="Send"
-            :can-submit="Boolean(attachmentDraft.trim()) || hasAttachment"
-            error-text="Attachment exceeds the 10 MB limit."
+            :can-submit="Boolean(expandedDraft.trim()) || attachments.length > 0"
           >
             <template #attachments="{ disabled }">
               <Button
-                v-if="hasAttachment"
+                v-for="file in attachments"
+                :key="file"
                 variant="subtle"
                 size="small"
                 :disabled="disabled"
-                @click="hasAttachment = false"
+                @click="removeAttachment(file)"
               >
-                Remove report.pdf
+                {{ file }} ×
+              </Button>
+            </template>
+            <template #actions-start="{ disabled }">
+              <IconButton variant="subtle" size="small" label="Add attachment" :disabled="disabled">
+                <Plus />
+              </IconButton>
+              <Button
+                v-if="attachments.length === 0"
+                size="small"
+                variant="subtle"
+                :disabled="disabled"
+                @click="restoreAttachments"
+              >
+                Restore attachments
+              </Button>
+            </template>
+            <template #actions-end="{ disabled }">
+              <IconButton variant="subtle" size="small" label="Voice input" :disabled="disabled">
+                <Mic />
+              </IconButton>
+            </template>
+          </ChatInput>
+        </section>
+
+        <section aria-label="Streaming and stop" class="wui-story-demo-stack">
+          <h2>Streaming &amp; stop state</h2>
+          <ChatInput
+            v-model="streamingDraft"
+            label="Streaming message"
+            placeholder="Response is streaming — click Stop or toggle below…"
+            submit-label="Send"
+            stop-label="Stop generating"
+            :streaming="isStreaming"
+            :can-submit="Boolean(streamingDraft.trim())"
+            :help-text="isStreaming ? 'Streaming active: submit button swaps to Stop.' : 'Idle: ready to send.'"
+            @submit="isStreaming = true"
+            @stop="isStreaming = false"
+          >
+            <template #actions-start="{ disabled }">
+              <Button
+                size="small"
+                variant="subtle"
+                :disabled="disabled"
+                @click="isStreaming = !isStreaming"
+              >
+                {{ isStreaming ? 'Switch to idle' : 'Simulate streaming' }}
               </Button>
             </template>
           </ChatInput>
+        </section>
+
+        <section aria-label="Validation error" class="wui-story-demo-stack">
+          <h2>Validation error</h2>
+          <ChatInput
+            v-model="attachmentDraft"
+            label="Message with error"
+            placeholder="Message with validation error…"
+            submit-label="Send"
+            :can-submit="Boolean(attachmentDraft.trim())"
+            error-text="Attachment exceeds the 10 MB limit."
+          />
         </section>
 
         <section aria-label="Disabled and readonly" class="wui-story-demo-stack">

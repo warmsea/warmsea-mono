@@ -5,12 +5,9 @@ export type {
   ApprovalCardProps,
   ApprovalChoice,
 } from './components/approval-card/ApprovalCard.vue';
+export { default as ChatComposer } from './components/chat-composer/ChatComposer.vue';
 export { default as ChatInput } from './components/chat-input/ChatInput.vue';
 export type {
-  ChatInputConfigChange,
-  ChatInputConfigOption,
-  ChatInputOptionCategory,
-  ChatInputOptionChoice,
   ChatInputProps,
   ChatInputSlotState,
 } from './components/chat-input/ChatInput.vue';
@@ -18,6 +15,11 @@ export { default as ChatTranscript } from './components/chat-transcript/ChatTran
 export type { ChatTranscriptProps } from './components/chat-transcript/ChatTranscript.vue';
 export { default as MarkdownContent } from './components/markdown-content/MarkdownContent.vue';
 export type { MarkdownContentProps } from './components/markdown-content/MarkdownContent.vue';
+export { default as ModePicker } from './components/mode-picker/ModePicker.vue';
+export type {
+  ModePickerOption,
+  ModePickerProps,
+} from './components/mode-picker/ModePicker.vue';
 export { default as ModelPicker } from './components/model-picker/ModelPicker.vue';
 export type {
   ModelPickerChange,

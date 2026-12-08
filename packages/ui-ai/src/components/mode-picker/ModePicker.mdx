@@ -1,0 +1,64 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ModePicker.stories';
+
+<Meta of={Stories} name="Docs" />
+<main>
+
+# ModePicker
+
+A controlled agent/session mode selector built on `@warmsea/ui-vue`'s `Menu`
+and `Button`. Designed to compose cleanly alongside `ModelPicker` in a
+`ChatInput` `#footer` row or standalone toolbar/settings forms.
+
+## Public contract
+
+Props (`ModePickerProps`):
+
+- `modelValue: string` (required) — controlled selected mode value.
+- `options: readonly ModePickerOption[]` (required) — controlled list of
+  selectable modes (`value`, `label`, optional `description`).
+- `disabled?: boolean` (default `false`) — disables the trigger button and
+  suppresses selection events. Also automatically disabled when `options` is
+  empty.
+- `label?: string` (default `'Mode'`) — accessible base label for the trigger
+  button and menu popover.
+- `placeholder?: string` (default `'Select mode'`) — fallback trigger text when
+  `modelValue` is empty and no option matches.
+- `variant?: ButtonProps['variant']` (default `'subtle'`) — `@warmsea/ui-vue`
+  `Button` visual variant.
+- `size?: ButtonProps['size']` (default `'small'`) — `@warmsea/ui-vue` `Button`
+  size.
+
+Exported types:
+
+- `ModePickerOption`: `{ value: string; label: string; description?: string }`
+- `ModePickerProps`
+
+Events:
+
+- `update:modelValue(value: string)` — emitted when a mode is selected while
+  enabled (supports `v-model`).
+- `select(value: string)` — emitted with the selected mode value.
+
+Slots:
+
+- `icon({ value, option })` — optional leading icon rendered before the trigger
+  label inside the `Button`.
+
+## Accessibility and styles
+
+`ModePicker` delegates popover positioning, `role="menu"` /
+`role="menuitemradio"`, keyboard navigation (`ArrowDown`, `ArrowUp`, `Escape`),
+outside-click dismissal, and focus restoration directly to `@warmsea/ui-vue`'s
+`Menu` and `Button`.
+
+Load `@warmsea/ui-tokens/style.css`, `@warmsea/ui-vue/style.css`,
+`@warmsea/ui-ai/style.css`, then consumer overrides.
+
+## Application integration
+
+`ModePicker` is strictly controlled, SSR-safe, and free of session or transport
+state. Consumers own mode persistence and update `modelValue` upon
+acknowledgement.
+
+</main>

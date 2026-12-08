@@ -387,8 +387,9 @@ describe('ChatInput', () => {
     expect(wrapper.classes()).not.toContain('wui-chat-input--invalid');
     await nextTick();
   });
-  it('renders a primary small IconButton with SendHorizontal by default', () => {
+  it('renders a primary small IconButton with ArrowUp by default and rows=1', () => {
     const wrapper = render();
+    expect(wrapper.get('textarea').attributes('rows')).toBe('1');
     const submit = wrapper.get('button[type="submit"]');
     expect(submit.classes()).toContain('wui-icon-button');
     expect(submit.classes()).toContain('wui-icon-button--primary');
@@ -396,6 +397,170 @@ describe('ChatInput', () => {
     expect(submit.attributes('aria-label')).toBe('Send');
     expect(submit.find('.wui-icon-button__icon svg').exists()).toBe(true);
     expect(submit.text()).toBe('');
+  });
+  it('focuses textarea when clicking non-interactive card padding and ignores interactive controls', async () => {
+    const wrapper = mount(ChatInput, {
+      props,
+      slots: {
+        'actions-start': () => h('button', { type: 'button' }, 'Attach'),
+      },
+      attachTo: document.body,
+    });
+    wrappers.push(wrapper);
+    const textarea = wrapper.get('textarea').element;
+    const card = wrapper.get('.wui-chat-input__card');
+    expect(document.activeElement).not.toBe(textarea);
+
+    await card.trigger('click');
+    expect(document.activeElement).toBe(textarea);
+
+    textarea.blur();
+    expect(document.activeElement).not.toBe(textarea);
+
+    const attachBtn = wrapper.get('.wui-chat-input__actions-start button');
+    await attachBtn.trigger('click');
+    expect(document.activeElement).not.toBe(textarea);
+
+    await wrapper.setProps({ disabled: true });
+    await card.trigger('click');
+    expect(document.activeElement).not.toBe(textarea);
+  });
+  it('swaps submit to circular Stop button while streaming, emits stop, and blocks submission', async () => {
+    const wrapper = mount(ChatInput, {
+      props: { ...props, streaming: true },
+      slots: {
+        'actions-start': ({ streaming, canSubmit }) =>
+          h('output', `${streaming}/${canSubmit}`),
+      },
+    });
+    wrappers.push(wrapper);
+
+    expect(wrapper.find('button[type="submit"]').exists()).toBe(false);
+    const stopBtn = wrapper.get('button.wui-chat-input__stop');
+    expect(stopBtn.attributes('type')).toBe('button');
+    expect(stopBtn.attributes('aria-label')).toBe('Stop');
+    expect(stopBtn.classes()).toContain('wui-icon-button--primary');
+    expect(stopBtn.classes()).toContain('wui-icon-button--small');
+    expect(stopBtn.find('.wui-chat-input__stop-icon').exists()).toBe(true);
+    expect(wrapper.get('output').text()).toBe('true/false');
+
+    await wrapper.get('textarea').trigger('keydown', { key: 'Enter' });
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toBeUndefined();
+
+    await stopBtn.trigger('click');
+    expect(wrapper.emitted('stop')).toHaveLength(1);
+
+    await wrapper.setProps({ stopLabel: 'Stop generating', disabled: true });
+    expect(stopBtn.attributes('aria-label')).toBe('Stop generating');
+    expect(stopBtn.attributes('disabled')).toBeDefined();
+    await stopBtn.trigger('click');
+    expect(wrapper.emitted('stop')).toHaveLength(1);
+  });
+  it('supports stop-content slot override while streaming', () => {
+    const wrapper = mount(ChatInput, {
+      props: { ...props, streaming: true, stopLabel: 'Abort' },
+      slots: {
+        'stop-content': () => h('span', 'Halt'),
+      },
+    });
+    wrappers.push(wrapper);
+    const stopBtn = wrapper.get('button.wui-chat-input__stop');
+    expect(stopBtn.attributes('aria-label')).toBe('Abort');
+    expect(stopBtn.text()).toContain('Halt');
+    expect(stopBtn.find('svg').exists()).toBe(false);
+  });
+  it('renders attachments wrapper only when the slot has rendered content', async () => {
+    const bare = render();
+    expect(bare.find('.wui-chat-input__attachments').exists()).toBe(false);
+
+    const visible = ref(false);
+    const wrapper = mount(
+      () =>
+        h(ChatInput, props, {
+          attachments: () => (visible.value ? [h('span', 'file.txt')] : []),
+        }),
+      { attachTo: document.body },
+    );
+    wrappers.push(wrapper);
+    expect(wrapper.find('.wui-chat-input__attachments').exists()).toBe(false);
+
+    visible.value = true;
+    await nextTick();
+    expect(wrapper.find('.wui-chat-input__attachments').exists()).toBe(true);
+    expect(wrapper.get('.wui-chat-input__attachments').text()).toContain(
+      'file.txt',
+    );
+
+    visible.value = false;
+    await nextTick();
+    expect(wrapper.find('.wui-chat-input__attachments').exists()).toBe(false);
+  });
+  it('renders helpText and errorText outside the composer card while keeping aria-describedby', async () => {
+    const wrapper = render({ helpText: 'Helper note' });
+    const card = wrapper.get('.wui-chat-input__card');
+    const description = wrapper.get('.wui-chat-input__description');
+    expect(card.find('.wui-chat-input__description').exists()).toBe(false);
+    expect(description.text()).toBe('Helper note');
+    expect(description.attributes('role')).toBeUndefined();
+    expect(
+      (wrapper.get('textarea').attributes('aria-describedby') ?? '').split(
+        /\s+/,
+      ),
+    ).toContain(description.attributes('id'));
+
+    await wrapper.setProps({ errorText: 'Invalid input' });
+    const error = wrapper.get('.wui-chat-input__description');
+    expect(card.find('.wui-chat-input__description').exists()).toBe(false);
+    expect(error.text()).toBe('Invalid input');
+    expect(error.attributes('role')).toBe('alert');
+    expect(error.classes()).toContain('wui-chat-input__description--error');
+    expect(wrapper.get('textarea').attributes('aria-invalid')).toBe('true');
+  });
+  it('switches between compact pill and expanded card based on newlines, attachments, or rows', async () => {
+    const wrapper = render({ modelValue: 'Single line' });
+    expect(wrapper.classes()).not.toContain('wui-chat-input--expanded');
+
+    await wrapper.setProps({ modelValue: 'Line one\nLine two' });
+    expect(wrapper.classes()).toContain('wui-chat-input--expanded');
+
+    await wrapper.setProps({ modelValue: 'Single line again' });
+    expect(wrapper.classes()).not.toContain('wui-chat-input--expanded');
+
+    const withAttachment = mount(ChatInput, {
+      props,
+      slots: {
+        attachments: () => h('span', 'notes.md'),
+      },
+    });
+    wrappers.push(withAttachment);
+    expect(withAttachment.classes()).toContain('wui-chat-input--expanded');
+
+    const withRows = mount(ChatInput, {
+      props,
+      attrs: { rows: 3 },
+    });
+    wrappers.push(withRows);
+    expect(withRows.classes()).toContain('wui-chat-input--expanded');
+  });
+  it('groups actions-start on the left and actions-end with submit on the right', () => {
+    const wrapper = mount(ChatInput, {
+      props: {
+        ...props,
+        helpText: 'Helper text',
+      },
+      slots: {
+        'actions-start': () => h('button', { type: 'button' }, 'Attach'),
+        'actions-end': () => h('button', { type: 'button' }, 'Voice'),
+      },
+    });
+    wrappers.push(wrapper);
+    expect(wrapper.classes()).toContain('wui-chat-input--has-start');
+    const start = wrapper.get('.wui-chat-input__actions-start');
+    const end = wrapper.get('.wui-chat-input__actions-end');
+    expect(start.text()).toContain('Attach');
+    expect(end.text()).toContain('Voice');
+    expect(end.find('button[type="submit"]').exists()).toBe(true);
   });
   it('exposes state to application actions and keeps the native submit icon button', () => {
     const wrapper = mount(ChatInput, {
@@ -422,278 +587,5 @@ describe('ChatInput', () => {
     expect(submit.text()).toContain('Send icon');
     expect(submit.find('svg').exists()).toBe(false);
     expect(submit.attributes('disabled')).toBeDefined();
-  });
-
-  describe('configOptions selector', () => {
-    const modelOption: library.ChatInputConfigOption = {
-      id: 'model',
-      category: 'model',
-      label: 'Model',
-      currentValue: 'gemini-4-neon',
-      options: [
-        {
-          value: 'gemini-4-neon',
-          label: 'Gemini 4 Neon',
-          description: 'Balanced speed and reasoning',
-        },
-        {
-          value: 'gpt-5.3-codex',
-          label: 'GPT-5.3 Codex',
-          description: 'Coding specialist',
-        },
-      ],
-    };
-    const effortOption: library.ChatInputConfigOption = {
-      id: 'effort',
-      category: 'effort',
-      label: 'Effort',
-      currentValue: 'medium',
-      options: [
-        { value: 'low', label: 'Low' },
-        { value: 'medium', label: 'Medium' },
-        { value: 'high', label: 'High' },
-      ],
-    };
-    const contextOption: library.ChatInputConfigOption = {
-      id: 'context',
-      category: 'context_window',
-      label: 'Context window',
-      currentValue: '200k',
-      options: [
-        { value: '128k', label: '128K' },
-        { value: '200k', label: '200K' },
-      ],
-    };
-
-    function renderConfig(extra: Partial<library.ChatInputProps> = {}) {
-      vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(
-        1100,
-      );
-      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(
-        900,
-      );
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
-        new DOMRect(100, 100, 120, 24),
-      );
-      const wrapper = mount(ChatInput, {
-        props: { ...props, ...extra },
-        attachTo: document.body,
-      });
-      wrappers.push(wrapper);
-      return wrapper;
-    }
-
-    function configTrigger(wrapper: ReturnType<typeof mount>) {
-      return wrapper.get('.wui-chat-input__config > button');
-    }
-
-    it('renders no config trigger when configOptions is omitted or has no populated choices', () => {
-      const omitted = renderConfig();
-      expect(omitted.find('.wui-chat-input__config').exists()).toBe(false);
-      const empty = renderConfig({ configOptions: [] });
-      expect(empty.find('.wui-chat-input__config').exists()).toBe(false);
-      const unpopulated = renderConfig({
-        configOptions: [{ ...modelOption, options: [] }],
-      });
-      expect(unpopulated.find('.wui-chat-input__config').exists()).toBe(false);
-    });
-
-    it('formats trigger label for Model + Effort, Model only, fallback value, and non-model first option', () => {
-      const full = renderConfig({
-        configOptions: [modelOption, effortOption, contextOption],
-      });
-      const fullTrigger = configTrigger(full);
-      expect(fullTrigger.classes()).toContain('wui-button--subtle');
-      expect(fullTrigger.classes()).toContain('wui-button--small');
-      expect(fullTrigger.text()).toBe('Gemini 4 Neon · Medium');
-      expect(fullTrigger.attributes('aria-label')).toBe(
-        'Model and session options: Gemini 4 Neon · Medium',
-      );
-
-      const modelOnly = renderConfig({
-        configOptions: [modelOption, contextOption],
-        configLabel: 'Session settings',
-      });
-      const modelOnlyTrigger = configTrigger(modelOnly);
-      expect(modelOnlyTrigger.text()).toBe('Gemini 4 Neon');
-      expect(modelOnlyTrigger.attributes('aria-label')).toBe(
-        'Session settings: Gemini 4 Neon',
-      );
-
-      const unknownCurrent = renderConfig({
-        configOptions: [{ ...modelOption, currentValue: 'custom-id' }],
-      });
-      expect(configTrigger(unknownCurrent).text()).toBe('custom-id');
-
-      const effortOnly = renderConfig({ configOptions: [effortOption] });
-      expect(configTrigger(effortOnly).text()).toBe('Medium');
-    });
-
-    it('renders choices directly in the root menu when only a single option is available', async () => {
-      const wrapper = renderConfig({
-        configOptions: [modelOption, { ...effortOption, options: [] }],
-      });
-      const trigger = configTrigger(wrapper);
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-      await trigger.trigger('click');
-      await nextTick();
-      expect(trigger.attributes('aria-expanded')).toBe('true');
-
-      expect(wrapper.findAll('[role="menuitem"]')).toHaveLength(0);
-      const choices = wrapper.findAll('[role="menuitemradio"]');
-      expect(choices).toHaveLength(2);
-      expect(choices[0]!.attributes('aria-checked')).toBe('true');
-      expect(choices[0]!.text()).toContain('Gemini 4 Neon');
-      expect(choices[0]!.text()).toContain('Balanced speed and reasoning');
-      expect(choices[1]!.attributes('aria-checked')).toBe('false');
-
-      await choices[1]!.trigger('click');
-      await nextTick();
-
-      expect(wrapper.emitted('select-config')).toEqual([
-        [{ optionId: 'model', value: 'gpt-5.3-codex' }],
-      ]);
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-      expect(document.activeElement).toBe(trigger.element);
-    });
-
-    it('shows only available categories with populated options in the popover', async () => {
-      const wrapper = renderConfig({
-        configOptions: [
-          modelOption,
-          { ...effortOption, options: [] },
-          contextOption,
-        ],
-      });
-      const trigger = configTrigger(wrapper);
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-      await trigger.trigger('click');
-      await nextTick();
-      expect(trigger.attributes('aria-expanded')).toBe('true');
-
-      const items = wrapper.findAll('[role="menuitem"]');
-      expect(items).toHaveLength(2);
-      expect(items[0]!.text()).toContain('Model');
-      expect(items[0]!.text()).toContain('Gemini 4 Neon');
-      expect(items[1]!.text()).toContain('Context window');
-      expect(items[1]!.text()).toContain('200K');
-    });
-
-    it('opens submenu, emits select-config on choice click, closes popover, and restores focus', async () => {
-      const wrapper = renderConfig({
-        configOptions: [modelOption, effortOption, contextOption],
-      });
-      const trigger = configTrigger(wrapper);
-      await trigger.trigger('click');
-      await nextTick();
-
-      const modelRow = wrapper.get('[data-wui-menu-item-id="model"]');
-      await modelRow.trigger('click');
-      await nextTick();
-
-      const choices = wrapper.findAll('[role="menuitemradio"]');
-      expect(choices).toHaveLength(2);
-      expect(choices[0]!.attributes('aria-checked')).toBe('true');
-      expect(choices[0]!.text()).toContain('Balanced speed and reasoning');
-      expect(choices[1]!.attributes('aria-checked')).toBe('false');
-
-      await choices[1]!.trigger('click');
-      await nextTick();
-
-      expect(wrapper.emitted('select-config')).toEqual([
-        [{ optionId: 'model', value: 'gpt-5.3-codex' }],
-      ]);
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-      expect(document.activeElement).toBe(trigger.element);
-    });
-
-    it('supports keyboard navigation across main menu and submenu', async () => {
-      const wrapper = renderConfig({
-        configOptions: [modelOption, effortOption, contextOption],
-      });
-      const trigger = configTrigger(wrapper);
-      await trigger.trigger('click');
-      await nextTick();
-
-      const menu = wrapper.get('[role="menu"]');
-      const rows = wrapper.findAll('[role="menuitem"]');
-      expect(document.activeElement).toBe(rows[0]!.element);
-
-      await menu.trigger('keydown', { key: 'ArrowDown' });
-      expect(document.activeElement).toBe(rows[1]!.element);
-
-      await menu.trigger('keydown', { key: 'ArrowUp' });
-      expect(document.activeElement).toBe(rows[0]!.element);
-
-      await menu.trigger('keydown', { key: 'ArrowDown' });
-      expect(document.activeElement).toBe(rows[1]!.element);
-
-      // Open Effort submenu via ArrowRight; first choice ('low') should be focused
-      await menu.trigger('keydown', { key: 'ArrowRight' });
-      await nextTick();
-      const submenu = wrapper.get('.wui-menu__submenu');
-      const choices = wrapper.findAll('[role="menuitemradio"]');
-      expect(choices).toHaveLength(3);
-      expect(document.activeElement).toBe(choices[0]!.element);
-
-      // Navigate down in submenu to 'medium' then 'high'
-      await submenu.trigger('keydown', { key: 'ArrowDown' });
-      expect(document.activeElement).toBe(choices[1]!.element);
-      await submenu.trigger('keydown', { key: 'ArrowDown' });
-      expect(document.activeElement).toBe(choices[2]!.element);
-
-      // ArrowLeft closes submenu and returns focus to Effort row
-      await submenu.trigger('keydown', { key: 'ArrowLeft' });
-      await nextTick();
-      expect(rows[1]!.attributes('aria-expanded')).toBe('false');
-      expect(document.activeElement).toBe(rows[1]!.element);
-
-      // Re-open with ArrowRight, then Escape closes submenu only
-      await menu.trigger('keydown', { key: 'ArrowRight' });
-      await nextTick();
-      expect(rows[1]!.attributes('aria-expanded')).toBe('true');
-      await wrapper.get('.wui-menu__submenu').trigger('keydown', {
-        key: 'Escape',
-      });
-      await nextTick();
-      expect(rows[1]!.attributes('aria-expanded')).toBe('false');
-      expect(trigger.attributes('aria-expanded')).toBe('true');
-      expect(document.activeElement).toBe(rows[1]!.element);
-
-      // Second Escape closes the entire popover and returns focus to trigger
-      await menu.trigger('keydown', { key: 'Escape' });
-      await nextTick();
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-      expect(document.activeElement).toBe(trigger.element);
-    });
-
-    it('disables trigger via configDisabled independently of canSubmit and closes on outside pointerdown', async () => {
-      const wrapper = renderConfig({
-        canSubmit: false,
-        configOptions: [modelOption],
-        configDisabled: false,
-      });
-      const trigger = configTrigger(wrapper);
-      expect(trigger.attributes('disabled')).toBeUndefined();
-      expect(
-        wrapper.get('button[type="submit"]').attributes('disabled'),
-      ).toBeDefined();
-
-      await trigger.trigger('click');
-      await nextTick();
-      expect(trigger.attributes('aria-expanded')).toBe('true');
-
-      document.body.dispatchEvent(
-        new Event('pointerdown', { bubbles: true, cancelable: true }),
-      );
-      await nextTick();
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-
-      await wrapper.setProps({ configDisabled: true });
-      expect(trigger.attributes('disabled')).toBeDefined();
-      await trigger.trigger('click');
-      await nextTick();
-      expect(trigger.attributes('aria-expanded')).toBe('false');
-    });
   });
 });
