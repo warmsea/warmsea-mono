@@ -50,15 +50,27 @@ const availableOptions = computed<readonly ModelPickerOption[]>(() =>
   props.options.filter((option) => option.options.length > 0),
 );
 
+const isSingleReadOnly = computed(
+  () =>
+    availableOptions.value.length === 1 &&
+    availableOptions.value[0]!.options.length === 1,
+);
+
 const isDisabled = computed(() =>
-  Boolean(props.disabled || availableOptions.value.length === 0),
+  Boolean(
+    props.disabled ||
+    availableOptions.value.length === 0 ||
+    isSingleReadOnly.value,
+  ),
 );
 
 function currentChoiceLabel(option: ModelPickerOption): string {
   const match = option.options.find(
     (choice) => choice.value === option.currentValue,
   );
-  return match?.label ?? option.currentValue;
+  if (match) return match.label;
+  if (option.currentValue) return option.currentValue;
+  return option.options.length === 1 ? option.options[0]!.label : '';
 }
 
 const fallbackText = computed(
@@ -98,33 +110,48 @@ const menuData = computed(() => {
   const lookup = new Map<string, ModelPickerChange>();
   if (options.length === 1) {
     const option = options[0]!;
+    const readOnly = option.options.length === 1;
     const items: MenuItem[] = option.options.map((choice) => {
       const itemId = choiceItemId(option.id, choice.value);
-      lookup.set(itemId, { optionId: option.id, value: choice.value });
+      if (!readOnly) {
+        lookup.set(itemId, { optionId: option.id, value: choice.value });
+      }
       return {
         id: itemId,
         label: choice.label,
         description: choice.description,
         checked: choice.value === option.currentValue,
+        disabled: readOnly || undefined,
       };
     });
     return { items, lookup };
   }
-  const items: MenuItem[] = options.map((option) => ({
-    id: option.id,
-    label: option.label,
-    value: currentChoiceLabel(option) || undefined,
-    children: option.options.map((choice) => {
-      const itemId = choiceItemId(option.id, choice.value);
-      lookup.set(itemId, { optionId: option.id, value: choice.value });
+  const items: MenuItem[] = options.map((option) => {
+    const readOnly = option.options.length === 1;
+    if (readOnly) {
       return {
-        id: itemId,
-        label: choice.label,
-        description: choice.description,
-        checked: choice.value === option.currentValue,
+        id: option.id,
+        label: option.label,
+        value: currentChoiceLabel(option) || undefined,
+        disabled: true,
       };
-    }),
-  }));
+    }
+    return {
+      id: option.id,
+      label: option.label,
+      value: currentChoiceLabel(option) || undefined,
+      children: option.options.map((choice) => {
+        const itemId = choiceItemId(option.id, choice.value);
+        lookup.set(itemId, { optionId: option.id, value: choice.value });
+        return {
+          id: itemId,
+          label: choice.label,
+          description: choice.description,
+          checked: choice.value === option.currentValue,
+        };
+      }),
+    };
+  });
   return { items, lookup };
 });
 

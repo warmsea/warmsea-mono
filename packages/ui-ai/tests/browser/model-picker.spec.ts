@@ -52,3 +52,47 @@ test('renders flat root menu for a single option and supports RTL', async ({
     '[{"optionId":"model","value":"gpt-5.3-codex"}]',
   );
 });
+
+test('renders single-choice context window as read-only disabled row without submenu and passes axe', async ({
+  page,
+}) => {
+  await page.goto('/?model-picker&readonly-context');
+  const trigger = page.locator('.wui-model-picker > button');
+  await expect(trigger).toBeEnabled();
+
+  await trigger.click();
+
+  const modelItem = page.locator('[data-wui-menu-item-id="model"]');
+  const effortItem = page.locator('[data-wui-menu-item-id="effort"]');
+  const contextItem = page.locator('[data-wui-menu-item-id="context_window"]');
+
+  await expect(contextItem).toBeVisible();
+  await expect(contextItem).toContainText('Context window');
+  await expect(contextItem).toContainText('200K');
+  await expect(contextItem).toBeDisabled();
+  await expect(contextItem).not.toHaveAttribute('aria-haspopup', 'menu');
+  await expect(contextItem.locator('.wui-menu__chevron')).toHaveCount(0);
+
+  // Keyboard navigation skips the disabled read-only row.
+  await expect(modelItem).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(effortItem).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(modelItem).toBeFocused();
+
+  const openA11y = await new AxeBuilder({ page }).analyze();
+  expect(openA11y.violations).toEqual([]);
+});
+
+test('disables trigger as read-only when the sole category has one choice and passes axe', async ({
+  page,
+}) => {
+  await page.goto('/?model-picker&single-readonly');
+  const trigger = page.locator('.wui-model-picker > button');
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveText('200K');
+  await expect(trigger).toBeDisabled();
+
+  const a11y = await new AxeBuilder({ page }).analyze();
+  expect(a11y.violations).toEqual([]);
+});

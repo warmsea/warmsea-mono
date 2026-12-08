@@ -77,6 +77,16 @@ function formatThinkingLevelLabel(level: string): string {
   );
 }
 
+function formatContextWindowLabel(tokens: number): string {
+  if (tokens >= 1_000_000) {
+    return `${Number((tokens / 1_000_000).toFixed(1))}M`;
+  }
+  if (tokens >= 1_000) {
+    return `${Number((tokens / 1_000).toFixed(1))}K`;
+  }
+  return String(tokens);
+}
+
 function supportedThinkingLevelsForModel(
   model: NativePiModel,
 ): NativePiThinkingLevel[] {
@@ -321,6 +331,26 @@ export class PiSession implements AgentSession {
           })),
         });
       }
+    }
+    if (
+      activeModel &&
+      typeof activeModel.contextWindow === 'number' &&
+      Number.isFinite(activeModel.contextWindow) &&
+      activeModel.contextWindow > 0
+    ) {
+      const value = String(activeModel.contextWindow);
+      options.push({
+        id: 'context_window',
+        category: 'context_window',
+        label: 'Context window',
+        currentValue: value,
+        options: [
+          {
+            value,
+            label: formatContextWindowLabel(activeModel.contextWindow),
+          },
+        ],
+      });
     }
     return options;
   }

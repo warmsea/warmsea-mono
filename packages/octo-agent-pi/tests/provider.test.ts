@@ -374,9 +374,9 @@ test('real Pi session supports switching offline models and thinking effort via 
   });
   const session = await provider.open({ start: 'fresh', branch: 'config' });
   try {
-    // Non-reasoning model omits effort and context_window.
+    // Non-reasoning model omits effort and exposes its fixed context_window.
     const initial = session.getConfigOptions?.() ?? [];
-    expect(initial.map((o) => o.id)).toEqual(['model']);
+    expect(initial.map((o) => o.id)).toEqual(['model', 'context_window']);
     expect(initial[0]).toEqual({
       id: 'model',
       category: 'model',
@@ -387,6 +387,12 @@ test('real Pi session supports switching offline models and thinking effort via 
         { value: 'faux-config/deep', label: 'Deep Model' },
       ],
     });
+    expect(initial[1]).toMatchObject({
+      id: 'context_window',
+      category: 'context_window',
+      label: 'Context window',
+    });
+    expect(initial[1]?.options).toHaveLength(1);
     expect(await reply(session, '1', null, 'first')).toBe('fast:off');
 
     // Switch to reasoning model: effort appears.
@@ -399,7 +405,11 @@ test('real Pi session supports switching offline models and thinking effort via 
       optionId: 'model',
       value: 'faux-config/deep',
     });
-    expect(afterModel?.map((o) => o.id)).toEqual(['model', 'effort']);
+    expect(afterModel?.map((o) => o.id)).toEqual([
+      'model',
+      'effort',
+      'context_window',
+    ]);
     expect(afterModel?.[0]?.currentValue).toBe('faux-config/deep');
     expect(afterModel?.[1]?.currentValue).toBe('off');
     expect(await reply(session, '2', '1', 'second')).toBe('deep:off');

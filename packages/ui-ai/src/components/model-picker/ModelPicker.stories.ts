@@ -97,6 +97,25 @@ export const Demos: Story = {
     components: { ModelPicker },
     setup() {
       const fullOptions = ref<ModelPickerOption[]>(createDefaultOptions());
+      const readOnlyContextOptions = ref<ModelPickerOption[]>([
+        ...createDefaultOptions().slice(0, 2),
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: '200k',
+          options: [{ value: '200k', label: '200K' }],
+        },
+      ]);
+      const singleReadOnlyContextOptions = ref<ModelPickerOption[]>([
+        {
+          id: 'context_window',
+          category: 'context_window',
+          label: 'Context window',
+          currentValue: '200k',
+          options: [{ value: '200k', label: '200K' }],
+        },
+      ]);
       const singleOptions = ref<ModelPickerOption[]>([
         createDefaultOptions()[0]!,
       ]);
@@ -107,11 +126,19 @@ export const Demos: Story = {
 
       return {
         fullOptions,
+        readOnlyContextOptions,
+        singleReadOnlyContextOptions,
         singleOptions,
         settingsOptions,
         unsetOptions,
         onFullSelect(change: ModelPickerChange) {
           fullOptions.value = applySelection(fullOptions.value, change);
+        },
+        onReadOnlyContextSelect(change: ModelPickerChange) {
+          readOnlyContextOptions.value = applySelection(
+            readOnlyContextOptions.value,
+            change,
+          );
         },
         onSingleSelect(change: ModelPickerChange) {
           singleOptions.value = applySelection(singleOptions.value, change);
@@ -134,6 +161,21 @@ export const Demos: Story = {
             <ModelPicker
               :options="fullOptions"
               @select="onFullSelect"
+            />
+          </div>
+        </section>
+
+        <section aria-label="Read-only single choice" class="wui-story-demo-stack">
+          <h2>Single-choice context window (read-only)</h2>
+          <div class="wui-story-row">
+            <ModelPicker
+              :options="readOnlyContextOptions"
+              @select="onReadOnlyContextSelect"
+            />
+            <ModelPicker
+              :options="singleReadOnlyContextOptions"
+              variant="outlined"
+              label="Context window"
             />
           </div>
         </section>
