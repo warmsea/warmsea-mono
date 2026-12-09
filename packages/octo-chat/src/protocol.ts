@@ -128,6 +128,13 @@ export type CreateConversationRequestDto = z.infer<
   typeof createConversationRequestDtoSchema
 >;
 
+export const updateConversationProviderRequestDtoSchema = z.object({
+  providerId: z.string().min(1),
+});
+export type UpdateConversationProviderRequestDto = z.infer<
+  typeof updateConversationProviderRequestDtoSchema
+>;
+
 export const submitTurnRequestDtoSchema = z.object({
   text: z.string().trim().min(1),
   clientRequestId: z.string().min(1),

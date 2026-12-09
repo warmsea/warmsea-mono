@@ -22,7 +22,7 @@ import {
   type ModelPickerChange,
   type ToolActivityItem,
 } from '@warmsea/ui-ai';
-import { Button, IconButton, Select, type SelectOption } from '@warmsea/ui-vue';
+import { Button, IconButton, Menu, type MenuItem } from '@warmsea/ui-vue';
 import type {
   ApprovalDto,
   ChatSettingsDto,
@@ -67,6 +67,7 @@ const toolStatuses = ref<ToolStatusDto[]>([]);
 const pendingApprovals = ref<ApprovalDto[]>([]);
 const configOptions = ref<SessionConfigOptionDto[]>([]);
 const updatingConfig = ref<boolean>(false);
+const switchingProvider = ref<boolean>(false);
 const draft = ref<string>('');
 const isSubmitting = ref<boolean>(false);
 const errorText = ref<string>('');
@@ -78,20 +79,16 @@ let unsubscribePluginEvents: (() => void) | null = null;
 let selectionRequestId = 0;
 let selectionAbortController: AbortController | null = null;
 let providerRefreshId = 0;
+let providerSwitchRequestId = 0;
+let draftConfigAbortController: AbortController | null = null;
 let isUnmounted = false;
 let isDeactivated = false;
 let needsProviderRefreshOnActivate = false;
 let isCreatingConversation = false;
 let ssePaused = false;
 const settledTurnIds = new Set<string>();
-
-const providerOptions = computed<SelectOption[]>(() =>
-  providers.value.map((p) => ({
-    value: p.id,
-    label: p.available ? p.label : `${p.label} (unavailable)`,
-    disabled: !p.available,
-  })),
-);
+const providerConfigCache = new Map<string, SessionConfigOptionDto[]>();
+const pendingDraftConfig = new Map<string, string>();
 
 const isZeroProvider = computed(
   () =>
@@ -103,23 +100,66 @@ const hasAvailableProvider = computed(() =>
   providers.value.some((p) => p.available),
 );
 
-const canCreateConversation = computed(() => {
-  if (!selectedProviderId.value) return false;
-  return providers.value.some(
-    (p) => p.id === selectedProviderId.value && p.available,
-  );
+function resolveDefaultProviderId(): string | null {
+  if (defaultProviderId.value) {
+    const preferred = providers.value.find(
+      (p) => p.id === defaultProviderId.value && p.available,
+    );
+    if (preferred) return preferred.id;
+  }
+  return providers.value.find((p) => p.available)?.id ?? null;
+}
+
+const canCreateConversation = computed(
+  () => resolveDefaultProviderId() !== null,
+);
+
+const activeProviderId = computed<string | null>(
+  () => activeConversation.value?.providerId ?? selectedProviderId.value,
+);
+
+const activeProviderLabel = computed<string>(() => {
+  const id = activeProviderId.value;
+  if (!id) return '';
+  return providers.value.find((p) => p.id === id)?.label ?? id;
 });
+
+const providerMenuItems = computed<MenuItem[]>(() =>
+  providers.value.map((p) => ({
+    id: p.id,
+    label: p.available ? p.label : `${p.label} (unavailable)`,
+    checked: p.id === activeProviderId.value,
+    disabled: !p.available,
+  })),
+);
+
+const isProviderLocked = computed(
+  () =>
+    messages.value.length > 0 ||
+    activeTurn.value !== null ||
+    isSubmitting.value ||
+    activeConversation.value?.sessionState === 'session_lost',
+);
+
+const showComposerProvider = computed(() => Boolean(activeProviderId.value));
+
+const canPickProvider = computed(
+  () =>
+    !isProviderLocked.value &&
+    !isZeroProvider.value &&
+    hasAvailableProvider.value,
+);
 
 const isComposerDisabled = computed(
   () =>
-    !activeConversation.value ||
     isZeroProvider.value ||
-    activeConversation.value.sessionState === 'session_lost',
+    (!activeConversation.value && !hasAvailableProvider.value) ||
+    activeConversation.value?.sessionState === 'session_lost',
 );
 
 const canSubmit = computed(() => {
   if (isComposerDisabled.value) return false;
-  if (isSubmitting.value) return false;
+  if (isSubmitting.value || switchingProvider.value) return false;
   if (
     activeTurn.value &&
     ['queued', 'running', 'waiting_approval'].includes(activeTurn.value.status)
@@ -303,8 +343,81 @@ function cancelPendingSelection() {
   }
 }
 
+function cancelPendingDraftConfig() {
+  if (draftConfigAbortController) {
+    draftConfigAbortController.abort();
+    draftConfigAbortController = null;
+  }
+}
+
+function cacheProviderConfig(
+  providerId: string | null | undefined,
+  options: SessionConfigOptionDto[],
+) {
+  if (providerId && options.length > 0) {
+    providerConfigCache.set(providerId, options);
+  }
+}
+
+async function loadDraftProviderConfigOptions(
+  providerId: string | null,
+  model?: string,
+) {
+  cancelPendingDraftConfig();
+  const reqId = ++providerSwitchRequestId;
+
+  if (
+    !providerId ||
+    !providers.value.some((p) => p.id === providerId && p.available)
+  ) {
+    configOptions.value = [];
+    return;
+  }
+
+  if (!model) {
+    const cached = providerConfigCache.get(providerId);
+    configOptions.value = cached ?? [];
+  }
+
+  const controller = new AbortController();
+  draftConfigAbortController = controller;
+
+  try {
+    const fetched = await client.getProviderConfigOptions(providerId, {
+      model,
+      signal: controller.signal,
+    });
+    if (
+      isUnmounted ||
+      reqId !== providerSwitchRequestId ||
+      activeConversation.value !== null ||
+      selectedProviderId.value !== providerId
+    ) {
+      return;
+    }
+    draftConfigAbortController = null;
+    if (!model) {
+      cacheProviderConfig(providerId, fetched);
+    }
+    configOptions.value = fetched;
+  } catch (err) {
+    if (
+      isUnmounted ||
+      reqId !== providerSwitchRequestId ||
+      controller.signal.aborted
+    ) {
+      return;
+    }
+    draftConfigAbortController = null;
+    if (isNoProviderLoadedError(err)) {
+      markZeroProviderState();
+    }
+  }
+}
+
 function applySnapshot(snapshot: ConversationSnapshotDto) {
   activeConversation.value = snapshot.conversation;
+  selectedProviderId.value = snapshot.conversation.providerId;
   conversations.value = conversations.value.map((conv) =>
     conv.id === snapshot.conversation.id
       ? { ...conv, ...snapshot.conversation }
@@ -323,10 +436,12 @@ function applySnapshot(snapshot: ConversationSnapshotDto) {
   pendingApprovals.value = snapshot.pendingApprovals;
   streamingText.value = snapshot.streamingText ?? '';
   toolStatuses.value = snapshot.toolStatuses ?? [];
-  configOptions.value =
+  const nextOptions =
     snapshot.conversation.sessionState === 'session_lost'
       ? []
       : (snapshot.configOptions ?? []);
+  configOptions.value = nextOptions;
+  cacheProviderConfig(snapshot.conversation.providerId, nextOptions);
   lastSeq.value = snapshot.latestSeq;
 }
 
@@ -518,20 +633,22 @@ async function selectConversation(id: string) {
 
 async function handleCreateConversation() {
   if (isCreatingConversation) return;
-  const provider =
-    providers.value.find(
-      (p) => p.id === selectedProviderId.value && p.available,
-    ) ?? providers.value.find((p) => p.available);
-  if (!provider) return;
+  const providerId = resolveDefaultProviderId();
+  if (!providerId) return;
+  cancelPendingDraftConfig();
+  pendingDraftConfig.clear();
   isCreatingConversation = true;
   errorText.value = '';
+  selectedProviderId.value = providerId;
   try {
-    const created = await client.createConversation(provider.id);
+    const created = await client.createConversation(providerId);
     conversations.value = [created.conversation, ...conversations.value];
-    configOptions.value =
+    const nextOptions =
       created.conversation.sessionState === 'session_lost'
         ? []
         : created.configOptions;
+    configOptions.value = nextOptions;
+    cacheProviderConfig(created.conversation.providerId, nextOptions);
     await selectConversation(created.conversation.id);
   } catch (err) {
     if (isNoProviderLoadedError(err)) {
@@ -560,13 +677,91 @@ async function handleDeleteConversation(id: string) {
       activeTurn.value = null;
       pendingApprovals.value = [];
       configOptions.value = [];
+      pendingDraftConfig.clear();
       if (conversations.value.length > 0) {
         await selectConversation(conversations.value[0]!.id);
+      } else {
+        const nextProvider = resolveDefaultProviderId();
+        selectedProviderId.value = nextProvider;
+        void loadDraftProviderConfigOptions(nextProvider);
       }
     }
   } catch (err) {
     errorText.value =
       err instanceof Error ? err.message : 'Failed to delete conversation';
+  }
+}
+
+async function handleSelectProvider(item: MenuItem) {
+  if (
+    !canPickProvider.value ||
+    switchingProvider.value ||
+    updatingConfig.value
+  ) {
+    return;
+  }
+  const nextProviderId = item.id;
+  if (!nextProviderId || nextProviderId === activeProviderId.value) return;
+  if (!providers.value.some((p) => p.id === nextProviderId && p.available)) {
+    return;
+  }
+
+  const currentConv = activeConversation.value;
+  if (!currentConv) {
+    selectedProviderId.value = nextProviderId;
+    pendingDraftConfig.clear();
+    void loadDraftProviderConfigOptions(nextProviderId);
+    return;
+  }
+
+  const conversationId = currentConv.id;
+  const previousProviderId = currentConv.providerId;
+  const previousConfigOptions = configOptions.value;
+  const reqId = ++providerSwitchRequestId;
+
+  switchingProvider.value = true;
+  errorText.value = '';
+  selectedProviderId.value = nextProviderId;
+  configOptions.value = providerConfigCache.get(nextProviderId) ?? [];
+
+  try {
+    const updated = await client.updateConversationProvider(
+      conversationId,
+      nextProviderId,
+    );
+    if (
+      isUnmounted ||
+      reqId !== providerSwitchRequestId ||
+      activeConversationId.value !== conversationId
+    ) {
+      return;
+    }
+    activeConversation.value = updated.conversation;
+    conversations.value = conversations.value.map((conv) =>
+      conv.id === updated.conversation.id
+        ? { ...conv, ...updated.conversation }
+        : conv,
+    );
+    const nextOptions =
+      updated.conversation.sessionState === 'session_lost'
+        ? []
+        : updated.configOptions;
+    configOptions.value = nextOptions;
+    cacheProviderConfig(updated.conversation.providerId, nextOptions);
+  } catch (err) {
+    if (isUnmounted || reqId !== providerSwitchRequestId) return;
+    if (isNoProviderLoadedError(err)) {
+      markZeroProviderState();
+      return;
+    }
+    selectedProviderId.value = previousProviderId;
+    configOptions.value = previousConfigOptions;
+    errorText.value =
+      err instanceof Error ? err.message : 'Failed to switch provider';
+  } finally {
+    if (reqId === providerSwitchRequestId) {
+      switchingProvider.value = false;
+    }
   }
 }
 
@@ -585,12 +780,28 @@ const modeConfigOption = computed(() =>
 );
 
 async function handleSelectConfig(change: ModelPickerChange) {
+  if (updatingConfig.value || switchingProvider.value) {
+    return;
+  }
   const initial = activeConversation.value;
-  if (
-    !initial ||
-    initial.sessionState === 'session_lost' ||
-    updatingConfig.value
-  ) {
+  if (!initial) {
+    if (!selectedProviderId.value) return;
+    pendingDraftConfig.set(change.optionId, change.value);
+    const matchedOption = configOptions.value.find(
+      (opt) => opt.id === change.optionId,
+    );
+    configOptions.value = configOptions.value.map((opt) =>
+      opt.id === change.optionId ? { ...opt, currentValue: change.value } : opt,
+    );
+    if (matchedOption?.category === 'model') {
+      void loadDraftProviderConfigOptions(
+        selectedProviderId.value,
+        change.value,
+      );
+    }
+    return;
+  }
+  if (initial.sessionState === 'session_lost') {
     return;
   }
   const conversationId = initial.id;
@@ -624,8 +835,6 @@ async function handleSelectConfig(change: ModelPickerChange) {
 }
 
 async function handleSubmit(submittedText: string) {
-  const targetConversationId = activeConversationId.value;
-  if (!targetConversationId) return;
   const trimmed = submittedText.trim();
   if (!trimmed) return;
 
@@ -633,6 +842,45 @@ async function handleSubmit(submittedText: string) {
   errorText.value = '';
   const clientRequestId = generateRequestId();
   try {
+    let targetConversationId = activeConversationId.value;
+    if (!targetConversationId) {
+      const providerId = selectedProviderId.value ?? resolveDefaultProviderId();
+      if (!providerId) return;
+      cancelPendingDraftConfig();
+      const created = await client.createConversation(providerId);
+      targetConversationId = created.conversation.id;
+      conversations.value = [created.conversation, ...conversations.value];
+      activeConversationId.value = targetConversationId;
+      activeConversation.value = created.conversation;
+      let nextOptions =
+        created.conversation.sessionState === 'session_lost'
+          ? []
+          : created.configOptions;
+      cacheProviderConfig(created.conversation.providerId, nextOptions);
+      if (pendingDraftConfig.size > 0) {
+        const entries = [...pendingDraftConfig.entries()];
+        pendingDraftConfig.clear();
+        for (const [optionId, value] of entries) {
+          try {
+            const updated = await client.updateConfigOption(
+              targetConversationId,
+              optionId,
+              value,
+            );
+            nextOptions = updated.configOptions;
+          } catch {
+            // Keep session default if draft option no longer applies
+          }
+        }
+      }
+      configOptions.value = nextOptions;
+      lastSeq.value = created.conversation.latestSeq;
+      subscribeToConversation(
+        targetConversationId,
+        created.conversation.latestSeq,
+      );
+    }
+
     const res = await client.submitTurn(
       targetConversationId,
       submittedText,
@@ -746,6 +994,7 @@ onActivated(() => {
 onBeforeUnmount(() => {
   isUnmounted = true;
   cancelPendingSelection();
+  cancelPendingDraftConfig();
   stopSubscription();
   stopPluginEventsSubscription();
   ssePaused = false;
@@ -758,31 +1007,28 @@ onBeforeUnmount(() => {
       <header class="octo-chat-sidebar-header">
         <h1 class="octo-chat-brand">Octo</h1>
         <div class="octo-chat-new-chat">
-          <label class="octo-chat-sr-only" for="octo-chat-provider-select">
-            Provider
-          </label>
-          <Select
-            id="octo-chat-provider-select"
-            v-model="selectedProviderId"
-            size="small"
-            :options="providerOptions"
-            :placeholder="
-              hasAvailableProvider
-                ? 'Select provider'
-                : isZeroProvider
-                  ? 'No providers loaded'
-                  : 'No providers available'
-            "
-            :disabled="!hasAvailableProvider"
-          />
-          <Button
-            size="small"
-            variant="outlined"
+          <button
+            type="button"
+            class="octo-chat-new-button"
+            data-testid="octo-chat-new-button"
             :disabled="!canCreateConversation"
             @click="handleCreateConversation"
           >
-            New chat
-          </Button>
+            <svg
+              class="octo-chat-new-icon"
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M8 3.25v9.5M3.25 8h9.5" />
+            </svg>
+            <span>New</span>
+          </button>
         </div>
       </header>
 
@@ -799,7 +1045,6 @@ onBeforeUnmount(() => {
             @click="selectConversation(conv.id)"
           >
             <span class="octo-chat-conv-title">{{ conv.title }}</span>
-            <span class="octo-chat-conv-meta">{{ conv.providerId }}</span>
           </button>
           <IconButton
             size="small"
@@ -968,10 +1213,49 @@ onBeforeUnmount(() => {
           />
 
           <template #footer-end>
+            <Menu
+              v-if="showComposerProvider"
+              class="octo-chat-provider-picker"
+              :label="`Provider: ${activeProviderLabel}`"
+              :items="providerMenuItems"
+              :disabled="
+                !canPickProvider || switchingProvider || updatingConfig
+              "
+              @select="handleSelectProvider"
+            >
+              <template #trigger="{ triggerProps }">
+                <Button
+                  variant="subtle"
+                  size="small"
+                  data-testid="octo-chat-provider-picker"
+                  :aria-label="`Provider: ${activeProviderLabel}`"
+                  v-bind="triggerProps"
+                >
+                  <span class="octo-chat-provider-picker-label">
+                    {{ activeProviderLabel }}
+                  </span>
+                  <svg
+                    class="octo-chat-provider-picker-chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </Button>
+              </template>
+            </Menu>
             <ModelPicker
               v-if="modelConfigOptions.length > 0"
               :options="modelConfigOptions"
-              :disabled="updatingConfig || isComposerDisabled"
+              :disabled="
+                switchingProvider || updatingConfig || isComposerDisabled
+              "
               @select="handleSelectConfig"
             />
             <ModePicker
@@ -979,7 +1263,9 @@ onBeforeUnmount(() => {
               :model-value="modeConfigOption.currentValue"
               :options="modeConfigOption.options"
               :label="modeConfigOption.label"
-              :disabled="updatingConfig || isComposerDisabled"
+              :disabled="
+                switchingProvider || updatingConfig || isComposerDisabled
+              "
               @select="
                 handleSelectConfig({
                   optionId: modeConfigOption.id,

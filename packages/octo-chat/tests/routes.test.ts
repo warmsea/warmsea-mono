@@ -1163,4 +1163,139 @@ describe('createChatRoutes routes', () => {
       await plugin.stop();
     }
   });
+
+  it('switches provider on an empty conversation via PATCH /conversations/:id/provider and rejects after first turn', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'octo-chat-switch-provider-'));
+    tempDirs.push(dir);
+
+    function makeNamedProvider(
+      modelValue: string,
+      modelLabel: string,
+    ): AgentProvider {
+      return {
+        async describe() {
+          return caps;
+        },
+        async open(req: OpenSessionRequest): Promise<AgentSession> {
+          const opts: SessionConfigOption[] = [
+            {
+              id: 'model',
+              category: 'model',
+              label: 'Model',
+              currentValue: modelValue,
+              options: [{ value: modelValue, label: modelLabel }],
+            },
+          ];
+          return {
+            binding: { branch: req.branch, tip: null },
+            capabilities: caps,
+            getConfigOptions() {
+              return opts;
+            },
+            async *prompt(request: PromptRequest): AsyncIterable<TurnEvent> {
+              yield {
+                type: 'text.delta',
+                text: `${modelValue}: ${request.input}`,
+              };
+              yield { type: 'completed', resumeToken: `tok-${modelValue}` };
+            },
+            async cancel() {},
+            async close() {},
+          };
+        },
+      };
+    }
+
+    const plugin = createChatRoutes({
+      dataDir: dir,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      providers: new AgentProviderRegistry([
+        {
+          id: 'alpha',
+          label: 'Alpha',
+          provider: makeNamedProvider('alpha-1', 'Alpha 1'),
+        },
+        {
+          id: 'beta',
+          label: 'Beta',
+          provider: makeNamedProvider('beta-1', 'Beta 1'),
+        },
+      ]),
+    });
+    await plugin.start();
+    try {
+      const findRoute = (method: string, pattern: string) => {
+        const route = plugin.routes.find(
+          (r) => r.method === method && r.pattern === pattern,
+        );
+        if (!route) throw new Error(`Missing route ${method} ${pattern}`);
+        return route;
+      };
+
+      const createRes = (await findRoute('POST', '/conversations').handle(
+        makeReq({
+          method: 'POST',
+          path: '/conversations',
+          body: { providerId: 'alpha' },
+        }),
+      )) as HttpJsonResponse;
+      expect(createRes.status).toBe(201);
+      const convId = (createRes.body as { conversation: { id: string } })
+        .conversation.id;
+
+      // Switch provider before any messages are sent -> 200 with updated conversation & configOptions
+      const switchRes = (await findRoute(
+        'PATCH',
+        '/conversations/:id/provider',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: `/conversations/${convId}/provider`,
+          params: { id: convId },
+          body: { providerId: 'beta' },
+        }),
+      )) as HttpJsonResponse;
+      expect(switchRes.status).toBe(200);
+      const switchedBody = switchRes.body as {
+        conversation: { id: string; providerId: string };
+        configOptions: SessionConfigOption[];
+      };
+      expect(switchedBody.conversation.providerId).toBe('beta');
+      expect(switchedBody.configOptions[0]?.currentValue).toBe('beta-1');
+
+      // Submit first turn -> conversation is now non-empty
+      const turnRes = (await findRoute(
+        'POST',
+        '/conversations/:id/turns',
+      ).handle(
+        makeReq({
+          method: 'POST',
+          path: `/conversations/${convId}/turns`,
+          params: { id: convId },
+          body: { text: 'hello beta', clientRequestId: 'req-switch-1' },
+        }),
+      )) as HttpJsonResponse;
+      expect(turnRes.status).toBe(202);
+      await new Promise((r) => setTimeout(r, 40));
+
+      // Attempting to switch provider after first message returns 409 conversation_not_empty
+      const lockedRes = (await findRoute(
+        'PATCH',
+        '/conversations/:id/provider',
+      ).handle(
+        makeReq({
+          method: 'PATCH',
+          path: `/conversations/${convId}/provider`,
+          params: { id: convId },
+          body: { providerId: 'alpha' },
+        }),
+      )) as HttpJsonResponse;
+      expect(lockedRes.status).toBe(409);
+      expect((lockedRes.body as { error: string }).error).toBe(
+        'conversation_not_empty',
+      );
+    } finally {
+      await plugin.stop();
+    }
+  });
 });

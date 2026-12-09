@@ -150,7 +150,9 @@ test('boots real ReefServer + chatServerPlugin with zero-provider UX, mock strea
     const noProviderNotice = page.getByTestId('octo-chat-no-provider');
     await expect(noProviderNotice).toBeVisible();
     await expect(noProviderNotice).toContainText('No agent providers loaded');
-    await expect(page.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: 'New', exact: true }),
+    ).toBeDisabled();
 
     // Open Plugin Settings directly from the zero-provider empty state
     const openPluginSettingsBtn = page.getByTestId(
@@ -420,14 +422,30 @@ test('Settings -> Chat saves defaults and applies them to new conversations', as
       'Chat defaults saved.',
     );
 
-    // Return to Chat -> Beta Provider is pre-selected; start a new conversation
+    // Return to Chat -> sidebar shows "+ New" without provider select; start a new conversation
     await page.getByTestId('octo-chat-icon').click();
     await expect(page.getByTestId('octo-chat-view')).toBeVisible();
-    await expect(page.locator('#octo-chat-provider-select')).toHaveValue(
-      'beta',
+    await expect(page.locator('#octo-chat-provider-select')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'New', exact: true }).click();
+    await expect(page.locator('.octo-chat-conv-meta')).toHaveCount(0);
+    await expect(page.getByTestId('octo-chat-provider-picker')).toContainText(
+      'Beta Provider',
     );
 
-    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    // Switch provider before first message from Beta Provider -> Alpha Provider in composer footer
+    await page.getByTestId('octo-chat-provider-picker').click();
+    await page.getByRole('menuitemradio', { name: 'Alpha Provider' }).click();
+    await expect(page.getByTestId('octo-chat-provider-picker')).toContainText(
+      'Alpha Provider',
+    );
+
+    // Switch back to Beta Provider and send first message -> provider locks to plain text
+    await page.getByTestId('octo-chat-provider-picker').click();
+    await page.getByRole('menuitemradio', { name: 'Beta Provider' }).click();
+    await expect(page.getByTestId('octo-chat-provider-picker')).toContainText(
+      'Beta Provider',
+    );
 
     // Verify beta was opened with defaultCwd and all config defaults were applied
     await expect
@@ -462,6 +480,18 @@ test('Settings -> Chat saves defaults and applies them to new conversations', as
       ['effort', 'high'],
       ['context_window', '200k'],
     ]);
+
+    // Send first message -> provider becomes plain text (no longer a picker)
+    const composerTextarea = page.locator('footer.octo-chat-composer textarea');
+    await composerTextarea.fill('hello beta');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(
+      page.locator('.wui-agent-turn .wui-markdown-content'),
+    ).toContainText('beta: hello beta');
+    const lockedProviderPicker = page.getByTestId('octo-chat-provider-picker');
+    await expect(lockedProviderPicker).toBeVisible();
+    await expect(lockedProviderPicker).toContainText('Beta Provider');
+    await expect(lockedProviderPicker).toBeDisabled();
 
     expect(pageErrors).toEqual([]);
   } finally {

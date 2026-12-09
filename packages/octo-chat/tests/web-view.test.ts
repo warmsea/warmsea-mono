@@ -168,8 +168,40 @@ function makeStubClient(options?: {
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
       },
-      configOptions: initialConfig,
+      configOptions: options?.providerConfigOptions
+        ? await options.providerConfigOptions(providerId)
+        : initialConfig,
     })),
+    updateConversationProvider: vi.fn(
+      async (conversationId: string, providerId: string) => {
+        const existing = initialConversations.find(
+          (c) => c.id === conversationId,
+        );
+        const updated: ConversationDto = {
+          id: conversationId,
+          providerId,
+          title: existing?.title ?? 'New chat',
+          sessionState: 'ready' as const,
+          tipTurnId: null,
+          resumeToken: null,
+          latestSeq: (existing?.latestSeq ?? 0) + 1,
+          createdAt: existing?.createdAt ?? '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:01Z',
+        };
+        const idx = initialConversations.findIndex(
+          (c) => c.id === conversationId,
+        );
+        if (idx >= 0) {
+          initialConversations[idx] = updated;
+        }
+        return {
+          conversation: updated,
+          configOptions: options?.providerConfigOptions
+            ? await options.providerConfigOptions(providerId)
+            : initialConfig,
+        };
+      },
+    ),
     getConversation: vi.fn(async (id: string) => {
       const conv = initialConversations.find((c) => c.id === id) ?? {
         id,
@@ -316,10 +348,8 @@ describe('ChatView zero-provider UX', () => {
     expect(guidance.text()).toContain('No agent providers loaded');
     expect(guidance.text()).toContain('provider plugin');
 
-    const newChatBtn = wrapper
-      .findAll('button')
-      .find((b) => b.text().trim() === 'New chat');
-    expect(newChatBtn?.attributes('disabled')).toBeDefined();
+    const newChatBtn = wrapper.find('[data-testid="octo-chat-new-button"]');
+    expect(newChatBtn.attributes('disabled')).toBeDefined();
     expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
   });
 
@@ -773,10 +803,8 @@ describe('ChatView <KeepAlive> SSE hygiene', () => {
     expect(wrapper.find('[data-testid="octo-chat-no-provider"]').exists()).toBe(
       true,
     );
-    const newChatBtn = wrapper
-      .findAll('button')
-      .find((b) => b.text().trim() === 'New chat');
-    expect(newChatBtn?.attributes('disabled')).toBeDefined();
+    const newChatBtn = wrapper.find('[data-testid="octo-chat-new-button"]');
+    expect(newChatBtn.attributes('disabled')).toBeDefined();
 
     // Switch away again, load a different provider (pi), then switch back
     activeTab.value = 'other';
@@ -793,7 +821,7 @@ describe('ChatView <KeepAlive> SSE hygiene', () => {
     );
     expect(newChatBtn?.attributes('disabled')).toBeUndefined();
 
-    // Clicking "New chat" uses the newly selected 'pi' provider
+    // Clicking "+ New" uses the newly selected 'pi' provider
     await newChatBtn!.trigger('click');
     await flushPromises();
     expect(stub.client.createConversation).toHaveBeenCalledWith('pi');
@@ -850,10 +878,8 @@ describe('ChatView live provider sync and Plugin Settings action', () => {
     stub.emitPluginChange();
     await flushPromises();
 
-    const newChatBtn = wrapper
-      .findAll('button')
-      .find((b) => b.text().trim() === 'New chat');
-    await newChatBtn!.trigger('click');
+    const newChatBtn = wrapper.get('[data-testid="octo-chat-new-button"]');
+    await newChatBtn.trigger('click');
     await flushPromises();
     expect(stub.client.createConversation).toHaveBeenLastCalledWith('pi');
 
@@ -1541,11 +1567,207 @@ describe('ChatSettingsSection and ChatView defaultProvider', () => {
     await nextTick();
     await flushPromises();
 
-    const newChatBtn = wrapper
-      .findAll('button')
-      .find((b) => b.text().trim() === 'New chat');
-    await newChatBtn!.trigger('click');
+    const newChatBtn = wrapper.get('[data-testid="octo-chat-new-button"]');
+    await newChatBtn.trigger('click');
     await flushPromises();
     expect(stub.client.createConversation).toHaveBeenLastCalledWith('copilot');
+  });
+
+  it('renders + New in sidebar, allows switching provider before first message, and locks to plain text after first message', async () => {
+    const providerModels: Record<string, SessionConfigOptionDto[]> = {
+      copilot: [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'gpt-5',
+          options: [{ value: 'gpt-5', label: 'GPT-5' }],
+        },
+      ],
+      pi: [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'claude-sonnet-4',
+          options: [{ value: 'claude-sonnet-4', label: 'Claude Sonnet 4' }],
+        },
+      ],
+    };
+
+    const stub = makeStubClient({
+      providers: twoProviders,
+      providerConfigOptions: (providerId) => providerModels[providerId] ?? [],
+      configOptions: providerModels.copilot,
+      settings: { defaultProvider: 'copilot' },
+    });
+
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    // Sidebar has "+ New" nav item (plus icon + "New"), no sidebar provider select,
+    // and conversation list items omit provider subtitles
+    expect(wrapper.find('#octo-chat-provider-select').exists()).toBe(false);
+    const newBtn = wrapper.get('[data-testid="octo-chat-new-button"]');
+    expect(newBtn.find('.octo-chat-new-icon').exists()).toBe(true);
+    expect(newBtn.text().trim()).toBe('New');
+    expect(wrapper.find('.octo-chat-conv-meta').exists()).toBe(false);
+    expect(wrapper.get('.octo-chat-conv-select').text().trim()).toBe(
+      'Existing chat',
+    );
+
+    // Before first message: interactive provider picker appears immediately before ModelPicker in footer.octo-chat-composer
+    const footerEnd = wrapper.get(
+      'footer.octo-chat-composer .wui-chat-composer__footer-end',
+    );
+    const children = Array.from(footerEnd.element.children);
+    const providerIdx = children.findIndex((el) =>
+      el.classList.contains('octo-chat-provider-picker'),
+    );
+    const modelIdx = children.findIndex((el) =>
+      el.classList.contains('wui-model-picker'),
+    );
+    expect(providerIdx).toBeGreaterThanOrEqual(0);
+    expect(modelIdx).toBe(providerIdx + 1);
+
+    const pickerTrigger = wrapper.get(
+      '[data-testid="octo-chat-provider-picker"]',
+    );
+    expect(pickerTrigger.text().trim()).toBe('GitHub Copilot');
+    expect(pickerTrigger.attributes('disabled')).toBeUndefined();
+
+    // Switch provider to Pi before first message
+    await pickerTrigger.trigger('click');
+    await nextTick();
+    const piItem = wrapper
+      .findAll('button[data-wui-menu-item-id]')
+      .find((b) => b.attributes('data-wui-menu-item-id') === 'pi');
+    expect(piItem).toBeDefined();
+    await piItem!.trigger('click');
+    await flushPromises();
+
+    expect(stub.client.updateConversationProvider).toHaveBeenCalledWith(
+      'c-1',
+      'pi',
+    );
+    expect(
+      wrapper.get('[data-testid="octo-chat-provider-picker"]').text().trim(),
+    ).toBe('Pi');
+    expect(wrapper.find('.wui-model-picker > button').text()).toContain(
+      'Claude Sonnet 4',
+    );
+
+    // Send first message -> provider picker stays rendered before ModelPicker but becomes disabled
+    await wrapper.find('textarea').setValue('Hello Pi');
+    await wrapper.find('form').trigger('submit');
+    stub.resolveSubmit({
+      turn: makeTurn({ id: 't-1', status: 'queued' }),
+      userMessage: {
+        id: 'm-1',
+        conversationId: 'c-1',
+        turnId: 't-1',
+        role: 'user',
+        text: 'Hello Pi',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      duplicate: false,
+    });
+    await flushPromises();
+
+    const lockedPicker = wrapper.get(
+      '[data-testid="octo-chat-provider-picker"]',
+    );
+    expect(lockedPicker.text().trim()).toBe('Pi');
+    expect(lockedPicker.attributes('disabled')).toBeDefined();
+
+    const lockedChildren = Array.from(footerEnd.element.children);
+    const lockedProviderIdx = lockedChildren.findIndex((el) =>
+      el.classList.contains('octo-chat-provider-picker'),
+    );
+    const lockedModelIdx = lockedChildren.findIndex((el) =>
+      el.classList.contains('wui-model-picker'),
+    );
+    expect(lockedProviderIdx).toBeGreaterThanOrEqual(0);
+    expect(lockedModelIdx).toBe(lockedProviderIdx + 1);
+
+    // Clicking "+ New" defaults back to configured defaultProvider ('copilot')
+    await wrapper.get('[data-testid="octo-chat-new-button"]').trigger('click');
+    await flushPromises();
+    expect(stub.client.createConversation).toHaveBeenCalledWith('copilot');
+  });
+
+  it('supports switching provider in draft mode after deleting the last conversation and sends to selected provider', async () => {
+    const providerModels: Record<string, SessionConfigOptionDto[]> = {
+      copilot: [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'gpt-5',
+          options: [{ value: 'gpt-5', label: 'GPT-5' }],
+        },
+      ],
+      pi: [
+        {
+          id: 'model',
+          category: 'model',
+          label: 'Model',
+          currentValue: 'claude-sonnet-4',
+          options: [{ value: 'claude-sonnet-4', label: 'Claude Sonnet 4' }],
+        },
+      ],
+    };
+
+    const stub = makeStubClient({
+      providers: twoProviders,
+      providerConfigOptions: (providerId) => providerModels[providerId] ?? [],
+      configOptions: providerModels.copilot,
+      settings: { defaultProvider: 'copilot' },
+    });
+
+    const wrapper = mount(ChatView, { props: { apiClient: stub.client } });
+    await flushPromises();
+
+    // Delete the only conversation -> enters draft mode
+    const deleteBtn = wrapper.find('button[aria-label^="Delete "]');
+    await deleteBtn.trigger('click');
+    await flushPromises();
+
+    // Provider picker is still interactive in draft mode
+    const pickerTrigger = wrapper.get(
+      '[data-testid="octo-chat-provider-picker"]',
+    );
+    expect(pickerTrigger.text().trim()).toBe('GitHub Copilot');
+
+    await pickerTrigger.trigger('click');
+    await nextTick();
+    const piItem = wrapper
+      .findAll('button[data-wui-menu-item-id]')
+      .find((b) => b.attributes('data-wui-menu-item-id') === 'pi');
+    await piItem!.trigger('click');
+    await flushPromises();
+
+    expect(stub.client.getProviderConfigOptions).toHaveBeenCalledWith(
+      'pi',
+      expect.any(Object),
+    );
+    expect(
+      wrapper.get('[data-testid="octo-chat-provider-picker"]').text().trim(),
+    ).toBe('Pi');
+    expect(wrapper.find('.wui-model-picker > button').text()).toContain(
+      'Claude Sonnet 4',
+    );
+
+    // Submitting in draft mode creates conversation with selected provider ('pi') and submits turn
+    await wrapper.find('textarea').setValue('Draft message for Pi');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(stub.client.createConversation).toHaveBeenCalledWith('pi');
+    expect(stub.client.submitTurn).toHaveBeenCalledWith(
+      'c-new',
+      'Draft message for Pi',
+      expect.any(String),
+    );
   });
 });
