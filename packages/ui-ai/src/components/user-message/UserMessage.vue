@@ -75,7 +75,7 @@ const hasFooter = computed(() => hasRenderableSlotContent(slots.footer));
   margin-inline-start: auto;
   padding-block: var(--wui-space-2);
   padding-inline: var(--wui-space-3);
-  border-radius: calc(var(--wui-radius-control) * 2.5);
+  border-radius: var(--wui-radius-control);
   background: var(--wui-color-surface-active);
   color: var(--wui-color-text);
   overflow-wrap: anywhere;
