@@ -97,14 +97,29 @@ test('renders attachments above and footer below the bubble with interactive con
 test('inherits nested token overrides on the bubble surface', async ({
   page,
 }) => {
-  const defaultBg = await page
+  const shortBubble = page
     .getByTestId('short-message')
-    .locator('.wui-user-message__bubble')
-    .evaluate((el) => getComputedStyle(el).backgroundColor);
+    .locator('.wui-user-message__bubble');
+  const defaultBg = await shortBubble.evaluate(
+    (el) => getComputedStyle(el).backgroundColor,
+  );
   const themedBg = await page
     .getByTestId('themed-message')
     .locator('.wui-user-message__bubble')
     .evaluate((el) => getComputedStyle(el).backgroundColor);
 
   expect(themedBg).not.toBe(defaultBg);
+
+  const resolvedRadius = await shortBubble.evaluate((el) => {
+    const previous = el.style.getPropertyValue('--wui-radius-control');
+    el.style.setProperty('--wui-radius-control', '10px');
+    const radius = getComputedStyle(el).borderTopLeftRadius;
+    if (previous) {
+      el.style.setProperty('--wui-radius-control', previous);
+    } else {
+      el.style.removeProperty('--wui-radius-control');
+    }
+    return radius;
+  });
+  expect(resolvedRadius).toBe('10px');
 });
