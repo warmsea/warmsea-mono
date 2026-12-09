@@ -21,6 +21,7 @@ import {
   submitTurnRequestDtoSchema,
   updateChatSettingsRequestDtoSchema,
   updateConfigRequestDtoSchema,
+  updateConversationProviderRequestDtoSchema,
   type ConversationDto,
   type ConversationSnapshotDto,
 } from './protocol.js';
@@ -401,6 +402,81 @@ export function createChatRoutes(
           };
         }
         return { status: 200, body: toConversationSnapshotDto(snapshot) };
+      },
+    },
+    {
+      method: 'PATCH',
+      pattern: '/conversations/:id/provider',
+      async handle(req) {
+        const body = await readJsonBody(req);
+        if (!body.ok) return body.response;
+        const parsed = updateConversationProviderRequestDtoSchema.safeParse(
+          body.value,
+        );
+        if (!parsed.success) {
+          return {
+            status: 400,
+            body: {
+              error: 'invalid_request',
+              message: parsed.error.issues[0]?.message ?? 'Invalid request.',
+            },
+          };
+        }
+        const providerError = checkProviderAvailable(
+          ctx.providers,
+          parsed.data.providerId,
+        );
+        if (providerError) return providerError;
+        const descriptor = await ctx.providers.getDescriptor(
+          parsed.data.providerId,
+        );
+        if (!descriptor) {
+          return {
+            status: 404,
+            body: {
+              error: 'provider_not_found',
+              message: `Unknown provider "${parsed.data.providerId}".`,
+            },
+          };
+        }
+        if (!descriptor.available) {
+          return {
+            status: 503,
+            body: {
+              error: 'provider_unavailable',
+              message:
+                descriptor.unavailableReason ??
+                `Provider "${parsed.data.providerId}" is unavailable.`,
+            },
+          };
+        }
+        const result = await runtime.updateConversationProvider(
+          req.params.id,
+          parsed.data.providerId,
+        );
+        if (result.kind === 'not_found') {
+          return {
+            status: 404,
+            body: { error: 'not_found', message: 'Conversation not found.' },
+          };
+        }
+        if (result.kind === 'not_empty') {
+          return {
+            status: 409,
+            body: {
+              error: 'conversation_not_empty',
+              message:
+                'Provider can only be changed before the first message is sent.',
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            conversation: toConversationDto(result.conversation),
+            configOptions: result.configOptions,
+          },
+        };
       },
     },
     {

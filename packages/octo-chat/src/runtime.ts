@@ -51,6 +51,15 @@ export type SetSessionConfigResult =
   | { kind: 'session_lost' }
   | { kind: 'updated'; configOptions: SessionConfigOption[] };
 
+export type UpdateConversationProviderRuntimeResult =
+  | { kind: 'not_found' }
+  | { kind: 'not_empty' }
+  | {
+      kind: 'updated';
+      conversation: ConversationRecord;
+      configOptions: SessionConfigOption[];
+    };
+
 interface ActiveRun {
   turnId: string;
   conversationId: string;
@@ -335,6 +344,37 @@ export class ChatRuntime {
     title?: string;
   }): ConversationRecord {
     return this.storage.createConversation(input);
+  }
+
+  async updateConversationProvider(
+    conversationId: string,
+    providerId: string,
+  ): Promise<UpdateConversationProviderRuntimeResult> {
+    if (this.activeRuns.has(conversationId)) {
+      return { kind: 'not_empty' };
+    }
+    const existing = this.storage.getConversation(conversationId);
+    if (!existing) {
+      return { kind: 'not_found' };
+    }
+    const updated = this.storage.updateConversationProvider(
+      conversationId,
+      providerId,
+    );
+    if (updated.kind !== 'updated') {
+      return updated;
+    }
+    if (existing.providerId !== providerId) {
+      await this.evictSession(conversationId);
+      this.lastEmittedConfig.delete(conversationId);
+    }
+    this.publish(updated.event);
+    const snapshot = await this.ensureConversationSession(conversationId);
+    return {
+      kind: 'updated',
+      conversation: snapshot?.conversation ?? updated.conversation,
+      configOptions: snapshot?.configOptions ?? [],
+    };
   }
 
   listConversations(): ConversationRecord[] {

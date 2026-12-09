@@ -107,6 +107,15 @@ export type DecideApprovalResult =
       event: ChatEventRecord;
     };
 
+export type UpdateConversationProviderResult =
+  | { kind: 'not_found' }
+  | { kind: 'not_empty' }
+  | {
+      kind: 'updated';
+      conversation: ConversationRecord;
+      event: ChatEventRecord;
+    };
+
 export interface StartupRecoveryResult {
   interruptedTurns: TurnRecord[];
   expiredApprovals: ApprovalRecord[];
@@ -505,6 +514,55 @@ export class ChatStorage {
       )
       .run(title, now, id);
     return this.getConversation(id);
+  }
+
+  updateConversationProvider(
+    conversationId: string,
+    providerId: string,
+  ): UpdateConversationProviderResult {
+    return this.runInTransaction(() => {
+      const existing = this.getConversation(conversationId);
+      if (!existing) {
+        return { kind: 'not_found' } as const;
+      }
+
+      const hasMessage = this.db
+        .prepare(`SELECT 1 FROM messages WHERE conversation_id = ? LIMIT 1`)
+        .get(conversationId);
+      const hasTurn = this.db
+        .prepare(`SELECT 1 FROM turns WHERE conversation_id = ? LIMIT 1`)
+        .get(conversationId);
+      if (hasMessage || hasTurn) {
+        return { kind: 'not_empty' } as const;
+      }
+
+      const now = new Date().toISOString();
+      this.db
+        .prepare(
+          `UPDATE conversations
+           SET provider_id = ?,
+               session_state = 'unbound',
+               tip_turn_id = NULL,
+               resume_token = NULL,
+               provider_binding_json = NULL,
+               updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(providerId, now, conversationId);
+
+      const updated = this.getConversation(conversationId)!;
+      const event = this.appendEventInternal(
+        conversationId,
+        'conversation.updated',
+        { conversation: updated },
+        now,
+      );
+      return {
+        kind: 'updated',
+        conversation: this.getConversation(conversationId)!,
+        event,
+      } as const;
+    });
   }
 
   updateSessionBinding(

@@ -29,10 +29,51 @@
 }
 
 .octo-chat-new-chat {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+}
+
+.octo-chat-new-button {
+  width: 100%;
+  display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--wui-space-2);
+  padding: var(--wui-space-2);
+  border: none;
+  border-radius: var(--wui-radius-control-small);
+  background: transparent;
+  color: var(--wui-color-text);
+  font-family: inherit;
+  font-size: var(--wui-font-size-control);
+  font-weight: var(--wui-font-weight-regular);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.octo-chat-new-button:hover:not(:disabled) {
+  background: var(--wui-color-surface-subtle);
+}
+
+.octo-chat-new-button:active:not(:disabled) {
+  background: var(--wui-color-surface-subtle-active);
+}
+
+.octo-chat-new-button:focus-visible {
+  outline: var(--wui-focus-width) solid var(--wui-color-focus);
+  outline-offset: var(--wui-focus-offset);
+}
+
+.octo-chat-new-button:disabled {
+  color: var(--wui-color-text-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.octo-chat-new-icon {
+  flex: 0 0 auto;
+  color: var(--wui-color-text-muted);
 }
 
 .octo-chat-conv-list {
@@ -82,11 +123,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.octo-chat-conv-meta {
-  font-size: var(--wui-font-size-control-small);
-  color: var(--wui-color-text-muted);
 }
 
 .octo-chat-main {
@@ -160,6 +196,22 @@
   align-items: center;
   justify-content: space-between;
   font-size: var(--wui-font-size-control);
+}
+
+.octo-chat-provider-picker {
+  min-inline-size: 0;
+}
+
+.octo-chat-provider-picker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.octo-chat-provider-picker-chevron {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 
 .octo-chat-sr-only {

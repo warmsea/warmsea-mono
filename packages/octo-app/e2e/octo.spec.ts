@@ -493,7 +493,7 @@ test('picks default provider and model/effort/context via ModelPicker in Setting
     // Return to Chat, start a new conversation, and verify defaults are applied
     await page.getByTestId('octo-chat-icon').click();
     await expect(page.getByTestId('octo-chat-view')).toBeVisible();
-    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await page.getByRole('button', { name: 'New', exact: true }).click();
 
     await expect(
       page.locator('.wui-chat-composer .wui-model-picker'),

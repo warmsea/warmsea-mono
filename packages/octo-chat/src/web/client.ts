@@ -21,6 +21,7 @@ import {
   type TurnStatus,
   type UpdateChatSettingsRequestDto,
   type UpdateConfigRequestDto,
+  type UpdateConversationProviderRequestDto,
 } from '../protocol.js';
 
 export type {
@@ -82,6 +83,10 @@ export interface ChatApiClient {
   createConversation(
     providerId: string,
     title?: string,
+  ): Promise<CreateConversationResponse>;
+  updateConversationProvider(
+    conversationId: string,
+    providerId: string,
   ): Promise<CreateConversationResponse>;
   getConversation(
     id: string,
@@ -208,6 +213,27 @@ export function createChatApiClient(
         method: 'POST',
         body: JSON.stringify(body),
       });
+      return {
+        conversation: data.conversation,
+        configOptions: data.configOptions ?? [],
+      };
+    },
+
+    async updateConversationProvider(
+      conversationId: string,
+      providerId: string,
+    ) {
+      const body: UpdateConversationProviderRequestDto = { providerId };
+      const data = await requestJson<{
+        conversation: ConversationDto;
+        configOptions?: SessionConfigOptionDto[];
+      }>(
+        `/api/chat/conversations/${encodeURIComponent(conversationId)}/provider`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        },
+      );
       return {
         conversation: data.conversation,
         configOptions: data.configOptions ?? [],
